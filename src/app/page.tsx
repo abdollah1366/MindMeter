@@ -16,9 +16,9 @@ import { getSiteStats } from "@/lib/public-stats";
 import { testPrices } from "@/lib/test-pricing";
 import { faCount } from "@/lib/test-summary";
 
-// موقت برای تأیید «تغییر عنوان صفحه» در ای‌نماد؛ پس از تأیید حذف می‌شود.
+// موقت برای تأیید متاتگ ای‌نماد؛ پس از تأیید حذف می‌شود.
 export const metadata: Metadata = {
-  title: { absolute: "67376550" },
+  other: { enamad: "67376550" },
 };
 
 const steps = [
