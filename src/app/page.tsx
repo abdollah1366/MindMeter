@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { summarize, inCategory } from "@/lib/test-summary";
 import TestCard from "@/components/TestCard";
@@ -14,6 +15,11 @@ import { SUPPORT_EMAIL } from "@/lib/contact";
 import { getSiteStats } from "@/lib/public-stats";
 import { testPrices } from "@/lib/test-pricing";
 import { faCount } from "@/lib/test-summary";
+
+// موقت برای تأیید «تغییر عنوان صفحه» در ای‌نماد؛ پس از تأیید حذف می‌شود.
+export const metadata: Metadata = {
+  title: { absolute: "67376550" },
+};
 
 const steps = [
   { title: "انتخاب تست", text: "از میان دسته‌بندی‌ها، تست مورد نظرتان را پیدا کنید." },
