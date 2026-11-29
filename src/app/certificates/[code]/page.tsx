@@ -39,7 +39,7 @@ export default async function CertificatePage({ params }: Props) {
         </svg>
         <div className="relative">
           <p className="text-2xl font-black text-brand-700">آکادمی مایندمتر</p>
-          <p className="text-xs text-slate-400" dir="ltr">www.MindMeter.ir</p>
+          <p className="text-xs text-slate-400" dir="ltr">www.mindmetr.ir</p>
           <h1 className="mt-6 text-4xl font-black tracking-tight text-calm-700">گواهی پایان دوره</h1>
           <p className="mt-8 text-slate-500">بدین‌وسیله گواهی می‌شود</p>
           <p className="mt-3 text-3xl font-extrabold text-ink">{cert.fullName}</p>
@@ -63,7 +63,7 @@ export default async function CertificatePage({ params }: Props) {
             </div>
           </div>
           <p className="mt-8 text-[11px] text-slate-400">
-            برای استعلام، کد بالا را در <span dir="ltr">www.MindMeter.ir/certificates</span> وارد کنید. این گواهی آموزشی است و مجوز درمانگری یا پروانه‌ی حرفه‌ای محسوب نمی‌شود.
+            برای استعلام، کد بالا را در <span dir="ltr">www.mindmetr.ir/certificates</span> وارد کنید. این گواهی آموزشی است و مجوز درمانگری یا پروانه‌ی حرفه‌ای محسوب نمی‌شود.
           </p>
         </div>
       </article>

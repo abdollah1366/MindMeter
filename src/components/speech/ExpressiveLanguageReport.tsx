@@ -29,7 +29,7 @@ export default function ExpressiveLanguageReport({
         <header className="border-b-2 border-brand-500 pb-4">
           <p className="text-xl font-extrabold text-brand-700">مایند‌متر</p>
           <p className="text-xs text-slate-400" dir="ltr">
-            www.MindMeter.ir
+            www.mindmetr.ir
           </p>
           <h1 className="mt-4 text-lg font-extrabold text-slate-800">ارزیابی زبان بیانی</h1>
         </header>

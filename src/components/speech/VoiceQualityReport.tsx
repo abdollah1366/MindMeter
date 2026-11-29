@@ -236,7 +236,7 @@ export default function VoiceQualityReport({ result, createdAt, showHeader = tru
             </p>
           </div>
           <div className="text-xs text-slate-500">
-            <p dir="ltr">www.MindMeter.ir</p>
+            <p dir="ltr">www.mindmetr.ir</p>
             {date ? <p className="mt-1">{date}</p> : null}
           </div>
         </header>

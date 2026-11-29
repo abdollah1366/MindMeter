@@ -7,6 +7,8 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { SUPPORT_TOPICS, type SupportTopicKey } from "@/data/support-topics";
 import { canUseDoctorsTopic } from "@/lib/support";
 import { notifyLater } from "@/lib/notify";
+import { notifyAdminByMail } from "@/lib/mail";
+import { absoluteUrl } from "@/lib/site";
 import { audit } from "@/lib/audit";
 
 export type TicketFormState = { error?: string };
@@ -29,6 +31,7 @@ function staffScope(role: string, topic: string) {
 async function notifyStaff(topic: string, title: string, body: string, url: string) {
   const admins = await db.user.findMany({ where: { role: "ADMIN" }, select: { id: true } });
   for (const a of admins) notifyLater(a.id, { title, body, url });
+  await notifyAdminByMail(title, `${body}\n\nموضوع: ${topic}\nلینک: ${absoluteUrl(url)}`);
 }
 
 function revalidateTicket(id: string) {

@@ -93,7 +93,7 @@ export default async function ReportPage({ params }: Props) {
         <header className="flex items-start justify-between border-b-2 border-brand-500 pb-4">
           <div>
             <p className="text-xl font-extrabold text-brand-700">مایندمتر</p>
-            <p className="text-xs text-slate-400" dir="ltr">www.MindMeter.ir</p>
+            <p className="text-xs text-slate-400" dir="ltr">www.mindmetr.ir</p>
           </div>
           <div className="text-left text-xs leading-6 text-slate-500">
             <p>گزارش نتیجه‌ی آزمون روانشناختی</p>

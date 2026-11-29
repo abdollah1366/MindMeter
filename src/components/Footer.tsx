@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { categories } from "@/data/categories";
+import { SUPPORT_EMAIL, SUPPORT_EMAIL_HREF } from "@/lib/contact";
 
 export default function Footer() {
   return (
@@ -35,12 +36,17 @@ export default function Footer() {
             <li><Link href="/clinician/apply" className="hover:text-brand-600">عضویت متخصصان</Link></li>
             <li><Link href="/support" className="hover:text-brand-600">پشتیبانی و سوالات متداول</Link></li>
             <li><Link href="/about" className="hover:text-brand-600">درباره ما</Link></li>
+            <li>
+              <a href={SUPPORT_EMAIL_HREF} dir="ltr" className="hover:text-brand-600">
+                {SUPPORT_EMAIL}
+              </a>
+            </li>
           </ul>
         </div>
       </div>
       <div className="border-t border-slate-100 px-4 py-4 text-center text-xs leading-6 text-slate-400">
         <p>نتایج تست‌های این سایت جنبه‌ی آگاهی‌بخشی دارد و جایگزین تشخیص یا مشاوره‌ی متخصص نیست.</p>
-        <p dir="ltr">www.MindMeter.ir</p>
+        <p dir="ltr">www.mindmetr.ir</p>
       </div>
     </footer>
   );

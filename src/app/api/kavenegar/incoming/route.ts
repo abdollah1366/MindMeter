@@ -9,7 +9,7 @@ import type { NextRequest } from "next/server";
  * ارسالشده به خط کاوهنگار را هم دریافت و لاگ کنیم.
  *
  * آدرسی که در پنل کاوهنگار وارد میشود:
- *   https://www.mindmeter.ir/api/kavenegar/incoming?secret=<KAVENEGAR_WEBHOOK_SECRET>
+ *   https://www.mindmetr.ir/api/kavenegar/incoming?secret=<KAVENEGAR_WEBHOOK_SECRET>
  * (اگر KAVENEGAR_WEBHOOK_SECRET تنظیم نشده باشد، پارامتر secret لازم نیست)
  */
 export const dynamic = "force-dynamic";

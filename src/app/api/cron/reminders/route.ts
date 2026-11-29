@@ -15,7 +15,7 @@ function authorized(req: NextRequest) {
 
 /**
  * اجرای یادآوری‌ها. نمونه‌ی crontab روی سرور (هر ۱۰ دقیقه):
- *   *\/10 * * * * curl -s -H "Authorization: Bearer $CRON_SECRET" https://www.mindmeter.ir/api/cron/reminders
+ *   *\/10 * * * * curl -s -H "Authorization: Bearer $CRON_SECRET" https://www.mindmetr.ir/api/cron/reminders
  */
 export async function GET(req: NextRequest) {
   if (!authorized(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });

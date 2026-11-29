@@ -10,6 +10,7 @@ import { formatJalali } from "@/lib/jalali";
 import { toPersianDigits } from "@/lib/scoring";
 import JsonLd from "@/components/JsonLd";
 import { SITE_NAME, absoluteUrl } from "@/lib/site";
+import { SUPPORT_EMAIL } from "@/lib/contact";
 import { getSiteStats } from "@/lib/public-stats";
 import { testPrices } from "@/lib/test-pricing";
 import { faCount } from "@/lib/test-summary";
@@ -34,7 +35,19 @@ export default async function HomePage() {
         data={{
           "@context": "https://schema.org",
           "@graph": [
-            { "@type": "Organization", name: SITE_NAME, url: absoluteUrl("/"), logo: absoluteUrl("/icons/icon-512.png") },
+            {
+              "@type": "Organization",
+              name: SITE_NAME,
+              url: absoluteUrl("/"),
+              logo: absoluteUrl("/icons/icon-512.png"),
+              email: SUPPORT_EMAIL,
+              contactPoint: {
+                "@type": "ContactPoint",
+                contactType: "customer support",
+                email: SUPPORT_EMAIL,
+                availableLanguage: ["fa", "en"],
+              },
+            },
             {
               "@type": "WebSite",
               name: SITE_NAME,

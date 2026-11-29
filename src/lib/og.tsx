@@ -46,7 +46,7 @@ export function OgCard({ eyebrow, title, subtitle, chips = [] }: { eyebrow: stri
             </div>
           ))}
         </div>
-        <div style={{ display: "flex", fontSize: 32, fontWeight: 700 }}>MindMeter.ir</div>
+        <div style={{ display: "flex", fontSize: 32, fontWeight: 700 }}>mindmetr.ir</div>
       </div>
     </div>
   );

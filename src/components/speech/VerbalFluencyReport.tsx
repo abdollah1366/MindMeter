@@ -12,7 +12,7 @@ export default function VerbalFluencyReport({ result, createdAt, showHeader = tr
       {showHeader ? (
         <header className="border-b-2 border-brand-500 pb-4">
           <p className="text-xl font-extrabold text-brand-700">مایند‌متر</p>
-          <p className="text-xs text-slate-400" dir="ltr">www.MindMeter.ir</p>
+          <p className="text-xs text-slate-400" dir="ltr">www.mindmetr.ir</p>
           <h1 className="mt-4 text-lg font-extrabold text-slate-800">آزمون روانی کلامی</h1>
           <p dir="ltr" className="mt-0.5 text-right text-xs text-slate-400">Verbal Fluency</p>
         </header>
