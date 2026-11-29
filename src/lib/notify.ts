@@ -3,7 +3,6 @@ import webpush from "web-push";
 import { db } from "@/lib/db";
 import { sendTextSms } from "@/lib/sms";
 import { absoluteUrl } from "@/lib/site";
-import { SUPPORT_EMAIL } from "@/lib/contact";
 
 let vapidReady: boolean | null = null;
 
@@ -13,7 +12,7 @@ function vapid() {
   const pub = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
   const priv = process.env.VAPID_PRIVATE_KEY;
   vapidReady = Boolean(pub && priv);
-  if (vapidReady) webpush.setVapidDetails(process.env.VAPID_SUBJECT ?? `mailto:${SUPPORT_EMAIL}`, pub!, priv!);
+  if (vapidReady) webpush.setVapidDetails(process.env.VAPID_SUBJECT ?? "mailto:support@mindmetr.ir", pub!, priv!);
   return vapidReady;
 }
 

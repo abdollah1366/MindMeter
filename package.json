@@ -23,7 +23,6 @@
     "postinstall": "prisma generate",
     "db:seed": "tsx prisma/seed.ts",
     "speech:activate": "tsx scripts/activate-speech.ts",
-    "mail:test": "tsx scripts/test-mail.ts",
     "vapid": "web-push generate-vapid-keys"
   },
   "dependencies": {
@@ -32,7 +31,6 @@
     "jalaali-js": "^1.2.8",
     "jose": "^6.2.15",
     "next": "16.4.6",
-    "nodemailer": "^10.6.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "server-only": "^0.0.1",

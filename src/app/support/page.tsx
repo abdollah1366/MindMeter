@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SUPPORT_TOPICS } from "@/data/support-topics";
-import { SUPPORT_EMAIL, SUPPORT_EMAIL_HREF } from "@/lib/contact";
 
 export const metadata: Metadata = { title: "پشتیبانی و سوالات متداول" };
 
@@ -25,17 +24,6 @@ export default function SupportPage() {
             پیگیری تیکتهای من
           </Link>
         </div>
-      </section>
-
-      <section className="rounded-2xl border border-brand-100 bg-white p-5 text-sm leading-7 text-slate-600">
-        <h2 className="font-extrabold text-slate-800">ایمیل رسمی پشتیبانی</h2>
-        <p className="mt-1">
-          برای مکاتبه، درج در ای نماد و ارسال مدارک میتوانید از آدرس زیر استفاده کنید. تیکتهای ثبتشده در سایت
-          نیز به این صندوق ارسال میشوند.
-        </p>
-        <a href={SUPPORT_EMAIL_HREF} dir="ltr" className="mt-2 inline-block font-bold text-brand-700 hover:underline">
-          {SUPPORT_EMAIL}
-        </a>
       </section>
 
       <nav data-testid="support-topics" className="grid gap-3 sm:grid-cols-3">
