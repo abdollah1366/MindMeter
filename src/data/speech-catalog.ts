@@ -293,17 +293,20 @@ export const speechAssessments: SpeechAssessmentSeed[] = [
   },
   {
     slug: "oases",
-    title: "ارزیابی تأثیر لکنت بر زندگی روزمره",
+    title: "ارزیابی تأثیر لکنت بر زندگی (OASES)",
     titleEn: "Stuttering Impact Assessment (OASES)",
-    description: "پرسش‌نامه‌ی خودگزارشی برای سنجش تأثیر لکنت بر ابعاد مختلف زندگی.",
+    description: "ثبت ساختارمند نمره‌های نسخه‌ی رسمی OASES برای سنجش تأثیر لکنت بر ابعاد مختلف زندگی.",
     assessmentType: "STANDARDIZED_QUESTIONNAIRE",
-    method: "پرسش‌نامه‌ی خودگزارشی.",
-    status: "COMING_SOON",
+    method: "ثبت نمره‌های بخش‌ها و نمره‌ی کل از فرم رسمی OASES توسط متخصص؛ بدون بازتولید گویه یا نمره‌گذاری خودکار.",
+    status: "AVAILABLE",
     published: true,
     order: 3,
     categorySlug: "fluency",
     requiresRightsReview: true,
-    rightsNote: RIGHTS_NOTE,
+    rightsNote:
+      "OASES ابزار استاندارد دارای حق نشر است؛ سامانه گویه‌های رسمی را بازتولید نمی‌کند و فقط محل ثبت نمره‌های اجرای نسخه‌ی رسمی است.",
+    implementationKey: "oases",
+    implementationPath: "/speech/oases",
   },
 
   // ─────────────── ارزیابی زبان و ارتباط ───────────────

@@ -151,6 +151,12 @@ function ResultCard({ row }: { row: SpeechResultView }) {
     title = "ارزیابی روانی گفتار";
     detail = `سرعت: ${toPersianDigits(row.result.summary.wordsPerMinute)} واژه/دقیقه`;
     validCount = row.result.performance.wordsSpoken;
+  } else if (row.kind === "oases") {
+    countLabel = "بخش";
+    href = `/speech/oases/result/${row.id}`;
+    title = "ارزیابی تأثیر لکنت بر زندگی (OASES)";
+    detail = `نمره کل: ${toPersianDigits(row.result.overallScore)} از ۵`;
+    validCount = row.result.sections.length;
   } else {
     countLabel = "تلاش معتبر";
     href = `/speech/mpt/result/${row.id}`;
