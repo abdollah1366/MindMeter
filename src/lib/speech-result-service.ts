@@ -41,6 +41,8 @@ import { parseReceptiveLanguageStored } from "@/lib/speech/receptive-language-pa
 import type { ReceptiveLanguageStoredResult } from "@/lib/speech/receptive-language-types";
 import { parseReadingAloudStored } from "@/lib/speech/reading-aloud-payload";
 import type { ReadingAloudStoredResult } from "@/lib/speech/reading-aloud-types";
+import { parseSpeechFluencyStored } from "@/lib/speech/speech-fluency-payload";
+import type { SpeechFluencyStoredResult } from "@/lib/speech/speech-fluency-types";
 import { parseGrbasStored } from "@/lib/speech/grbas-payload";
 import type { GrbasStoredResult } from "@/lib/speech/grbas-payload";
 
@@ -77,7 +79,8 @@ export type SpeechResultView =
   | (BaseView & { kind: "clinical-swallowing"; result: ClinicalSwallowingStoredResult })
   | (BaseView & { kind: "expressive-language"; result: ExpressiveLanguageStoredResult })
   | (BaseView & { kind: "receptive-language"; result: ReceptiveLanguageStoredResult })
-  | (BaseView & { kind: "reading-aloud"; result: ReadingAloudStoredResult });
+  | (BaseView & { kind: "reading-aloud"; result: ReadingAloudStoredResult })
+  | (BaseView & { kind: "speech-fluency"; result: SpeechFluencyStoredResult });
 
 type ResultRow = { id: string; assessmentSlug: string; createdAt: Date; userId: string; data: string };
 
@@ -166,6 +169,10 @@ function decodeRow(row: ResultRow, userId: string): SpeechResultView | null {
     if (row.assessmentSlug === "reading-aloud") {
       const result = parseReadingAloudStored(parsed);
       return result ? { ...base, kind: "reading-aloud", result } : null;
+    }
+    if (row.assessmentSlug === "speech-fluency") {
+      const result = parseSpeechFluencyStored(parsed);
+      return result ? { ...base, kind: "speech-fluency", result } : null;
     }
     const result = parseMptPayload(parsed);
     return result ? { ...base, kind: "mpt", result } : null;

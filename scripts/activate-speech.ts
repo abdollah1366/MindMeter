@@ -77,6 +77,11 @@ const IMPLEMENTED = [
     implementationPath: "/speech/ssi-4",
   },
   {
+    slug: "speech-fluency",
+    implementationKey: "speech-fluency",
+    implementationPath: "/speech/speech-fluency",
+  },
+  {
     slug: "dysarthria",
     implementationKey: "dysarthria",
     implementationPath: "/speech/dysarthria",

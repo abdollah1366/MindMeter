@@ -145,6 +145,12 @@ function ResultCard({ row }: { row: SpeechResultView }) {
     title = "آزمون خواندن متن با صدای بلند";
     detail = `دقت: ${toPersianDigits(row.result.summary.accuracyPercent)}٪`;
     validCount = row.result.summary.wordsCorrect;
+  } else if (row.kind === "speech-fluency") {
+    countLabel = "واژه";
+    href = `/speech/speech-fluency/result/${row.id}`;
+    title = "ارزیابی روانی گفتار";
+    detail = `سرعت: ${toPersianDigits(row.result.summary.wordsPerMinute)} واژه/دقیقه`;
+    validCount = row.result.performance.wordsSpoken;
   } else {
     countLabel = "تلاش معتبر";
     href = `/speech/mpt/result/${row.id}`;
