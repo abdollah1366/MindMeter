@@ -3,11 +3,32 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { endVisit, saveVisitNote, sendVisitFile } from "@/server/visit";
+import {
+  buildAudioOnlyConstraints,
+  buildMediaConstraints,
+  deviceLabel,
+  EMPTY_DEVICE_PREFS,
+  isMissingDeviceError,
+  mediaErrorMessage,
+  mediaErrorName,
+  parseDevicePrefs,
+  serializeDevicePrefs,
+  VISIT_DEVICE_STORAGE_KEY,
+  type VisitDevicePrefs,
+} from "@/lib/visit-devices";
 
 type Role = "patient" | "clinician";
 type ChatMessage = { id: string; mine: boolean; body: string; at: string };
 type Signal = { id: string; kind: string; payload: string; at: string };
 type Conn = "waiting" | "connecting" | "connected" | "reconnecting" | "ended";
+type Stats = {
+  rtt?: number;
+  loss?: number;
+  jitter?: number;
+  kbps?: number;
+  width?: number;
+  height?: number;
+};
 
 type Props = {
   appointmentId: string;
@@ -17,6 +38,8 @@ type Props = {
   endsAt: string;
   serverNow: string;
   iceServers: RTCIceServer[];
+  /** آیا سرور TURN تنظیم شده است؟ فقط برای نمایش هشدار فنی به متخصص. */
+  hasTurn: boolean;
   tests: { slug: string; title: string; code: string }[];
 };
 
@@ -34,6 +57,56 @@ const CONN_LABEL: Record<Conn, { text: string; style: string }> = {
   reconnecting: { text: "اتصال ضعیف، در حال اتصال دوباره…", style: "bg-orange-100 text-orange-800" },
   ended: { text: "جلسه پایان یافت", style: "bg-slate-200 text-slate-700" },
 };
+
+const QUALITY_LABEL = { good: "خوب", fair: "متوسط", poor: "ضعیف" } as const;
+
+/** ارزیابی ساده و شفاف کیفیت اتصال بر پایه‌ی RTT و افت بسته. */
+function qualityOf(stats: Stats): keyof typeof QUALITY_LABEL {
+  const rtt = stats.rtt ?? 0;
+  const loss = stats.loss ?? 0;
+  if (rtt > 400 || loss > 8) return "poor";
+  if (rtt > 200 || loss > 3) return "fair";
+  return "good";
+}
+
+type OpenedMedia = {
+  stream: MediaStream;
+  prefs: VisitDevicePrefs;
+  video: boolean;
+  relaxed: boolean;
+};
+
+/**
+ * گرفتن جریان رسانه با تنزل تدریجی:
+ * ۱) دستگاه‌های انتخاب‌شده
+ * ۲) دستگاه‌های پیش‌فرض (اگر دستگاه انتخاب‌شده ناپدید شده باشد)
+ * ۳) فقط صدا (اگر دوربینی وجود نداشته باشد)
+ */
+async function openVisitMedia(prefs: VisitDevicePrefs): Promise<OpenedMedia> {
+  const relaxedPrefs: VisitDevicePrefs = { ...prefs, micId: "", camId: "" };
+  const attempts: { prefs: VisitDevicePrefs; constraints: MediaStreamConstraints; video: boolean }[] = [
+    { prefs, constraints: buildMediaConstraints(prefs), video: true },
+  ];
+  if (relaxedPrefs.micId !== prefs.micId || relaxedPrefs.camId !== prefs.camId) {
+    attempts.push({ prefs: relaxedPrefs, constraints: buildMediaConstraints(relaxedPrefs), video: true });
+  }
+  attempts.push({ prefs: relaxedPrefs, constraints: buildAudioOnlyConstraints(relaxedPrefs), video: false });
+
+  let lastError: unknown = null;
+  for (const attempt of attempts) {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia(attempt.constraints);
+      const relaxed = attempt.prefs.micId !== prefs.micId || attempt.prefs.camId !== prefs.camId;
+      return { stream, prefs: attempt.prefs, video: attempt.video, relaxed };
+    } catch (error) {
+      lastError = error;
+      const name = mediaErrorName(error);
+      // خطای مجوز یا نبود کل دستگاه‌ها را تکرار نمی‌کنیم؛ فقط نبود/اشغال بودن دستگاه.
+      if (!isMissingDeviceError(error) && name !== "NotReadableError") break;
+    }
+  }
+  throw lastError ?? new Error("media-unavailable");
+}
 
 /** پیام‌های چت که لینک تست دارند قابل کلیک می‌شوند */
 const FILE_RE = /^\[\[file:([a-z0-9]+)\|([a-z/]+)\|(.+)\]\]$/;
@@ -71,7 +144,7 @@ function ChatBody({ text }: { text: string }) {
 }
 
 export default function VisitRoom(props: Props) {
-  const { appointmentId, role, otherName, iceServers, tests } = props;
+  const { appointmentId, role, otherName, iceServers, hasTurn, tests } = props;
   const isClinician = role === "clinician";
 
   const [joined, setJoined] = useState(false);
@@ -89,9 +162,18 @@ export default function VisitRoom(props: Props) {
   const [note, setNote] = useState("");
   const [noteSaved, setNoteSaved] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [now, setNow] = useState(() => Date.now());
-  const [stats, setStats] = useState<{ rtt?: number; loss?: number } | null>(null);
+  const [stats, setStats] = useState<Stats | null>(null);
   const [unread, setUnread] = useState(0);
   const [tab, setTab] = useState<"chat" | "note">("chat");
+  const [prefs, setPrefs] = useState<VisitDevicePrefs>({ ...EMPTY_DEVICE_PREFS });
+  const [devices, setDevices] = useState<{ mics: MediaDeviceInfo[]; cams: MediaDeviceInfo[]; speakers: MediaDeviceInfo[] }>({
+    mics: [],
+    cams: [],
+    speakers: [],
+  });
+  const [micLevel, setMicLevel] = useState(0);
+  const [switching, setSwitching] = useState(false);
+  const [canPickSpeaker, setCanPickSpeaker] = useState(false);
 
   const localVideo = useRef<HTMLVideoElement>(null);
   const remoteVideo = useRef<HTMLVideoElement>(null);
@@ -101,6 +183,8 @@ export default function VisitRoom(props: Props) {
   /** شناسه‌ی نسخه‌ی فعلی اتصال (هر offer یک شناسه‌ی تازه دارد) */
   const pcId = useRef<string | null>(null);
   const pendingIce = useRef<RTCIceCandidateInit[]>([]);
+  /** کاندیدهایی که پیش از رسیدن offer همان نسخه رسیده‌اند. */
+  const earlyIce = useRef(new Map<string, RTCIceCandidateInit[]>());
   const mySession = useRef(rid());
   const otherSession = useRef<string | null>(null);
   const seen = useRef(new Set<string>());
@@ -110,6 +194,14 @@ export default function VisitRoom(props: Props) {
   const chatBox = useRef<HTMLDivElement>(null);
   const tabRef = useRef(tab);
   tabRef.current = tab;
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
+  const audioCtx = useRef<AudioContext | null>(null);
+  const meterRaf = useRef<number | null>(null);
+  /** زمان آخرین offer برای جلوگیری از حلقه‌ی اتصال دوباره */
+  const lastOfferAt = useRef(0);
+  /** زمان ورود به وضعیت اتصال فعلی برای watchdog */
+  const connSince = useRef(Date.now());
 
   const post = useCallback(
     (body: object) =>
@@ -128,36 +220,196 @@ export default function VisitRoom(props: Props) {
     return () => clearInterval(t);
   }, []);
 
+  // ───────────── دستگاه‌ها و پیش‌نمایش ─────────────
+  const stopMeter = useCallback(() => {
+    if (meterRaf.current !== null) cancelAnimationFrame(meterRaf.current);
+    meterRaf.current = null;
+    const ctx = audioCtx.current;
+    audioCtx.current = null;
+    void ctx?.close().catch(() => {});
+    setMicLevel(0);
+  }, []);
+
+  const startMeter = useCallback(
+    (stream: MediaStream) => {
+      stopMeter();
+      if (!stream.getAudioTracks().length || typeof AudioContext === "undefined") return;
+      try {
+        const ctx = new AudioContext();
+        audioCtx.current = ctx;
+        const source = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 512;
+        analyser.smoothingTimeConstant = 0.6;
+        source.connect(analyser);
+        const data = new Uint8Array(analyser.fftSize);
+        let last = 0;
+        const tick = (time: number) => {
+          if (time - last >= 120) {
+            last = time;
+            analyser.getByteTimeDomainData(data);
+            let peak = 0;
+            for (const value of data) {
+              const delta = Math.abs(value - 128);
+              if (delta > peak) peak = delta;
+            }
+            setMicLevel(Math.min(100, Math.round((peak / 128) * 100)));
+          }
+          meterRaf.current = requestAnimationFrame(tick);
+        };
+        meterRaf.current = requestAnimationFrame(tick);
+        void ctx.resume().catch(() => {});
+      } catch {
+        // نمایش سطح صدا اختیاری است؛ نبود AudioContext مانع جلسه نمی‌شود.
+      }
+    },
+    [stopMeter],
+  );
+
+  const refreshDevices = useCallback(async () => {
+    if (!navigator.mediaDevices?.enumerateDevices) return;
+    try {
+      const list = await navigator.mediaDevices.enumerateDevices();
+      setDevices({
+        mics: list.filter((device) => device.kind === "audioinput"),
+        cams: list.filter((device) => device.kind === "videoinput"),
+        speakers: list.filter((device) => device.kind === "audiooutput"),
+      });
+      setCanPickSpeaker(typeof HTMLMediaElement !== "undefined" && "setSinkId" in HTMLMediaElement.prototype);
+    } catch {
+      // فهرست دستگاه‌ها اجباری نیست؛ پیش‌فرض مرورگر استفاده می‌شود.
+    }
+  }, []);
+
+  const applySpeaker = useCallback(async (id: string) => {
+    const element = remoteVideo.current;
+    if (!element || typeof element.setSinkId !== "function") return;
+    try {
+      await element.setSinkId(id);
+    } catch {
+      // مرورگر از انتخاب خروجی صدا پشتیبانی نمی‌کند یا دستگاه ناپدید شده است.
+    }
+  }, []);
+
+  const persistPrefs = useCallback((next: VisitDevicePrefs) => {
+    try {
+      window.localStorage.setItem(VISIT_DEVICE_STORAGE_KEY, serializeDevicePrefs(next));
+    } catch {
+      // حالت خصوصی مرورگر ممکن است localStorage را مسدود کند.
+    }
+  }, []);
+
+  const replaceStream = useCallback(
+    async (next: VisitDevicePrefs) => {
+      setSwitching(true);
+      setMediaError(null);
+      try {
+        const opened = await openVisitMedia(next);
+        localStream.current?.getTracks().forEach((track) => track.stop());
+        localStream.current = opened.stream;
+        setPrefs(opened.prefs);
+        persistPrefs(opened.prefs);
+
+        // اگر پیش از تغییر دستگاه وارد جلسه شده‌ایم، فرستنده‌ها را جایگزین می‌کنیم.
+        if (pc.current) {
+          for (const sender of pc.current.getSenders()) {
+            const kind = sender.track?.kind;
+            if (kind === "audio") {
+              const track = opened.stream.getAudioTracks()[0];
+              if (track) await sender.replaceTrack(track).catch(() => {});
+            } else if (kind === "video" && !screenTrack.current) {
+              const track = opened.stream.getVideoTracks()[0];
+              if (track) await sender.replaceTrack(track).catch(() => {});
+            }
+          }
+        }
+
+        if (localVideo.current) localVideo.current.srcObject = opened.stream;
+        startMeter(opened.stream);
+        opened.stream.getAudioTracks().forEach((track) => (track.enabled = micOn));
+        opened.stream.getVideoTracks().forEach((track) => (track.enabled = true));
+        setCamOn(opened.video && opened.stream.getVideoTracks().length > 0);
+        setMicOn(opened.stream.getAudioTracks().length > 0 ? micOn : false);
+        if (!opened.video) {
+          setMediaError("دوربین در دسترس نیست؛ جلسه به‌صورت صوتی برگزار می‌شود.");
+        } else if (opened.relaxed) {
+          setMediaError("دستگاه انتخاب‌شده در دسترس نبود؛ دستگاه پیش‌فرض استفاده شد.");
+        }
+        await refreshDevices();
+      } catch (error) {
+        setMediaError(mediaErrorMessage(error));
+      } finally {
+        setSwitching(false);
+      }
+    },
+    [persistPrefs, refreshDevices, startMeter, micOn],
+  );
+
   // پیش‌نمایش دوربین و میکروفون (اتاق انتظار)
   useEffect(() => {
     let cancelled = false;
+    let stored: VisitDevicePrefs = { ...EMPTY_DEVICE_PREFS };
+    try {
+      stored = parseDevicePrefs(window.localStorage.getItem(VISIT_DEVICE_STORAGE_KEY));
+    } catch {
+      // دسترسی به localStorage ممکن نیست.
+    }
+    setPrefs(stored);
+    void refreshDevices();
+
     (async () => {
       try {
-        const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: { width: 1280, height: 720 } });
-        if (cancelled) return s.getTracks().forEach((t) => t.stop());
-        localStream.current = s;
-      } catch {
-        try {
-          const s = await navigator.mediaDevices.getUserMedia({ audio: true });
-          if (cancelled) return s.getTracks().forEach((t) => t.stop());
-          localStream.current = s;
-          setCamOn(false);
-          setMediaError("دوربین در دسترس نیست؛ جلسه به‌صورت صوتی برگزار می‌شود.");
-        } catch {
-          setMicOn(false);
-          setCamOn(false);
-          setMediaError("دسترسی به دوربین و میکروفون داده نشد. می‌توانید از چت استفاده کنید یا دسترسی را در مرورگر فعال کنید و صفحه را دوباره باز کنید.");
+        const opened = await openVisitMedia(stored);
+        if (cancelled) {
+          opened.stream.getTracks().forEach((track) => track.stop());
+          return;
         }
+        localStream.current = opened.stream;
+        setPrefs(opened.prefs);
+        if (localVideo.current) localVideo.current.srcObject = opened.stream;
+        startMeter(opened.stream);
+        setCamOn(opened.video && opened.stream.getVideoTracks().length > 0);
+        setMicOn(opened.stream.getAudioTracks().length > 0);
+        if (!opened.video) {
+          setMediaError("دوربین در دسترس نیست؛ جلسه به‌صورت صوتی برگزار می‌شود.");
+        } else if (opened.relaxed) {
+          setMediaError("دستگاه انتخاب‌شده در دسترس نبود؛ دستگاه پیش‌فرض استفاده شد.");
+        }
+        void refreshDevices();
+      } catch (error) {
+        if (cancelled) return;
+        setMicOn(false);
+        setCamOn(false);
+        setMediaError(mediaErrorMessage(error));
       }
-      if (localVideo.current && localStream.current) localVideo.current.srcObject = localStream.current;
     })();
+
     return () => {
       cancelled = true;
-      localStream.current?.getTracks().forEach((t) => t.stop());
+      stopMeter();
+      localStream.current?.getTracks().forEach((track) => track.stop());
+      localStream.current = null;
       screenTrack.current?.stop();
       pc.current?.close();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // اگر دستگاه جدیدی وصل/قطع شود، فهرست تازه می‌شود.
+  useEffect(() => {
+    const media = navigator.mediaDevices;
+    if (!media?.addEventListener) return;
+    const onChange = () => void refreshDevices();
+    media.addEventListener("devicechange", onChange);
+    return () => media.removeEventListener("devicechange", onChange);
+  }, [refreshDevices]);
+
+  // انتخاب خروجی صدا فقط پس از ورود به جلسه معنا دارد.
+  useEffect(() => {
+    if (!joined) return;
+    const timer = window.setTimeout(() => void applySpeaker(prefsRef.current.speakerId), 60);
+    return () => window.clearTimeout(timer);
+  }, [joined, prefs.speakerId, applySpeaker]);
 
   const applyBandwidth = useCallback(async (low: boolean) => {
     const sender = pc.current?.getSenders().find((s) => s.track?.kind === "video");
@@ -172,7 +424,12 @@ export default function VisitRoom(props: Props) {
   const newPeer = useCallback(
     (id: string) => {
       pc.current?.close();
-      pendingIce.current = [];
+      // کاندیدهای همان نسخه که پیش از offer رسیده‌اند، نگه داشته می‌شوند.
+      pendingIce.current = earlyIce.current.get(id) ?? [];
+      for (const key of earlyIce.current.keys()) {
+        if (key !== id) earlyIce.current.delete(key);
+      }
+      earlyIce.current.delete(id);
       pcId.current = id;
       const peer = new RTCPeerConnection({ iceServers });
       pc.current = peer;
@@ -188,7 +445,10 @@ export default function VisitRoom(props: Props) {
       if (!stream?.getVideoTracks().length) peer.addTransceiver("video", { direction: "recvonly" });
 
       peer.ontrack = (e) => {
-        if (remoteVideo.current && e.streams[0]) remoteVideo.current.srcObject = e.streams[0];
+        if (remoteVideo.current && e.streams[0]) {
+          remoteVideo.current.srcObject = e.streams[0];
+          void applySpeaker(prefsRef.current.speakerId);
+        }
       };
       peer.onicecandidate = (e) => {
         if (e.candidate) signal("ice", { pc: id, candidate: e.candidate.toJSON() });
@@ -199,17 +459,28 @@ export default function VisitRoom(props: Props) {
         if (st === "connected") {
           setConn("connected");
           applyBandwidth(lowRef.current);
-        } else if (st === "disconnected") setConn("reconnecting");
-        else if (st === "failed") {
+        } else if (st === "disconnected") {
           setConn("reconnecting");
-          // متخصص اتصال را از نو می‌سازد
-          if (isClinician) setTimeout(() => pc.current === peer && makeOffer(), 1500);
+        } else if (st === "failed") {
+          setConn("reconnecting");
+          // متخصص اتصال را از نو می‌سازد؛ مراجع درخواست مذاکره‌ی دوباره می‌فرستد.
+          if (isClinician && Date.now() - lastOfferAt.current > 4000) {
+            setTimeout(() => pc.current === peer && void makeOffer(), 1500);
+          } else if (!isClinician) {
+            void signal("hello", { session: mySession.current, retry: true });
+          }
+        }
+      };
+      peer.oniceconnectionstatechange = () => {
+        if (pc.current !== peer || ended.current) return;
+        if (peer.iceConnectionState === "failed" && !isClinician) {
+          void signal("hello", { session: mySession.current, retry: true });
         }
       };
       return peer;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [iceServers, signal, isClinician, applyBandwidth],
+    [iceServers, signal, isClinician, applyBandwidth, applySpeaker],
   );
 
   const lowRef = useRef(lowBandwidth);
@@ -218,6 +489,7 @@ export default function VisitRoom(props: Props) {
   const makeOffer = useCallback(async () => {
     const id = rid();
     const peer = newPeer(id);
+    lastOfferAt.current = Date.now();
     setConn("connecting");
     const offer = await peer.createOffer();
     await peer.setLocalDescription(offer);
@@ -230,23 +502,45 @@ export default function VisitRoom(props: Props) {
     for (const c of pendingIce.current.splice(0)) await peer.addIceCandidate(c).catch(() => {});
   };
 
+  const finishSession = useCallback(() => {
+    if (ended.current) return;
+    ended.current = true;
+    setConn("ended");
+    pc.current?.close();
+    pendingIce.current = [];
+    earlyIce.current.clear();
+    localStream.current?.getTracks().forEach((track) => track.stop());
+    screenTrack.current?.stop();
+    stopMeter();
+  }, [stopMeter]);
+
   const handleSignal = useCallback(
     async (s: Signal) => {
-      let data: { pc?: string; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit; session?: string } = {};
+      if (ended.current) return;
+      let data: {
+        pc?: string;
+        sdp?: RTCSessionDescriptionInit;
+        candidate?: RTCIceCandidateInit;
+        session?: string;
+        retry?: boolean;
+      } = {};
       try {
         data = JSON.parse(s.payload);
       } catch {}
       if (s.kind === "bye") {
-        ended.current = true;
-        setConn("ended");
-        pc.current?.close();
+        finishSession();
         return;
       }
       if (s.kind === "hello") {
-        // ورود تازه‌ی طرف مقابل (یا بارگذاری دوباره‌ی صفحه‌اش): متخصص اتصال تازه پیشنهاد می‌دهد
+        // ورود تازه‌ی طرف مقابل (یا بارگذاری دوباره‌ی صفحه‌اش): متخصص اتصال تازه پیشنهاد می‌دهد.
         if (data.session && data.session !== otherSession.current) {
           otherSession.current = data.session;
           if (isClinician) await makeOffer();
+          return;
+        }
+        // درخواست بازیابی از طرف مراجع؛ با فاصله‌ی زمانی تا از حلقه جلوگیری شود.
+        if (isClinician && data.retry && Date.now() - lastOfferAt.current > 8000) {
+          await makeOffer();
         }
         return;
       }
@@ -265,12 +559,19 @@ export default function VisitRoom(props: Props) {
         await flushIce();
         return;
       }
-      if (s.kind === "ice" && data.pc === pcId.current && data.candidate) {
-        pendingIce.current.push(data.candidate);
-        await flushIce();
+      if (s.kind === "ice" && data.pc && data.candidate) {
+        if (data.pc === pcId.current) {
+          pendingIce.current.push(data.candidate);
+          await flushIce();
+        } else {
+          // ممکن است کاندید پیش از offer در صف polling رسیده باشد.
+          const list = earlyIce.current.get(data.pc) ?? [];
+          if (list.length < 100) list.push(data.candidate);
+          earlyIce.current.set(data.pc, list);
+        }
       }
     },
-    [isClinician, makeOffer, newPeer, signal],
+    [finishSession, isClinician, makeOffer, newPeer, signal],
   );
 
   // polling سیگنال‌ها و پیام‌ها
@@ -279,7 +580,7 @@ export default function VisitRoom(props: Props) {
     let stop = false;
     let busy = false;
     const tick = async () => {
-      if (busy || stop) return;
+      if (busy || stop || ended.current) return;
       busy = true;
       try {
         const res = await fetch(`/api/visit/${appointmentId}?since=${encodeURIComponent(since.current)}&msgSince=${encodeURIComponent(msgSince.current)}`, {
@@ -289,9 +590,7 @@ export default function VisitRoom(props: Props) {
           const data: { status: string; otherOnline: boolean; signals: Signal[]; messages: ChatMessage[] } = await res.json();
           setOtherOnline(data.otherOnline);
           if (data.status === "COMPLETED" || data.status === "CANCELLED") {
-            ended.current = true;
-            setConn("ended");
-            pc.current?.close();
+            finishSession();
           }
           for (const s of data.signals) {
             if (seen.current.has(s.id)) continue;
@@ -323,27 +622,91 @@ export default function VisitRoom(props: Props) {
       clearInterval(t);
       clearInterval(h);
     };
-  }, [joined, appointmentId, handleSignal, signal]);
+  }, [joined, appointmentId, handleSignal, signal, finishSession]);
 
-  // کیفیت اتصال
+  // ثبت زمان ورود به هر وضعیت برای watchdog اتصال.
   useEffect(() => {
-    if (conn !== "connected") return;
-    const t = setInterval(async () => {
-      const report = await pc.current?.getStats();
+    connSince.current = Date.now();
+  }, [conn]);
+
+  // اگر اتصال بیش از حد در حالت «در حال اتصال/قطع» بماند، یک‌بار دیگر تلاش می‌شود.
+  useEffect(() => {
+    if (!joined || conn === "connected" || conn === "ended") return;
+    const timer = window.setInterval(() => {
+      if (ended.current || !otherOnline) return;
+      if (Date.now() - connSince.current < 12_000) return;
+      if (Date.now() - lastOfferAt.current < 12_000) return;
+      if (isClinician) void makeOffer();
+      else void signal("hello", { session: mySession.current, retry: true });
+    }, 4_000);
+    return () => window.clearInterval(timer);
+  }, [joined, conn, otherOnline, isClinician, makeOffer, signal]);
+
+  // آمار اتصال: RTT، افت بسته، لرزش، نرخ بیت و اندازه‌ی تصویر.
+  useEffect(() => {
+    if (conn !== "connected") {
+      setStats(null);
+      return;
+    }
+    let previous: { bytes: number; at: number } | null = null;
+    const timer = window.setInterval(async () => {
+      const report = await pc.current?.getStats().catch(() => null);
       if (!report) return;
       let rtt: number | undefined;
       let lost = 0;
       let received = 0;
+      let jitter = 0;
+      let width: number | undefined;
+      let height: number | undefined;
+      let bytes = 0;
+      let selectedPair: string | undefined;
+
       report.forEach((r) => {
-        if (r.type === "candidate-pair" && r.state === "succeeded" && r.currentRoundTripTime != null) rtt = r.currentRoundTripTime * 1000;
+        if (r.type === "transport" && typeof r.selectedCandidatePairId === "string") {
+          selectedPair = r.selectedCandidatePairId;
+        }
+      });
+      report.forEach((r) => {
+        if (
+          r.type === "candidate-pair" &&
+          r.currentRoundTripTime != null &&
+          (r.id === selectedPair || r.selected === true)
+        ) {
+          rtt = r.currentRoundTripTime * 1000;
+        }
         if (r.type === "inbound-rtp") {
           lost += r.packetsLost ?? 0;
           received += r.packetsReceived ?? 0;
+          if (r.kind === "audio" || r.kind === "video") {
+            jitter = Math.max(jitter, (r.jitter ?? 0) * 1000);
+          }
+          if (r.kind === "video") {
+            if (typeof r.frameWidth === "number") width = r.frameWidth;
+            if (typeof r.frameHeight === "number") height = r.frameHeight;
+          }
+        }
+        if ((r.type === "inbound-rtp" || r.type === "outbound-rtp") && r.kind === "video") {
+          const value = r.type === "outbound-rtp" ? r.bytesSent : r.bytesReceived;
+          if (typeof value === "number") bytes = Math.max(bytes, value);
         }
       });
-      setStats({ rtt, loss: received + lost ? (lost / (received + lost)) * 100 : 0 });
+
+      const at = performance.now();
+      let kbps: number | undefined;
+      if (previous && at > previous.at && bytes >= previous.bytes) {
+        kbps = ((bytes - previous.bytes) * 8) / (at - previous.at);
+      }
+      previous = { bytes, at };
+      setStats({
+        rtt,
+        loss: received + lost ? (lost / (received + lost)) * 100 : 0,
+        jitter: jitter || undefined,
+        kbps,
+        width,
+        height,
+      });
     }, 3000);
-    return () => clearInterval(t);
+    return () => window.clearInterval(timer);
   }, [conn]);
 
   useEffect(() => {
@@ -355,14 +718,36 @@ export default function VisitRoom(props: Props) {
   }, [lowBandwidth, applyBandwidth]);
 
   const toggleMic = () => {
+    const tracks = localStream.current?.getAudioTracks() ?? [];
+    if (!tracks.length) return;
     const next = !micOn;
-    localStream.current?.getAudioTracks().forEach((t) => (t.enabled = next));
+    tracks.forEach((t) => (t.enabled = next));
     setMicOn(next);
   };
   const toggleCam = () => {
+    const tracks = localStream.current?.getVideoTracks() ?? [];
+    if (!tracks.length) return;
     const next = !camOn;
-    localStream.current?.getVideoTracks().forEach((t) => (t.enabled = next));
+    tracks.forEach((t) => (t.enabled = next));
     setCamOn(next);
+  };
+
+  const chooseDevice = async (kind: "micId" | "camId", id: string) => {
+    if (switching) return;
+    await replaceStream({ ...prefsRef.current, [kind]: id });
+  };
+
+  const chooseSpeaker = (id: string) => {
+    const next = { ...prefsRef.current, speakerId: id };
+    setPrefs(next);
+    persistPrefs(next);
+    void applySpeaker(id);
+  };
+
+  const retryConnection = () => {
+    if (ended.current) return;
+    if (isClinician) void makeOffer();
+    else void signal("hello", { session: mySession.current, retry: true });
   };
 
   const stopShare = useCallback(async () => {
@@ -413,19 +798,115 @@ export default function VisitRoom(props: Props) {
   // ───────────── اتاق انتظار ─────────────
   if (!joined) {
     return (
-      <div className="mx-auto grid max-w-4xl gap-6 md:grid-cols-[1fr_18rem]">
-        <div className="relative aspect-video overflow-hidden rounded-3xl bg-slate-900">
-          <video ref={localVideo} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
-          {!camOn && <div className="absolute inset-0 grid place-items-center text-sm text-slate-300">دوربین خاموش است</div>}
-          <div className="absolute inset-x-0 bottom-3 flex justify-center gap-2">
-            <button onClick={toggleMic} className={`rounded-full px-4 py-2 text-sm ${micOn ? "bg-white/90 text-slate-800" : "bg-rose-600 text-white"}`}>
-              {micOn ? "🎙 میکروفون روشن" : "🔇 میکروفون خاموش"}
-            </button>
-            <button onClick={toggleCam} className={`rounded-full px-4 py-2 text-sm ${camOn ? "bg-white/90 text-slate-800" : "bg-rose-600 text-white"}`}>
-              {camOn ? "📷 دوربین روشن" : "🚫 دوربین خاموش"}
-            </button>
+      <div className="mx-auto grid max-w-5xl gap-6 lg:grid-cols-[1.15fr_1fr]">
+        <div className="space-y-3">
+          <div className="relative aspect-video overflow-hidden rounded-3xl bg-slate-900">
+            <video ref={localVideo} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />
+            {!camOn && <div className="absolute inset-0 grid place-items-center text-sm text-slate-300">دوربین خاموش است</div>}
+            <div className="absolute inset-x-0 bottom-3 flex justify-center gap-2">
+              <button onClick={toggleMic} className={`rounded-full px-4 py-2 text-sm ${micOn ? "bg-white/90 text-slate-800" : "bg-rose-600 text-white"}`}>
+                {micOn ? "🎙 میکروفون روشن" : "🔇 میکروفون خاموش"}
+              </button>
+              <button onClick={toggleCam} className={`rounded-full px-4 py-2 text-sm ${camOn ? "bg-white/90 text-slate-800" : "bg-rose-600 text-white"}`}>
+                {camOn ? "📷 دوربین روشن" : "🚫 دوربین خاموش"}
+              </button>
+            </div>
           </div>
+
+          <section className="rounded-3xl border border-slate-200 bg-white p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-slate-800">دستگاه‌ها</h2>
+              {switching ? <span className="text-xs text-slate-400">در حال تغییر…</span> : null}
+            </div>
+
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="visit-mic" className="text-xs font-bold text-slate-600">
+                  میکروفون
+                </label>
+                <select
+                  id="visit-mic"
+                  value={prefs.micId}
+                  onChange={(event) => void chooseDevice("micId", event.target.value)}
+                  disabled={switching}
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 disabled:opacity-60"
+                >
+                  <option value="">میکروفون پیش‌فرض</option>
+                  {devices.mics.map((device, index) => (
+                    <option key={device.deviceId || `mic-${index}`} value={device.deviceId}>
+                      {deviceLabel(device, index, "میکروفون")}
+                    </option>
+                  ))}
+                </select>
+                <div
+                  role="meter"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={micLevel}
+                  aria-label="سطح صدای میکروفون"
+                  className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"
+                >
+                  <div
+                    className={`h-full rounded-full transition-all ${micLevel > 5 ? "bg-emerald-500" : "bg-slate-300"}`}
+                    style={{ width: `${Math.max(3, micLevel)}%` }}
+                  />
+                </div>
+                <p className="mt-1 text-[11px] leading-5 text-slate-500">
+                  {!micOn
+                    ? "میکروفون خاموش است."
+                    : micLevel > 5
+                      ? "صدا دریافت می‌شود."
+                      : "چند کلمه صحبت کنید تا میکروفون آزمایش شود."}
+                </p>
+              </div>
+
+              <div>
+                <label htmlFor="visit-cam" className="text-xs font-bold text-slate-600">
+                  دوربین
+                </label>
+                <select
+                  id="visit-cam"
+                  value={prefs.camId}
+                  onChange={(event) => void chooseDevice("camId", event.target.value)}
+                  disabled={switching}
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 disabled:opacity-60"
+                >
+                  <option value="">دوربین پیش‌فرض</option>
+                  {devices.cams.map((device, index) => (
+                    <option key={device.deviceId || `cam-${index}`} value={device.deviceId}>
+                      {deviceLabel(device, index, "دوربین")}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-[11px] leading-5 text-slate-500">
+                  {camOn ? "تصویر در پیش‌نمایش دیده می‌شود." : "دوربین خاموش است."}
+                </p>
+              </div>
+
+              {canPickSpeaker && devices.speakers.length > 0 ? (
+                <div className="sm:col-span-2">
+                  <label htmlFor="visit-speaker" className="text-xs font-bold text-slate-600">
+                    خروجی صدا
+                  </label>
+                  <select
+                    id="visit-speaker"
+                    value={prefs.speakerId}
+                    onChange={(event) => chooseSpeaker(event.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
+                  >
+                    <option value="">خروجی پیش‌فرض</option>
+                    {devices.speakers.map((device, index) => (
+                      <option key={device.deviceId || `speaker-${index}`} value={device.deviceId}>
+                        {deviceLabel(device, index, "خروجی")}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
+            </div>
+          </section>
         </div>
+
         <div className="rounded-3xl border border-slate-200 bg-white p-6">
           <p className="text-sm text-slate-500">اتاق انتظار</p>
           <h1 className="mt-1 text-xl font-extrabold">ویزیت با {otherName}</h1>
@@ -437,12 +918,22 @@ export default function VisitRoom(props: Props) {
                 : "جلسه شروع شده است."}
           </p>
           {mediaError && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs leading-6 text-amber-800">{mediaError}</p>}
+          {isClinician && !hasTurn && (
+            <p className="mt-3 rounded-xl bg-slate-50 p-3 text-xs leading-6 text-slate-500">
+              سرور TURN تنظیم نشده است؛ در برخی شبکه‌های محدود (مثلاً بعضی اپراتورهای موبایل) ممکن است
+              اتصال برقرار نشود.
+            </p>
+          )}
           <ul className="mt-4 space-y-1 text-xs leading-6 text-slate-500">
             <li>• در جای آرام و خصوصی بنشینید و از هدفون استفاده کنید.</li>
             <li>• اگر اینترنت ضعیف است، داخل جلسه «حالت اینترنت ضعیف» را روشن کنید.</li>
             <li>• جلسه ضبط نمی‌شود.</li>
           </ul>
-          <button onClick={() => setJoined(true)} className="mt-5 w-full rounded-xl bg-emerald-600 py-3 font-bold text-white hover:bg-emerald-700">
+          <button
+            onClick={() => setJoined(true)}
+            disabled={switching}
+            className="mt-5 w-full rounded-xl bg-emerald-600 py-3 font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+          >
             ورود به جلسه
           </button>
         </div>
@@ -465,21 +956,32 @@ export default function VisitRoom(props: Props) {
   }
 
   const st = CONN_LABEL[conn === "waiting" && otherOnline ? "connecting" : conn];
-  const weak = stats && ((stats.rtt ?? 0) > 400 || (stats.loss ?? 0) > 5);
+  const q = stats ? qualityOf(stats) : "good";
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className={`rounded-full px-3 py-1 text-xs font-medium ${st.style}`} data-testid="conn">
               {st.text}
             </span>
             {stats && conn === "connected" && (
-              <span className={`text-xs ${weak ? "text-orange-600" : "text-slate-400"}`}>
-                {weak ? "کیفیت اینترنت پایین است" : "کیفیت اتصال خوب"}
+              <span className={`text-xs ${q === "poor" ? "text-rose-600" : q === "fair" ? "text-amber-600" : "text-emerald-700"}`}>
+                کیفیت {QUALITY_LABEL[q]}
                 {stats.rtt != null && ` · ${fa(Math.round(stats.rtt))}ms`}
+                {stats.loss != null && stats.loss >= 0.1 && ` · ${fa(Math.round(stats.loss * 10) / 10)}٪ افت`}
+                {stats.kbps != null && stats.kbps > 0 && ` · ${fa(Math.round(stats.kbps))}kbps`}
+                {stats.width && stats.height ? ` · ${fa(stats.width)}×${fa(stats.height)}` : ""}
               </span>
+            )}
+            {conn === "reconnecting" && (
+              <button
+                onClick={retryConnection}
+                className="rounded-full border border-orange-300 px-3 py-1 text-xs text-orange-700 hover:bg-orange-50"
+              >
+                تلاش دوباره
+              </button>
             )}
           </div>
           <span className="font-mono text-slate-600" dir="ltr">
@@ -495,6 +997,11 @@ export default function VisitRoom(props: Props) {
               <div>
                 <p className="text-lg font-bold">{otherName}</p>
                 <p className="mt-2 text-sm text-slate-400">{otherOnline ? "در حال اتصال…" : "هنوز وارد جلسه نشده است"}</p>
+                {conn === "reconnecting" && (
+                  <p className="mt-2 text-xs leading-6 text-slate-500">
+                    اگر ادامه داشت، «تلاش دوباره» را بزنید یا شبکه‌ی اینترنت را عوض کنید.
+                  </p>
+                )}
               </div>
             </div>
           )}

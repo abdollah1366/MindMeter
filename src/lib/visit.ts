@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
+import { resolveIceConfig, type IceConfig } from "@/lib/visit-ice";
 
 /** بررسی دسترسی کاربر فعلی به اتاق ویزیت */
 export async function loadVisit(id: string) {
@@ -16,11 +17,20 @@ export async function loadVisit(id: string) {
   return { user, appointment: a, role } as const;
 }
 
-/** ICE serverها برای WebRTC. در ایران برای اتصال پایدار یک TURN server (مثلاً coturn) لازم است. */
+/**
+ * پیکربندی ICE ویزیت.
+ *
+ * `ICE_SERVERS` (JSON کامل) اولویت دارد؛ در غیر این صورت `TURN_URLS` +
+ * `TURN_USERNAME` + `TURN_CREDENTIAL` استفاده می‌شود. بدون TURN فقط STUN
+ * عمومی باقی می‌ماند و در شبکه‌های محدود اتصال ممکن است برقرار نشود.
+ */
+export function iceConfig(): IceConfig {
+  const config = resolveIceConfig(process.env);
+  if (config.warning) console.warn(`[visit] ${config.warning}`);
+  return config;
+}
+
+/** سازگاری با فراخوانی‌های قبلی؛ فقط فهرست سرورها را برمی‌گرداند. */
 export function iceServers(): RTCIceServer[] {
-  try {
-    const raw = process.env.ICE_SERVERS;
-    if (raw) return JSON.parse(raw);
-  } catch {}
-  return [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
+  return iceConfig().iceServers;
 }

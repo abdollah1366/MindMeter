@@ -5,7 +5,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { displayName } from "@/lib/clinicians";
 import { canJoin, visitWindow } from "@/lib/scheduling";
 import { formatTehran } from "@/lib/tehran-time";
-import { iceServers, loadVisit } from "@/lib/visit";
+import { iceConfig, loadVisit } from "@/lib/visit";
 import { getVisibleTests } from "@/lib/tests-service";
 import VisitRoom from "@/components/VisitRoom";
 
@@ -43,6 +43,7 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
   }
 
   const tests = visit.role === "clinician" ? (await getVisibleTests()).map((t) => ({ slug: t.slug, title: t.title, code: t.code })) : [];
+  const ice = iceConfig();
 
   return (
     <VisitRoom
@@ -52,7 +53,8 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
       startsAt={a.startsAt.toISOString()}
       endsAt={a.endsAt.toISOString()}
       serverNow={new Date().toISOString()}
-      iceServers={iceServers()}
+      iceServers={ice.iceServers}
+      hasTurn={ice.hasTurn}
       tests={tests}
     />
   );
