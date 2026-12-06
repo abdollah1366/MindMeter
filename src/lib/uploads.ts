@@ -4,13 +4,14 @@ import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import { db } from "@/lib/db";
+import { AUDIO_MAX_MB, sniffAudio } from "@/lib/applicant";
 
 /** پوشه‌ی فایل‌ها؛ بیرون از public تا دسترسی فقط از مسیر /api/files و با بررسی مجوز باشد */
 export const UPLOAD_DIR = process.env.UPLOAD_DIR ? path.resolve(process.env.UPLOAD_DIR) : path.join(process.cwd(), "uploads");
 
 export const MAX_UPLOAD_MB = 5;
 
-type Kind = "AVATAR" | "DOCUMENT" | "CHAT";
+type Kind = "AVATAR" | "DOCUMENT" | "CHAT" | "APPLICANT_AUDIO";
 
 /** نوع واقعی فایل از روی بایت‌های ابتدایی (به پسوند یا نوع اعلام‌شده‌ی مرورگر اعتماد نمی‌کنیم) */
 export function sniff(buf: Buffer): "image/png" | "image/jpeg" | "image/webp" | "application/pdf" | null {
@@ -21,6 +22,8 @@ export function sniff(buf: Buffer): "image/png" | "image/jpeg" | "image/webp" | 
   if (buf.subarray(0, 5).toString() === "%PDF-") return "application/pdf";
   return null;
 }
+
+/** فایل‌های صوتی متقاضی با `sniffAudio` در lib/applicant اعتبارسنجی می‌شوند. */
 
 function cleanName(name: string) {
   return (name || "file").replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").slice(0, 120);
@@ -69,8 +72,37 @@ export async function saveUpload(opts: { ownerId: string; kind: Kind; file: File
 }
 
 export async function readUploadFile(storedAs: string) {
-  if (!/^[a-z0-9]+-[a-f0-9]{24}\.(webp|jpg|pdf)$/.test(storedAs)) throw new Error("bad name");
+  if (!/^[a-z0-9]+-[a-f0-9]{24}\.(webp|jpg|pdf|webm|ogg|wav|m4a|mp3)$/.test(storedAs)) throw new Error("bad name");
   return readFile(path.join(UPLOAD_DIR, storedAs));
+}
+
+/**
+ * ذخیره‌ی فایل صوتی معرفی متقاضی همکاری (سؤال ۳۱).
+ * متقاضی لزوماً حساب کاربری ندارد، بنابراین ownerId خالی می‌ماند و دسترسی به
+ * فایل فقط از مسیر /api/files و برای ادمین مجاز است.
+ */
+export async function saveApplicantAudio(opts: { file: File; maxMb?: number }) {
+  const { file } = opts;
+  const maxMb = opts.maxMb ?? AUDIO_MAX_MB;
+  if (!file || typeof file === "string" || file.size === 0) return { error: "فایل صوتی انتخاب یا ضبط نشده است." } as const;
+  if (file.size > maxMb * 1024 * 1024) return { error: `حجم فایل صوتی باید کمتر از ${maxMb} مگابایت باشد.` } as const;
+  const input = Buffer.from(await file.arrayBuffer());
+  const type = sniffAudio(input);
+  if (!type) return { error: "فقط فایل صوتی WebM، MP4/M4A، OGG، WAV یا MP3 پذیرفته می‌شود." } as const;
+
+  await mkdir(UPLOAD_DIR, { recursive: true });
+  const storedAs = `${Date.now().toString(36)}-${randomBytes(12).toString("hex")}.${type.ext}`;
+  await writeFile(path.join(UPLOAD_DIR, storedAs), input);
+  const base = cleanName(file.name || "self-introduction").replace(/\.[^.]+$/, "");
+  try {
+    const upload = await db.upload.create({
+      data: { ownerId: null, kind: "APPLICANT_AUDIO", name: `${base}.${type.ext}`, mime: type.mime, size: input.length, storedAs },
+    });
+    return { upload } as const;
+  } catch (error) {
+    await unlink(path.join(UPLOAD_DIR, storedAs)).catch(() => {});
+    throw error;
+  }
 }
 
 export async function deleteUpload(id: string) {

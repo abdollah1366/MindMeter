@@ -8,6 +8,7 @@ const links = [
   { href: "/speech", label: "ارزیابی گفتار و زبان" },
   { href: "/clinicians", label: "متخصصان" },
   { href: "/academy", label: "آکادمی" },
+  { href: "/careers", label: "فرصت‌های همکاری" },
   { href: "/blog", label: "مقالات" },
 ];
 /** فقط در منوی موبایل (در نسخه‌ی دسکتاپ در پانویس هستند) */
@@ -34,7 +35,7 @@ export default function Header({ userLabel, extraLinks = [] }: { userLabel: stri
           مایندمتر
         </Link>
 
-        <nav className="hidden gap-5 text-sm text-slate-600 lg:flex">
+        <nav className="hidden gap-4 text-sm text-slate-600 xl:gap-5 lg:flex">
           {all.map((l) => (
             <Link key={l.href} href={l.href} className="hover:text-brand-600">
               {l.label}

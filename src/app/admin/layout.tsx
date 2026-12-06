@@ -5,6 +5,7 @@ const nav = [
   { href: "/admin", label: "داشبورد" },
   { href: "/admin/analytics", label: "آمار بازدید" },
   { href: "/admin/users", label: "کاربران" },
+  { href: "/admin/applications", label: "درخواست‌های همکاری" },
   { href: "/admin/clinicians", label: "متخصصان" },
   { href: "/admin/appointments", label: "نوبت‌ها و پرداخت‌ها" },
   { href: "/admin/referrals", label: "ارجاع‌ها" },

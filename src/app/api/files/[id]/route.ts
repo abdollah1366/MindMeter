@@ -9,13 +9,18 @@ import { audit } from "@/lib/audit";
  * - AVATAR: عمومی
  * - DOCUMENT: صاحب فایل و ادمین
  * - CHAT: دو طرف همان ویزیت
+ * - APPLICANT_AUDIO: فقط ادمین (متقاضی همکاری به آن دسترسی ندارد)
  */
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const u = await db.upload.findUnique({ where: { id } });
   if (!u) return new NextResponse("Not found", { status: 404 });
 
-  if (u.kind !== "AVATAR") {
+  if (u.kind === "APPLICANT_AUDIO") {
+    const user = await getCurrentUser();
+    if (!user || user.role !== "ADMIN") return new NextResponse("Not found", { status: 404 });
+    await audit(user.id, "application.audio.view", { targetType: "Upload", targetId: u.id });
+  } else if (u.kind !== "AVATAR") {
     const user = await getCurrentUser();
     let ok = Boolean(user && (user.id === u.ownerId || (u.kind === "DOCUMENT" && user.role === "ADMIN")));
     if (!ok && user && u.kind === "CHAT" && u.scopeId) {
@@ -32,7 +37,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   } catch {
     return new NextResponse("Not found", { status: 404 });
   }
-  const inline = u.mime.startsWith("image/");
+  const inline = u.mime.startsWith("image/") || u.mime.startsWith("audio/");
   return new NextResponse(new Uint8Array(body), {
     headers: {
       "Content-Type": u.mime,
@@ -40,7 +45,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="file.${u.storedAs.split(".").pop()}"; filename*=UTF-8''${encodeURIComponent(u.name)}`,
       "Cache-Control": u.kind === "AVATAR" ? "public, max-age=86400" : "private, no-store",
       "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
+      "Content-Security-Policy": u.mime.startsWith("audio/") ? "default-src 'none'" : "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
     },
   });
 }

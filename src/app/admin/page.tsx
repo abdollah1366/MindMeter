@@ -17,7 +17,7 @@ export default async function AdminDashboard({ searchParams }: Props) {
   const since7 = new Date(now - 7 * DAY);
   const since30 = new Date(now - 30 * DAY);
 
-  const [users, users7, results, results7, pending, approved, articles, alerts, byTest, recent] = await Promise.all([
+  const [users, users7, results, results7, pending, approved, articles, alerts, byTest, recent, applications, newApplications] = await Promise.all([
     db.user.count(),
     db.user.count({ where: { createdAt: { gte: since7 } } }),
     db.testResult.count(),
@@ -28,6 +28,8 @@ export default async function AdminDashboard({ searchParams }: Props) {
     db.testResult.count({ where: { alerts: { not: "[]" }, createdAt: { gte: since30 } } }),
     db.testResult.groupBy({ by: ["testSlug"], _count: { _all: true }, orderBy: { _count: { testSlug: "desc" } } }),
     db.testResult.findMany({ where: { createdAt: { gte: new Date(now - 14 * DAY) } }, select: { createdAt: true } }),
+    db.jobApplication.count(),
+    db.jobApplication.count({ where: { status: "NEW" } }),
   ]);
 
   const [upcomingVisits, completedVisits, revenue, openReferrals] = await Promise.all([
@@ -59,6 +61,7 @@ export default async function AdminDashboard({ searchParams }: Props) {
 
   const cards = [
     { label: "کاربران", value: users, sub: `${toPersianDigits(users7)} نفر در ۷ روز اخیر` },
+    { label: "درخواست‌های همکاری", value: applications, sub: newApplications ? `${toPersianDigits(newApplications)} در انتظار بررسی` : "درخواست جدیدی نیست", href: "/admin/applications" },
     { label: "تست‌های انجام‌شده", value: results, sub: `${toPersianDigits(results7)} مورد در ۷ روز اخیر` },
     { label: "متخصصان تأییدشده", value: approved, sub: pending ? `${toPersianDigits(pending)} درخواست در انتظار` : "درخواست جدیدی نیست", href: "/admin/clinicians" },
     { label: "مقاله‌های منتشرشده", value: articles, sub: "مدیریت وبلاگ", href: "/admin/blog" },

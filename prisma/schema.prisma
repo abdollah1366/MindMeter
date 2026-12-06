@@ -50,6 +50,8 @@ model User {
   notifications Notification[]
   pushSubs      PushSubscription[]
   uploads       Upload[]
+  /// امتیازدهی‌های محرمانه‌ی درخواست‌های همکاری (فقط ادمین)
+  jobApplicationScores JobApplicationScore[] @relation("ApplicationScorer")
   tickets       Ticket[]
   ticketMessages TicketMessage[]
   /// تستهایی که متخصص برای این مراجع اجرا کرده است
@@ -600,9 +602,10 @@ model AuditLog {
 /// فایل آپلودشده؛ خود فایل در پوشه‌ی UPLOAD_DIR است، نه در پایگاه داده
 model Upload {
   id        String   @id @default(cuid())
-  ownerId   String
-  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  /// AVATAR (عمومی) | DOCUMENT (فقط صاحب و ادمین) | CHAT (دو طرف ویزیت)
+  /// برای فایل‌های ناشناس (مثل صدای متقاضی همکاری) خالی است
+  ownerId   String?
+  owner     User?    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  /// AVATAR (عمومی) | DOCUMENT (فقط صاحب و ادمین) | CHAT (دو طرف ویزیت) | APPLICANT_AUDIO (فقط ادمین)
   kind      String
   /// برای CHAT: شناسه‌ی نوبت
   scopeId   String?
@@ -613,7 +616,11 @@ model Upload {
   storedAs  String   @unique
   createdAt DateTime @default(now())
 
+  /// فایل صوتی متقاضی همکاری (یک‌به‌یک)
+  jobApplication JobApplication?
+
   @@index([ownerId, kind])
+  @@index([kind, createdAt])
 }
 
 // ─────────────── کیف پول متخصص و تسویه ───────────────
@@ -880,4 +887,89 @@ model CreditTransaction {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+// ─────────────── درخواست همکاری (فرم ارزیابی متقاضی) ───────────────
+
+/**
+ * پاسخ‌های متقاضی همکاری. این مدل فقط داده‌های قابل نمایش به متقاضی را نگه می‌دارد
+ * و هیچ امتیاز یا ارزیابی کارفرما در آن نیست. امتیازها در JobApplicationScore
+ * و پشت دسترسی ادمین نگهداری می‌شوند.
+ */
+model JobApplication {
+  id           String   @id @default(cuid())
+  /// کد پیگیری کوتاه که فقط برای تأیید دریافت به متقاضی نشان داده می‌شود
+  reference    String   @unique
+  fullName     String
+  age          Int
+  education    String
+  workHistory  String   @default("")
+  phone        String
+  availability String
+  /// پاسخ ۲۰ سؤال رفتاری (۱ تا ۵) به صورت JSON: {"1":4,...}
+  behavioral   String
+  /// پاسخ ۸ سؤال موقعیتی ۲۱ تا ۲۸ به صورت JSON
+  situational  String
+  /// مهارت‌های عملی ۲۹ به صورت JSON: {"word":4,...}
+  skills       String
+  /// پاسخ تشریحی سؤال ۳۰
+  task30       String
+  /// پاسخ تشریحی سؤال ۳۲
+  task32       String
+  /// شرایط همکاری ۳۳ تا ۳۸ به صورت JSON
+  conditions   String
+
+  /// فایل صوتی سؤال ۳۱؛ فقط ادمین می‌تواند آن را بخواند
+  audioUploadId String?  @unique
+  audioUpload   Upload?  @relation(fields: [audioUploadId], references: [id], onDelete: SetNull)
+  /// مدت فایل صوتی به ثانیه (اعلام‌شده توسط مرورگر)
+  audioDuration Int?
+
+  /// NEW | REVIEWED | SHORTLISTED | REJECTED — وضعیت بررسی داخلی
+  status    String  @default("NEW")
+  /// یادداشت داخلی مدیر؛ هرگز به متقاضی نشان داده نمی‌شود
+  adminNote String?
+  /// هش IP برای محدودسازی ارسال‌های تکراری (خود IP ذخیره نمی‌شود)
+  ipHash    String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  score JobApplicationScore?
+
+  @@index([createdAt])
+  @@index([status, createdAt])
+  @@index([ipHash, createdAt])
+}
+
+/**
+ * امتیازدهی محرمانه‌ی کارفرما به هفت ویژگی. فقط از طریق صفحات /admin
+ * خوانده و نوشته می‌شود و در هیچ پاسخ عمومی یا صفحه‌ی متقاضی حاضر نیست.
+ */
+model JobApplicationScore {
+  id            String         @id @default(cuid())
+  applicationId String         @unique
+  application   JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  /// هر ویژگی از ۰ تا ۵ (عدد صحیح)
+  responsibility     Int
+  honesty            Int
+  communication      Int
+  persistence        Int
+  learning           Int
+  emotionalStability Int
+  computerSkill      Int
+
+  /// امتیاز نهایی ۰ تا ۱۰۰ (محاسبه‌شده در سرور از روی وزن‌ها)
+  finalScore Float
+  /// HIGH | MEDIUM | LOW | VERY_LOW
+  priority   String
+
+  scoredById String?
+  scoredBy   User?   @relation("ApplicationScorer", fields: [scoredById], references: [id], onDelete: SetNull)
+  scoredAt   DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([finalScore])
+  @@index([priority, finalScore])
 }
