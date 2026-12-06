@@ -8,7 +8,7 @@ const LEVEL_STYLE: Record<ResultLevel, string> = {
   mild: "bg-amber-50 text-amber-700",
   moderate: "bg-orange-50 text-orange-700",
   high: "bg-rose-50 text-rose-700",
-  severe: "bg-red-50 text-red-700",
+  severe: "bg-rose-100 text-rose-800",
 };
 
 function ConditionBar({ cond, tone }: { cond: StroopCondition; tone: string }) {

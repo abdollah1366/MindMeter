@@ -34,8 +34,8 @@ export default async function CertificatePage({ params }: Props) {
 
       <article className={`print-area relative overflow-hidden rounded-3xl border-[10px] border-double border-brand-200 bg-white p-10 text-center shadow-sm ${revoked ? "opacity-50" : ""}`}>
         <svg viewBox="0 0 400 200" className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.07]" preserveAspectRatio="none" aria-hidden>
-          <circle cx="380" cy="10" r="90" fill="#31958b" />
-          <circle cx="20" cy="195" r="80" fill="#8a78e0" />
+          <circle cx="380" cy="10" r="90" fill="#0F766E" />
+          <circle cx="20" cy="195" r="80" fill="#7C3AED" />
         </svg>
         <div className="relative">
           <p className="text-2xl font-black text-brand-700">آکادمی مایندمتر</p>

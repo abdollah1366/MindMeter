@@ -39,7 +39,7 @@ export default function Footer() {
           </ul>
         </div>
       </div>
-      <div className="border-t border-slate-100 px-4 py-4 text-center text-xs leading-6 text-slate-400">
+      <div className="border-t border-sand-200 bg-sand-50 px-4 py-4 text-center text-xs leading-6 text-slate-500">
         <p>نتایج تست‌های این سایت جنبه‌ی آگاهی‌بخشی دارد و جایگزین تشخیص یا مشاوره‌ی متخصص نیست.</p>
         <p dir="ltr">www.mindmetr.ir</p>
       </div>

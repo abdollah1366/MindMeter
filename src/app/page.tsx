@@ -96,7 +96,7 @@ export default async function HomePage() {
       <section className="rounded-3xl border border-brand-200 bg-gradient-to-l from-brand-50 to-calm-50 p-6 sm:p-8">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-xs font-bold text-brand-600">ماژول جدید</p>
+            <p className="text-xs font-bold text-accent-600">ماژول جدید</p>
             <h2 className="mt-1 text-xl font-extrabold">ارزیابی گفتار و زبان</h2>
             <p className="mt-2 max-w-2xl text-sm leading-7 text-slate-600">
               فهرست آزمون‌های صوت، تولید گفتار، روانی گفتار، زبان، اختلالات نورولوژیک و بلع؛ همه در حال آماده‌سازی.
@@ -132,7 +132,7 @@ export default async function HomePage() {
         <div className="mt-6 grid gap-4 sm:grid-cols-3">
           {steps.map((s, i) => (
             <div key={s.title} className="rounded-2xl border border-slate-200 bg-white p-6">
-              <span className="grid h-10 w-10 place-items-center rounded-full bg-calm-50 font-bold text-calm-600">
+              <span className="grid h-10 w-10 place-items-center rounded-full bg-sand-100 font-bold text-calm-700">
                 {toPersianDigits(i + 1)}
               </span>
               <h3 className="mt-4 font-bold">{s.title}</h3>

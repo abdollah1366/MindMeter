@@ -1034,7 +1034,7 @@ export default function VisitRoom(props: Props) {
           )}
           <button
             onClick={() => setLowBandwidth(!lowBandwidth)}
-            className={`rounded-full px-4 py-2 ${lowBandwidth ? "bg-amber-500 text-white" : "bg-white border border-slate-200"}`}
+            className={`rounded-full px-4 py-2 ${lowBandwidth ? "bg-amber-500 text-amber-900" : "bg-white border border-slate-200"}`}
           >
             {lowBandwidth ? "📶 حالت اینترنت ضعیف: روشن" : "📶 حالت اینترنت ضعیف"}
           </button>

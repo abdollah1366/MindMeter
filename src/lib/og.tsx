@@ -9,7 +9,7 @@ function Gauge() {
     <svg width="120" height="120" viewBox="0 0 64 64">
       <rect width="64" height="64" rx="14" fill="rgba(255,255,255,0.18)" />
       <path d="M14 42a18 18 0 0 1 36 0" fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round" />
-      <path d="M32 42 L42 27" stroke="#ffeadd" strokeWidth="4.5" strokeLinecap="round" />
+      <path d="M32 42 L42 27" stroke="#E8DCCB" strokeWidth="4.5" strokeLinecap="round" />
       <circle cx="32" cy="42" r="4.5" fill="#fff" />
     </svg>
   );
@@ -25,7 +25,7 @@ export function OgCard({ eyebrow, title, subtitle, chips = [] }: { eyebrow: stri
         flexDirection: "column",
         justifyContent: "space-between",
         padding: 72,
-        background: "linear-gradient(135deg, #24786f 0%, #31958b 45%, #7360cf 100%)",
+        background: "linear-gradient(135deg, #0F766E 0%, #1E3A5F 48%, #7C3AED 100%)",
         color: "white",
         fontFamily: "sans-serif",
       }}

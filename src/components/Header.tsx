@@ -28,7 +28,7 @@ export default function Header({ userLabel, extraLinks = [] }: { userLabel: stri
     <header className="no-print sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
         <Link href="/" className="flex shrink-0 items-center gap-2 text-xl font-extrabold text-brand-600">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-calm-500 text-base text-white">
+          <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-brand-600 via-calm-700 to-accent-600 text-base text-white">
             م
           </span>
           مایندمتر

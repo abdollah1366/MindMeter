@@ -10,7 +10,7 @@ const COLORS: Record<Glyph["shape"], [string, string]> = {
   triangle: ["#f97316", "#c2410c"],
   diamond: ["#8b5cf6", "#6d28d9"],
   star: ["#eab308", "#a16207"],
-  arrow: ["#e11d48", "#9f1239"],
+  arrow: ["#ef4444", "#b91c1c"],
 };
 
 /** مسیر یک شکل در مختصات ‎-10..10‎ */
@@ -71,7 +71,7 @@ export function GlyphCell({ glyph, size = 64, id }: { glyph: Glyph | null; size?
           ),
         )
       ) : (
-        <text x="0" y="9" textAnchor="middle" fontSize="26" fontWeight="700" fill="#8a78e0">
+        <text x="0" y="9" textAnchor="middle" fontSize="26" fontWeight="700" fill="#7C3AED">
           ؟
         </text>
       )}

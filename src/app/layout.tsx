@@ -24,7 +24,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: SITE_NAME, statusBarStyle: "default" },
 };
 
-export const viewport: Viewport = { themeColor: "#24786f", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#0F766E", width: "device-width", initialScale: 1 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser().catch(() => null);

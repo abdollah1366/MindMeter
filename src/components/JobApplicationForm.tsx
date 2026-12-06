@@ -156,7 +156,7 @@ export default function JobApplicationForm() {
           title="ویژگی‌های رفتاری"
           subtitle="برای هر عبارت یکی از گزینه‌ها را انتخاب کنید. پاسخ صادقانه به بررسی دقیق‌تر درخواست کمک می‌کند."
         />
-        <div className="mb-4 flex flex-wrap gap-x-4 gap-y-1 rounded-xl bg-surface p-3 text-xs text-slate-500">
+        <div className="mb-4 flex flex-wrap gap-x-4 gap-y-1 rounded-xl bg-sand-50 p-3 text-xs text-slate-500">
           {LIKERT_LABELS.map((o) => (
             <span key={o.value}>
               {fa(o.value)}. {o.label}
