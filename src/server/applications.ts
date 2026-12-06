@@ -18,6 +18,9 @@ import {
   SITUATIONAL_ITEMS,
   SKILL_ITEMS,
   computeFinalScore,
+  isEducationLevel,
+  isLanguageLevel,
+  isLanguageOption,
   priorityFor,
   validateDimensionScores,
   type ApplicationStatus,
@@ -59,13 +62,17 @@ export async function submitJobApplication(_: SubmitState, form: FormData): Prom
   const fullName = str(form, "fullName");
   const age = num(form, "age");
   const education = str(form, "education");
+  const language = str(form, "language");
+  const languageLevel = str(form, "languageLevel");
   const workHistory = str(form, "workHistory");
   const phoneRaw = str(form, "phone");
   const availability = str(form, "availability");
 
   if (fullName.length < 3 || fullName.length > 80) return { error: "نام و نام خانوادگی را کامل وارد کنید." };
   if (!Number.isInteger(age) || age < 15 || age > 75) return { error: "سن باید عددی صحیح بین ۱۵ تا ۷۵ باشد." };
-  if (education.length < 2 || education.length > 150) return { error: "تحصیلات را وارد کنید." };
+  if (!isEducationLevel(education)) return { error: "سطح تحصیلات را از فهرست انتخاب کنید." };
+  if (!isLanguageOption(language)) return { error: "زبان را از فهرست انتخاب کنید." };
+  if (!isLanguageLevel(languageLevel)) return { error: "سطح تسلط زبان را انتخاب کنید." };
   if (workHistory.length > 1500) return { error: "سابقه‌ی کاری حداکثر ۱۵۰۰ نویسه است." };
   if (!workHistory) return { error: "سابقه‌ی کاری را بنویسید (در صورت نداشتن، «ندارم»)." };
   const phone = normalizeIranMobile(phoneRaw);
@@ -82,7 +89,7 @@ export async function submitJobApplication(_: SubmitState, form: FormData): Prom
   const situational: Record<string, string> = {};
   for (const item of SITUATIONAL_ITEMS) {
     const value = str(form, `s${item.n}`);
-    if (value.length < 10) return { error: `پاسخ سؤال ${item.n} را کامل‌تر بنویسید (حداقل ۱۰ نویسه).` };
+    if (!value) return { error: `پاسخ سؤال ${item.n} را بنویسید.` };
     if (value.length > 2000) return { error: `پاسخ سؤال ${item.n} حداکثر ۲۰۰۰ نویسه است.` };
     situational[String(item.n)] = value;
   }
@@ -96,8 +103,8 @@ export async function submitJobApplication(_: SubmitState, form: FormData): Prom
 
   const task30 = str(form, "task30");
   const task32 = str(form, "task32");
-  if (task30.length < 10 || task30.length > 2000) return { error: "پاسخ سؤال ۳۰ باید بین ۱۰ تا ۲۰۰۰ نویسه باشد." };
-  if (task32.length < 10 || task32.length > 2000) return { error: "پاسخ سؤال ۳۲ باید بین ۱۰ تا ۲۰۰۰ نویسه باشد." };
+  if (!task30 || task30.length > 2000) return { error: "پاسخ سؤال ۳۰ را بنویسید (حداکثر ۲۰۰۰ نویسه)." };
+  if (!task32 || task32.length > 2000) return { error: "پاسخ سؤال ۳۲ را بنویسید (حداکثر ۲۰۰۰ نویسه)." };
 
   const conditions: Record<string, string> = {};
   for (const item of CONDITION_ITEMS) {
@@ -111,14 +118,15 @@ export async function submitJobApplication(_: SubmitState, form: FormData): Prom
     return { error: "برای ارسال، تأیید کنید که اطلاعات برای بررسی درخواست همکاری استفاده می‌شود." };
   }
 
-  const audioDuration = num(form, "audioDuration");
-  if (!Number.isFinite(audioDuration) || audioDuration < AUDIO_ACCEPT_MIN_SECONDS || audioDuration > AUDIO_ACCEPT_MAX_SECONDS) {
-    return { error: "فایل صوتی معرفی باید بین ۶۰ تا ۹۰ ثانیه باشد." };
-  }
-
   const audioFile = form.get("audio");
-  if (!audioFile || typeof audioFile === "string" || audioFile.size === 0) {
-    return { error: "ضبط یا بارگذاری فایل صوتی معرفی (سؤال ۳۱) الزامی است." };
+  const hasAudio = Boolean(audioFile && typeof audioFile !== "string" && audioFile.size > 0);
+  let audioDuration: number | null = null;
+  if (hasAudio) {
+    const duration = num(form, "audioDuration");
+    if (!Number.isFinite(duration) || duration < AUDIO_ACCEPT_MIN_SECONDS || duration > AUDIO_ACCEPT_MAX_SECONDS) {
+      return { error: "مدت فایل صوتی معرفی باید بین ۶۰ تا ۹۰ ثانیه باشد." };
+    }
+    audioDuration = Math.round(duration);
   }
 
   const ipHash = await clientIpHash();
@@ -129,14 +137,18 @@ export async function submitJobApplication(_: SubmitState, form: FormData): Prom
     return { error: "تعداد ارسال‌ها از این دستگاه زیاد است. لطفاً بعداً دوباره تلاش کنید." };
   }
 
-  let saved: Awaited<ReturnType<typeof saveApplicantAudio>>;
-  try {
-    saved = await saveApplicantAudio({ file: audioFile, maxMb: AUDIO_MAX_MB });
-  } catch (error) {
-    console.error("applicant audio save failed", error);
-    return { error: "ذخیره‌ی فایل صوتی انجام نشد. لطفاً دوباره تلاش کنید." };
+  let audioUploadId: string | null = null;
+  if (hasAudio) {
+    let saved: Awaited<ReturnType<typeof saveApplicantAudio>>;
+    try {
+      saved = await saveApplicantAudio({ file: audioFile as File, maxMb: AUDIO_MAX_MB });
+    } catch (error) {
+      console.error("applicant audio save failed", error);
+      return { error: "ذخیره‌ی فایل صوتی انجام نشد. لطفاً دوباره تلاش کنید." };
+    }
+    if ("error" in saved) return { error: saved.error };
+    audioUploadId = saved.upload.id;
   }
-  if ("error" in saved) return { error: saved.error };
 
   let reference: string;
   try {
@@ -146,6 +158,8 @@ export async function submitJobApplication(_: SubmitState, form: FormData): Prom
         fullName,
         age,
         education,
+        language,
+        languageLevel,
         workHistory,
         phone,
         availability,
@@ -155,8 +169,8 @@ export async function submitJobApplication(_: SubmitState, form: FormData): Prom
         task30,
         task32,
         conditions: JSON.stringify(conditions),
-        audioUploadId: saved.upload.id,
-        audioDuration: Math.round(audioDuration),
+        audioUploadId,
+        audioDuration,
         ipHash,
       },
       select: { id: true, reference: true },
@@ -165,7 +179,7 @@ export async function submitJobApplication(_: SubmitState, form: FormData): Prom
     await audit(null, "application.submit", { targetType: "JobApplication", targetId: created.id });
   } catch (error) {
     console.error("job application create failed", error);
-    await deleteUpload(saved.upload.id).catch(() => {});
+    if (audioUploadId) await deleteUpload(audioUploadId).catch(() => {});
     return { error: "ثبت درخواست انجام نشد. لطفاً دوباره تلاش کنید." };
   }
 

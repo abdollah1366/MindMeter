@@ -312,8 +312,8 @@ export default function AudioRecorder() {
 
       <div className="mt-3 text-xs leading-6 text-slate-500">
         <p>
-          یک فایل {formatDuration(AUDIO_MIN_SECONDS)} تا {formatDuration(AUDIO_MAX_SECONDS)} ثانیه‌ای؛ در آن خودتان را معرفی کنید و یک دوره‌ی
-          فرضی مایندمتر را به مخاطب معرفی کنید.
+          اختیاری: یک فایل {formatDuration(AUDIO_MIN_SECONDS)} تا {formatDuration(AUDIO_MAX_SECONDS)} ثانیه‌ای؛ در آن خودتان را معرفی کنید و یک
+          دوره‌ی فرضی مایندمتر را به مخاطب معرفی کنید.
         </p>
         <p>اگر ضبط با میکروفون ممکن نیست، فایل صوتی آماده را بارگذاری کنید (حداکثر {AUDIO_MAX_MB} مگابایت).</p>
       </div>

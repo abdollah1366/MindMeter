@@ -1,9 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useTransition } from "react";
 import AudioRecorder from "@/components/AudioRecorder";
-import { BEHAVIORAL_ITEMS, CONDITION_ITEMS, LIKERT_LABELS, SITUATIONAL_ITEMS, SKILL_ITEMS } from "@/lib/applicant";
+import {
+  BEHAVIORAL_ITEMS,
+  CONDITION_ITEMS,
+  EDUCATION_LEVELS,
+  LANGUAGE_LEVELS,
+  LANGUAGE_OPTIONS,
+  LIKERT_LABELS,
+  SITUATIONAL_ITEMS,
+  SKILL_ITEMS,
+} from "@/lib/applicant";
 import { submitJobApplication, type SubmitState } from "@/server/applications";
 
 const input = "mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 outline-none focus:border-brand-500";
@@ -26,7 +35,21 @@ function SectionTitle({ n, title, subtitle }: { n: number; title: string; subtit
 }
 
 export default function JobApplicationForm() {
-  const [state, action, pending] = useActionState<SubmitState, FormData>(submitJobApplication, {});
+  const [state, formAction, actionPending] = useActionState<SubmitState, FormData>(submitJobApplication, {});
+  const [transitionPending, startTransition] = useTransition();
+  const pending = transitionPending || actionPending;
+
+  /**
+   * فرم را با action مستقیم ارسال نمی‌کنیم تا React بعد از هر پاسخ، فیلدها را
+   * پاک نکند؛ به این ترتیب در صورت خطا همه‌ی پاسخ‌ها (و فایل صوتی) سر جای خود
+   * می‌مانند و متقاضی لازم نیست فرم را از اول پر کند.
+   */
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const data = new FormData(event.currentTarget);
+    startTransition(() => formAction(data));
+  }
 
   if (state.ok) {
     return (
@@ -51,12 +74,12 @@ export default function JobApplicationForm() {
   }
 
   return (
-    <form action={action} className="space-y-5">
+    <form onSubmit={handleSubmit} className="space-y-5">
       <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-7 text-amber-900">
         <p className="font-bold">پیش از شروع بخوانید</p>
         <p>
           این فرم برای بررسی درخواست همکاری با مایندمتر است. پاسخ‌ها و فایل صوتی شما فقط در اختیار مدیر سایت قرار می‌گیرد و
-          نتیجه‌ی ارزیابی هرگز برای متقاضی نمایش داده نمی‌شود.
+          نتیجه‌ی ارزیابی هرگز برای متقاضی نمایش داده نمی‌شود. اگر هنگام ارسال خطایی رخ دهد، پاسخ‌های واردشده پاک نمی‌شوند.
         </p>
       </div>
 
@@ -73,12 +96,47 @@ export default function JobApplicationForm() {
             <input name="age" type="number" required inputMode="numeric" min={15} max={75} className={input} placeholder="مثلاً ۲۸" />
           </label>
           <label>
-            <span className="text-sm text-slate-600">تحصیلات *</span>
-            <input name="education" required maxLength={150} className={input} placeholder="مثلاً کارشناسی روانشناسی" />
+            <span className="text-sm text-slate-600">سطح تحصیلات *</span>
+            <select name="education" required defaultValue="" className={input}>
+              <option value="" disabled>
+                انتخاب کنید
+              </option>
+              {EDUCATION_LEVELS.map((level) => (
+                <option key={level} value={level}>
+                  {level}
+                </option>
+              ))}
+            </select>
           </label>
           <label>
             <span className="text-sm text-slate-600">شماره تماس *</span>
             <input name="phone" type="tel" required dir="ltr" inputMode="tel" autoComplete="tel" className={input} placeholder="09121234567" />
+          </label>
+          <label>
+            <span className="text-sm text-slate-600">زبان *</span>
+            <select name="language" required defaultValue="" className={input}>
+              <option value="" disabled>
+                انتخاب کنید
+              </option>
+              {LANGUAGE_OPTIONS.map((language) => (
+                <option key={language} value={language}>
+                  {language}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="text-sm text-slate-600">سطح تسلط زبان *</span>
+            <select name="languageLevel" required defaultValue="" className={input}>
+              <option value="" disabled>
+                انتخاب کنید
+              </option>
+              {LANGUAGE_LEVELS.map((level) => (
+                <option key={level} value={level}>
+                  {level}
+                </option>
+              ))}
+            </select>
           </label>
           <label className="sm:col-span-2">
             <span className="text-sm text-slate-600">سابقه‌ی کاری *</span>
@@ -130,7 +188,11 @@ export default function JobApplicationForm() {
 
       {/* ───── بخش دوم ───── */}
       <section className={card}>
-        <SectionTitle n={2} title="موقعیت‌های واقعی شغلی" subtitle="به هر موقعیت با زبان خودتان و بر اساس تجربه‌ی واقعی پاسخ دهید." />
+        <SectionTitle
+          n={2}
+          title="موقعیت‌های واقعی شغلی"
+          subtitle="به هر موقعیت با زبان خودتان پاسخ دهید؛ پاسخ کوتاه هم پذیرفته می‌شود."
+        />
         <div className="space-y-4">
           {SITUATIONAL_ITEMS.map((item) => (
             <label key={item.n} className="block">
@@ -138,7 +200,7 @@ export default function JobApplicationForm() {
                 <span className="me-1 font-bold text-brand-700">{fa(item.n)}.</span>
                 {item.text}
               </span>
-              <textarea name={`s${item.n}`} required rows={3} minLength={10} maxLength={2000} className={input} />
+              <textarea name={`s${item.n}`} required rows={3} maxLength={2000} className={input} />
             </label>
           ))}
         </div>
@@ -180,14 +242,15 @@ export default function JobApplicationForm() {
             <span className="me-1 font-bold text-brand-700">۳۰.</span>
             یک پیام حرفه‌ای برای کاربری بنویسید که هزینه دوره را پرسیده، اما هنوز ثبت‌نام نکرده است.
           </span>
-          <textarea name="task30" required rows={4} minLength={10} maxLength={2000} className={input} />
+          <textarea name="task30" required rows={4} maxLength={2000} className={input} />
         </label>
 
         <div className="mt-5">
           <p className="text-sm leading-7 text-slate-700">
             <span className="me-1 font-bold text-brand-700">۳۱.</span>
-            یک فایل صوتی ۶۰ تا ۹۰ ثانیه‌ای ضبط کنید و در آن خودتان را معرفی کرده و یک دوره آموزشی فرضی مایندمتر را به مخاطب
-            معرفی کنید.
+            <span className="me-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">اختیاری</span>
+            اگر مایل بودید، یک فایل صوتی ۶۰ تا ۹۰ ثانیه‌ای ضبط کنید و در آن خودتان را معرفی کرده و یک دوره‌ی آموزشی فرضی
+            مایندمتر را به مخاطب معرفی کنید.
           </p>
           <div className="mt-3">
             <AudioRecorder />
@@ -199,7 +262,7 @@ export default function JobApplicationForm() {
             <span className="me-1 font-bold text-brand-700">۳۲.</span>
             توضیح دهید برای مدیریت روزانه تماس‌ها، پیام‌ها، ثبت‌نام‌ها و پیگیری کاربران از چه روشی استفاده می‌کنید.
           </span>
-          <textarea name="task32" required rows={4} minLength={10} maxLength={2000} className={input} />
+          <textarea name="task32" required rows={4} maxLength={2000} className={input} />
         </label>
       </section>
 

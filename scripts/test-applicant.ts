@@ -17,6 +17,9 @@ import {
   BEHAVIORAL_ITEMS,
   CONDITION_ITEMS,
   DIMENSIONS,
+  EDUCATION_LEVELS,
+  LANGUAGE_LEVELS,
+  LANGUAGE_OPTIONS,
   PRIORITY,
   REVERSE_ITEMS,
   SITUATIONAL_ITEMS,
@@ -26,6 +29,9 @@ import {
   computeFinalScore,
   dimensionAnswerAverage,
   formatDuration,
+  isEducationLevel,
+  isLanguageLevel,
+  isLanguageOption,
   isValidDimensionScore,
   parseJsonNumbers,
   parseJsonObject,
@@ -226,6 +232,57 @@ describe("شناسایی فایل صوتی", () => {
     assert.equal(AUDIO_ACCEPT_MIN_SECONDS, 55);
     assert.equal(AUDIO_ACCEPT_MAX_SECONDS, 95);
     assert.equal(AUDIO_MAX_MB, 5);
+  });
+});
+
+describe("تحصیلات و مهارت زبانی", () => {
+  it("سطوح تحصیلات از زیر دیپلم تا دکتری است", () => {
+    assert.deepEqual(
+      [...EDUCATION_LEVELS],
+      ["زیر دیپلم", "دیپلم", "کاردانی", "کارشناسی", "کارشناسی ارشد", "دکتری"],
+    );
+    assert.equal(isEducationLevel("کارشناسی"), true);
+    assert.equal(isEducationLevel("فوق دکتری"), false);
+    assert.equal(isEducationLevel(""), false);
+  });
+
+  it("زبان و سطح تسلط از فهرست ثابت انتخاب می‌شوند", () => {
+    assert.ok(LANGUAGE_OPTIONS.includes("انگلیسی"));
+    assert.ok(LANGUAGE_OPTIONS.includes("سایر"));
+    assert.deepEqual([...LANGUAGE_LEVELS], ["مبتدی", "متوسط", "پیشرفته", "مسلط"]);
+    assert.equal(isLanguageOption("انگلیسی"), true);
+    assert.equal(isLanguageOption("زبان دیگر"), false);
+    assert.equal(isLanguageLevel("پیشرفته"), true);
+    assert.equal(isLanguageLevel("عالی"), false);
+  });
+});
+
+describe("پاسخ کوتاه، صوت اختیاری و حفظ پاسخ‌ها", () => {
+  it("حداقل طول ۱۰ نویسه از فرم و سرور برداشته شده است", () => {
+    assert.equal(readSource("src/components/JobApplicationForm.tsx").includes("minLength={10}"), false);
+    const actions = readSource("src/server/applications.ts");
+    assert.equal(actions.includes("حداقل ۱۰ نویسه"), false);
+    assert.equal(actions.includes("length < 10"), false);
+  });
+
+  it("فایل صوتی اجباری نیست", () => {
+    const actions = readSource("src/server/applications.ts");
+    assert.equal(actions.includes("(سؤال ۳۱) الزامی است"), false);
+    assert.ok(actions.includes("hasAudio"));
+    assert.ok(readSource("src/components/AudioRecorder.tsx").includes("اختیاری"));
+  });
+
+  it("فرم با ارسال دستی، پاسخ‌ها را در صورت خطا نگه می‌دارد", () => {
+    const form = readSource("src/components/JobApplicationForm.tsx");
+    assert.ok(form.includes("onSubmit={handleSubmit}"));
+    assert.equal(form.includes("action={action}"), false);
+    assert.ok(form.includes("startTransition"));
+  });
+
+  it("مدل درخواست زبان و سطح آن را ذخیره می‌کند", () => {
+    const schema = readSource("prisma/schema.prisma");
+    assert.ok(schema.includes('language      String @default("")'));
+    assert.ok(schema.includes('languageLevel String @default("")'));
   });
 });
 

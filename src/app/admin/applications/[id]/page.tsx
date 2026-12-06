@@ -97,7 +97,8 @@ export default async function AdminApplicationDetail({ params }: Props) {
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
           { label: "سن", value: fa(application.age) },
-          { label: "تحصیلات", value: application.education },
+          { label: "تحصیلات", value: application.education || "—" },
+          { label: "زبان", value: application.language ? `${application.language} · ${application.languageLevel}` : "—" },
           { label: "شماره تماس", value: fa(application.phone), ltr: true },
           { label: "ساعات در دسترس", value: application.availability },
         ].map((item) => (
@@ -183,7 +184,7 @@ export default async function AdminApplicationDetail({ params }: Props) {
               </p>
             </div>
           ) : (
-            <p className="mt-1 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">فایل صوتی ثبت نشده است.</p>
+            <p className="mt-1 rounded-xl bg-slate-50 p-3 text-sm text-slate-500">فایل صوتی ارسال نشده است (اختیاری).</p>
           )}
         </div>
 

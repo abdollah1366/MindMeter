@@ -906,6 +906,9 @@ model JobApplication {
   workHistory  String   @default("")
   phone        String
   availability String
+  /// زبان خارجی و سطح تسلط (انتخابی از فهرست ثابت)
+  language      String @default("")
+  languageLevel String @default("")
   /// پاسخ ۲۰ سؤال رفتاری (۱ تا ۵) به صورت JSON: {"1":4,...}
   behavioral   String
   /// پاسخ ۸ سؤال موقعیتی ۲۱ تا ۲۸ به صورت JSON

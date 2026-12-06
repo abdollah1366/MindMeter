@@ -73,6 +73,28 @@ export const SKILL_ITEMS: SkillItem[] = [
   { key: "persianTyping", label: "تایپ فارسی" },
 ];
 
+/** سطوح تحصیلات؛ به‌صورت انتخابی در فرم نمایش داده می‌شود */
+export const EDUCATION_LEVELS = ["زیر دیپلم", "دیپلم", "کاردانی", "کارشناسی", "کارشناسی ارشد", "دکتری"] as const;
+export type EducationLevel = (typeof EDUCATION_LEVELS)[number];
+
+/** زبان‌های قابل انتخاب برای مهارت زبانی */
+export const LANGUAGE_OPTIONS = ["انگلیسی", "عربی", "فرانسه", "آلمانی", "ترکی استانبولی", "سایر"] as const;
+
+/** سطح تسلط زبان */
+export const LANGUAGE_LEVELS = ["مبتدی", "متوسط", "پیشرفته", "مسلط"] as const;
+
+export function isEducationLevel(value: string): value is EducationLevel {
+  return (EDUCATION_LEVELS as readonly string[]).includes(value);
+}
+
+export function isLanguageOption(value: string): boolean {
+  return (LANGUAGE_OPTIONS as readonly string[]).includes(value);
+}
+
+export function isLanguageLevel(value: string): boolean {
+  return (LANGUAGE_LEVELS as readonly string[]).includes(value);
+}
+
 export type ConditionItem = { n: number; text: string };
 
 /** شرایط همکاری ۳۳ تا ۳۸ */
