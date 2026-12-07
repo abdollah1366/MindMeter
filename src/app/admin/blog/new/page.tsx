@@ -1,9 +1,15 @@
 import ArticleEditor from "@/components/ArticleEditor";
 import { tests } from "@/data/tests";
+import { db } from "@/lib/db";
 
 export const metadata = { title: "مقاله‌ی جدید" };
 
-export default function NewArticle() {
+export default async function NewArticle() {
+  const categories = await db.articleCategory.findMany({
+    orderBy: [{ order: "asc" }, { name: "asc" }],
+    select: { id: true, name: true },
+  });
+
   return (
     <>
       <div className="mb-5">
@@ -22,6 +28,7 @@ export default function NewArticle() {
             blocks: "",
             status: "DRAFT",
             relatedTest: "",
+            categoryId: "",
             coverImage: "",
             coverAlt: "",
             coverLink: "",
@@ -32,6 +39,7 @@ export default function NewArticle() {
             tags: "",
           }}
           tests={tests.map((test) => ({ slug: test.slug, label: `${test.code} – ${test.title}` }))}
+          categories={categories}
         />
       </div>
     </>

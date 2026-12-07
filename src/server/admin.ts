@@ -7,7 +7,7 @@ import { requireAdmin, ROLES } from "@/lib/auth/guards";
 import { getTest } from "@/data/tests";
 import { audit } from "@/lib/audit";
 import { notifyLater } from "@/lib/notify";
-import { blocksToPlainText, isValidSlug, safeImageSrc, safeUrl, sanitizeBlocks, slugify, tagsToString } from "@/lib/blog";
+import { blocksToPlainText, categoryFields, isValidSlug, MAX_CATEGORIES, safeImageSrc, safeUrl, sanitizeBlocks, slugify, tagsToString } from "@/lib/blog";
 
 export async function setUserRole(form: FormData) {
   const admin = await requireAdmin();
@@ -59,6 +59,7 @@ export async function saveArticle(_: ArticleState, form: FormData): Promise<Arti
   const excerpt = str("excerpt");
   const status = str("status") === "PUBLISHED" ? "PUBLISHED" : "DRAFT";
   const relatedTest = str("relatedTest") || null;
+  const categoryId = str("categoryId") || null;
 
   let rawBlocks: unknown = [];
   try {
@@ -93,6 +94,9 @@ export async function saveArticle(_: ArticleState, form: FormData): Promise<Arti
   if (excerpt.length < 10) return { error: "خلاصه را وارد کنید." };
   if (body.length < 20 && !hasMedia) return { error: "متن مقاله کوتاه است." };
   if (relatedTest && !getTest(relatedTest)) return { error: "تست مرتبط معتبر نیست." };
+  if (categoryId && !(await db.articleCategory.findUnique({ where: { id: categoryId }, select: { id: true } }))) {
+    return { error: "گروه انتخاب‌شده معتبر نیست." };
+  }
 
   const clash = await db.article.findFirst({ where: { slug, NOT: id ? { id } : undefined } });
   if (clash) return { error: "این نامک قبلاً استفاده شده است." };
@@ -115,6 +119,7 @@ export async function saveArticle(_: ArticleState, form: FormData): Promise<Arti
     tags,
     status,
     relatedTest,
+    categoryId,
     publishedAt,
   };
 
@@ -158,6 +163,7 @@ export async function duplicateArticle(form: FormData) {
       noIndex: source.noIndex,
       tags: source.tags,
       relatedTest: source.relatedTest,
+      categoryId: source.categoryId,
       status: "DRAFT",
       authorId: admin.id,
     },
@@ -186,6 +192,73 @@ export async function deleteArticle(form: FormData) {
   revalidatePath("/");
   revalidatePath("/admin/blog");
   redirect("/admin/blog");
+}
+
+export type CategoryState = { error?: string; ok?: boolean; savedAt?: number };
+
+/** ساخت یا ویرایش گروه مقالات؛ ادمین کامل مدیریت می‌کند. */
+export async function saveCategory(_: CategoryState, form: FormData): Promise<CategoryState> {
+  const admin = await requireAdmin();
+  const id = String(form.get("id") ?? "").trim();
+  const fields = categoryFields(form.get("name"), form.get("slug"));
+  if ("error" in fields) return { error: fields.error };
+
+  const description =
+    String(form.get("description") ?? "").trim().slice(0, 300) || null;
+  const rawOrder = Number(form.get("order") ?? 0);
+  const order = Number.isFinite(rawOrder) ? Math.trunc(rawOrder) : 0;
+
+  const clash = await db.articleCategory.findFirst({
+    where: { slug: fields.slug, NOT: id ? { id } : undefined },
+    select: { id: true },
+  });
+  if (clash) return { error: "این نامک قبلاً برای گروه دیگری استفاده شده است." };
+
+  if (id) {
+    const existing = await db.articleCategory.findUnique({ where: { id }, select: { id: true, slug: true } });
+    if (!existing) return { error: "گروه پیدا نشد." };
+    await db.articleCategory.update({ where: { id }, data: { ...fields, description, order } });
+    await audit(admin.id, "blog.category.update", {
+      targetType: "ArticleCategory",
+      targetId: id,
+      meta: { from: existing.slug, to: fields.slug },
+    });
+  } else {
+    if ((await db.articleCategory.count()) >= MAX_CATEGORIES) {
+      return { error: `حداکثر ${MAX_CATEGORIES} گروه مجاز است.` };
+    }
+    const created = await db.articleCategory.create({ data: { ...fields, description, order } });
+    await audit(admin.id, "blog.category.create", {
+      targetType: "ArticleCategory",
+      targetId: created.id,
+      meta: { slug: fields.slug },
+    });
+  }
+
+  revalidatePath("/admin/blog");
+  revalidatePath("/admin/blog/categories");
+  revalidatePath("/blog");
+  return { ok: true, savedAt: Date.now() };
+}
+
+/** حذف گروه؛ مقاله‌های آن بدون گروه می‌شوند (حذف نمی‌شوند). */
+export async function deleteCategory(form: FormData) {
+  const admin = await requireAdmin();
+  const id = String(form.get("id"));
+  const category = await db.articleCategory.findUnique({
+    where: { id },
+    select: { name: true, slug: true, _count: { select: { articles: true } } },
+  });
+  if (!category) return;
+  await db.articleCategory.delete({ where: { id } });
+  await audit(admin.id, "blog.category.delete", {
+    targetType: "ArticleCategory",
+    targetId: id,
+    meta: { slug: category.slug, articles: category._count.articles },
+  });
+  revalidatePath("/admin/blog");
+  revalidatePath("/admin/blog/categories");
+  revalidatePath("/blog");
 }
 
 export async function updateTestSetting(form: FormData) {

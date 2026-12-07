@@ -10,9 +10,12 @@ import { describe, it } from "node:test";
 import {
   blocksFromLegacyBody,
   blocksToPlainText,
+  categoryFields,
   emptyBlock,
   extractHeadings,
   isValidSlug,
+  MAX_CATEGORY_NAME,
+  normalizeCategoryName,
   parseAparat,
   parseTags,
   readBlocks,
@@ -323,5 +326,86 @@ describe("بررسی سطح کد (جلوگیری از افشا و مسیرهای
     assert.match(source, /ShareButtons/);
     assert.match(source, /BlogViewTracker/);
     assert.match(source, /openGraph/);
+  });
+});
+
+describe("گروه‌های وبلاگ", () => {
+  it("نام گروه را مرتب و محدود می‌کند", () => {
+    assert.equal(normalizeCategoryName("  اضطراب   و استرس "), "اضطراب و استرس");
+    assert.equal(normalizeCategoryName("x".repeat(100)).length, MAX_CATEGORY_NAME);
+    assert.equal(normalizeCategoryName(12), "");
+    assert.equal(normalizeCategoryName(null), "");
+  });
+
+  it("نامک را از نام می‌سازد یا از ورودی می‌گیرد", () => {
+    assert.deepEqual(categoryFields("اضطراب و استرس", ""), {
+      name: "اضطراب و استرس",
+      slug: "اضطراب-و-استرس",
+    });
+    assert.deepEqual(categoryFields("سلامت روان", "mental-health"), {
+      name: "سلامت روان",
+      slug: "mental-health",
+    });
+    assert.deepEqual(categoryFields("سلامت روان", "   "), {
+      name: "سلامت روان",
+      slug: "سلامت-روان",
+    });
+  });
+
+  it("نام کوتاه یا نامک نامعتبر را رد می‌کند", () => {
+    assert.ok("error" in categoryFields("ا", ""));
+    assert.ok("error" in categoryFields("", ""));
+    assert.deepEqual(categoryFields("سلام", "a b"), { name: "سلام", slug: "a-b" });
+    assert.ok("error" in categoryFields("سلام", "a/b"));
+    assert.ok("error" in categoryFields("سلام", "!!"));
+  });
+
+  it("مدل گروه در پایگاه داده با حذف امن تعریف شده است", () => {
+    const schema = readSource("prisma/schema.prisma");
+    assert.match(schema, /model ArticleCategory/);
+    assert.match(
+      schema,
+      /category\s+ArticleCategory\?\s+@relation\(fields: \[categoryId\], references: \[id\], onDelete: SetNull\)/,
+    );
+    assert.match(schema, /@@index\(\[categoryId\]\)/);
+  });
+
+  it("مدیریت گروه‌ها فقط برای ادمین است", () => {
+    const source = readSource("src/server/admin.ts");
+    assert.match(source, /export async function saveCategory/);
+    assert.match(source, /export async function deleteCategory/);
+    assert.match(source, /categoryFields/);
+
+    const page = readSource("src/app/admin/blog/categories/page.tsx");
+    assert.match(page, /CategoryForm/);
+    assert.match(page, /DeleteCategoryForm/);
+    const forms = readSource("src/components/blog/CategoryForms.tsx");
+    assert.match(forms, /ConfirmButton/);
+    assert.match(forms, /router\.refresh/);
+  });
+
+  it("ذخیره‌ی مقاله گروه را اعتبارسنجی می‌کند و کپی مقاله آن را نگه می‌دارد", () => {
+    const source = readSource("src/server/admin.ts");
+    assert.match(source, /categoryId/);
+    assert.match(source, /articleCategory\.findUnique/);
+    assert.match(source, /categoryId: source\.categoryId/);
+  });
+
+  it("ادیتور و صفحه‌های عمومی گروه مقاله را نشان می‌دهند", () => {
+    const editor = readSource("src/components/ArticleEditor.tsx");
+    assert.match(editor, /categories/);
+    assert.match(editor, /categoryId/);
+    assert.match(editor, /گروه مقاله/);
+
+    const list = readSource("src/app/blog/page.tsx");
+    assert.match(list, /listPublishedCategories/);
+    assert.match(list, /category/);
+
+    const article = readSource("src/app/blog/[slug]/page.tsx");
+    assert.match(article, /article\.category/);
+
+    const data = readSource("src/lib/articles.ts");
+    assert.match(data, /category: \{ slug: opts\.category \}/);
+    assert.match(data, /export async function listPublishedCategories/);
   });
 });

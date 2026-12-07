@@ -12,7 +12,10 @@ export const metadata = { title: "ویرایش مقاله" };
 
 export default async function EditArticle({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const article = await db.article.findUnique({ where: { id } });
+  const [article, categories] = await Promise.all([
+    db.article.findUnique({ where: { id }, include: { category: true } }),
+    db.articleCategory.findMany({ orderBy: [{ order: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
+  ]);
   if (!article) notFound();
 
   return (
@@ -25,6 +28,7 @@ export default async function EditArticle({ params }: { params: Promise<{ id: st
               {article.status === "PUBLISHED" ? "منتشرشده" : "پیش‌نویس"}
             </span>
             <span>👁 {toPersianDigits(article.views)} بازدید</span>
+            {article.category && <span>گروه: {article.category.name}</span>}
             <span>ایجاد: {formatJalali(article.createdAt)}</span>
             <span>آخرین ویرایش: {formatJalali(article.updatedAt)}</span>
           </div>
@@ -56,6 +60,7 @@ export default async function EditArticle({ params }: { params: Promise<{ id: st
             blocks: article.blocks ?? "",
             status: article.status,
             relatedTest: article.relatedTest ?? "",
+            categoryId: article.categoryId ?? "",
             coverImage: article.coverImage ?? "",
             coverAlt: article.coverAlt ?? "",
             coverLink: article.coverLink ?? "",
@@ -66,6 +71,7 @@ export default async function EditArticle({ params }: { params: Promise<{ id: st
             tags: article.tags,
           }}
           tests={tests.map((test) => ({ slug: test.slug, label: `${test.code} – ${test.title}` }))}
+          categories={categories}
         />
       </div>
 

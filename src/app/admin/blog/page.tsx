@@ -10,13 +10,14 @@ import { parseTags, safeImageSrc } from "@/lib/blog";
 
 export const metadata: Metadata = { title: "مدیریت وبلاگ" };
 
-type Props = { searchParams: Promise<{ q?: string; status?: string }> };
+type Props = { searchParams: Promise<{ q?: string; status?: string; category?: string }> };
 
 export default async function AdminBlog({ searchParams }: Props) {
-  const { q = "", status = "" } = await searchParams;
+  const { q = "", status = "", category = "" } = await searchParams;
 
   const where: Prisma.ArticleWhereInput = {};
   if (status === "PUBLISHED" || status === "DRAFT") where.status = status;
+  if (category) where.category = { slug: category };
   if (q.trim()) {
     where.OR = [
       { title: { contains: q.trim() } },
@@ -26,9 +27,10 @@ export default async function AdminBlog({ searchParams }: Props) {
     ];
   }
 
-  const [articles, all] = await Promise.all([
-    db.article.findMany({ where, orderBy: { updatedAt: "desc" } }),
+  const [articles, all, categories] = await Promise.all([
+    db.article.findMany({ where, orderBy: { updatedAt: "desc" }, include: { category: true } }),
     db.article.findMany({ select: { status: true, views: true } }),
+    db.articleCategory.findMany({ orderBy: [{ order: "asc" }, { name: "asc" }], select: { id: true, name: true, slug: true } }),
   ]);
 
   const published = all.filter((article) => article.status === "PUBLISHED").length;
@@ -42,9 +44,17 @@ export default async function AdminBlog({ searchParams }: Props) {
           <h1 className="text-2xl font-extrabold">وبلاگ</h1>
           <p className="mt-1 text-sm text-slate-500">مقاله بنویسید، عکس و ویدیو اضافه کنید و پیش‌نویس را قبل از انتشار ببینید.</p>
         </div>
-        <Link href="/admin/blog/new" className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-bold text-white hover:bg-brand-700">
-          + مقاله‌ی جدید
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/admin/blog/categories"
+            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600 hover:border-brand-300 hover:text-brand-700"
+          >
+            گروه‌ها ({toPersianDigits(categories.length)})
+          </Link>
+          <Link href="/admin/blog/new" className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-bold text-white hover:bg-brand-700">
+            + مقاله‌ی جدید
+          </Link>
+        </div>
       </div>
 
       <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -73,8 +83,16 @@ export default async function AdminBlog({ searchParams }: Props) {
           <option value="PUBLISHED">منتشرشده</option>
           <option value="DRAFT">پیش‌نویس</option>
         </select>
+        <select name="category" defaultValue={category} className="rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500">
+          <option value="">همه‌ی گروه‌ها</option>
+          {categories.map((item) => (
+            <option key={item.id} value={item.slug}>
+              {item.name}
+            </option>
+          ))}
+        </select>
         <button className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-bold text-white hover:bg-brand-700">فیلتر</button>
-        {(q || status) && (
+        {(q || status || category) && (
           <Link href="/admin/blog" className="text-sm text-slate-500 hover:text-brand-700">
             پاک‌کردن فیلتر
           </Link>
@@ -113,6 +131,19 @@ export default async function AdminBlog({ searchParams }: Props) {
                     >
                       {article.status === "PUBLISHED" ? "منتشرشده" : "پیش‌نویس"}
                     </span>
+                  </div>
+
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                    {article.category ? (
+                      <Link
+                        href={`/admin/blog?category=${encodeURIComponent(article.category.slug)}`}
+                        className="rounded-full bg-calm-50 px-2.5 py-0.5 text-calm-700 hover:bg-calm-100"
+                      >
+                        📁 {article.category.name}
+                      </Link>
+                    ) : (
+                      <span className="rounded-full bg-slate-50 px-2.5 py-0.5 text-slate-400">بدون گروه</span>
+                    )}
                   </div>
 
                   <p className="mt-2 line-clamp-1 text-sm text-slate-500">{article.excerpt}</p>

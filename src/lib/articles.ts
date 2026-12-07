@@ -2,9 +2,9 @@ import "server-only";
 import { db } from "@/lib/db";
 import { parseTags } from "@/lib/blog";
 
-type ListOptions = { take?: number; q?: string; tag?: string };
+type ListOptions = { take?: number; q?: string; tag?: string; category?: string };
 
-/** فهرست مقالات منتشرشده؛ با جستجو و فیلتر برچسب. */
+/** فهرست مقالات منتشرشده؛ با جستجو، فیلتر برچسب و گروه. */
 export async function listPublishedArticles(options?: number | ListOptions) {
   const opts: ListOptions = typeof options === "number" ? { take: options } : options ?? {};
   const q = opts.q?.trim();
@@ -12,6 +12,7 @@ export async function listPublishedArticles(options?: number | ListOptions) {
   const rows = await db.article.findMany({
     where: {
       status: "PUBLISHED",
+      ...(opts.category ? { category: { slug: opts.category } } : {}),
       ...(q
         ? {
             OR: [
@@ -23,6 +24,7 @@ export async function listPublishedArticles(options?: number | ListOptions) {
           }
         : {}),
     },
+    include: { category: true },
     orderBy: { publishedAt: "desc" },
     ...(opts.take ? { take: opts.take } : {}),
   });
@@ -44,14 +46,33 @@ export async function listPublishedTags(): Promise<string[]> {
   return [...tags.values()].sort((a, b) => a.localeCompare(b, "fa")).slice(0, 30);
 }
 
+/** گروه‌هایی که دست‌کم یک مقاله‌ی منتشرشده دارند، با تعداد مقالات. */
+export async function listPublishedCategories() {
+  return db.articleCategory.findMany({
+    where: { articles: { some: { status: "PUBLISHED" } } },
+    orderBy: [{ order: "asc" }, { name: "asc" }],
+    select: {
+      id: true,
+      slug: true,
+      name: true,
+      _count: { select: { articles: { where: { status: "PUBLISHED" } } } },
+    },
+  });
+}
+
+export function getCategoryBySlug(slug: string) {
+  return db.articleCategory.findUnique({ where: { slug }, select: { id: true, slug: true, name: true, description: true } });
+}
+
 export function getPublishedArticle(slug: string) {
-  return db.article.findFirst({ where: { slug, status: "PUBLISHED" } });
+  return db.article.findFirst({ where: { slug, status: "PUBLISHED" }, include: { category: true } });
 }
 
 /** مقالات مرتبط بر اساس برچسب‌های مشترک؛ در نبود برچسب، جدیدترین‌ها. */
 export async function listRelatedArticles(article: { id: string; tags: string }, take = 3) {
   const rows = await db.article.findMany({
     where: { status: "PUBLISHED", NOT: { id: article.id } },
+    include: { category: true },
     orderBy: { publishedAt: "desc" },
     take: 24,
   });

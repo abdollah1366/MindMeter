@@ -7,11 +7,11 @@ import {
   readingMinutes,
   safeImageSrc,
 } from "@/lib/blog";
-import { listPublishedArticles, listPublishedTags } from "@/lib/articles";
+import { getCategoryBySlug, listPublishedArticles, listPublishedCategories, listPublishedTags } from "@/lib/articles";
 import { formatJalali } from "@/lib/jalali";
 import { toPersianDigits } from "@/lib/scoring";
 
-type SearchParams = { q?: string; tag?: string };
+type SearchParams = { q?: string; tag?: string; category?: string };
 
 function normalize(value: string | string[] | undefined): string {
   return (Array.isArray(value) ? value[0] : value ?? "").trim();
@@ -22,10 +22,11 @@ function articleMinutes(article: { blocks: string | null; body: string }): numbe
   return readingMinutes(stored.length > 0 ? stored : blocksFromLegacyBody(article.body));
 }
 
-function filterHref(params: { q?: string; tag?: string }): string {
+function filterHref(params: { q?: string; tag?: string; category?: string }): string {
   const search = new URLSearchParams();
   if (params.q) search.set("q", params.q);
   if (params.tag) search.set("tag", params.tag);
+  if (params.category) search.set("category", params.category);
   const query = search.toString();
   return query ? `/blog?${query}` : "/blog";
 }
@@ -34,12 +35,20 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
   const params = await searchParams;
   const q = normalize(params.q);
   const tag = normalize(params.tag);
-  const title = tag ? `مقالات با برچسب ${tag}` : q ? `جستجو: ${q}` : "مقالات روانشناسی";
+  const categorySlug = normalize(params.category);
+  const group = categorySlug ? await getCategoryBySlug(categorySlug) : null;
+  const title = group
+    ? `مقالات گروه ${group.name}`
+    : tag
+      ? `مقالات با برچسب ${tag}`
+      : q
+        ? `جستجو: ${q}`
+        : "مقالات روانشناسی";
   return {
     title,
-    description: "مقاله‌های آموزشی و کاربردی مایندمتر درباره‌ی سلامت روان، اضطراب، افسردگی، روابط، فرزندپروری و خودشناسی.",
+    description: group?.description || "مقاله‌های آموزشی و کاربردی مایندمتر درباره‌ی سلامت روان، اضطراب، افسردگی، روابط، فرزندپروری و خودشناسی.",
     alternates: { canonical: "/blog" },
-    ...(q || tag ? { robots: { index: false, follow: true } } : {}),
+    ...(q || tag || categorySlug ? { robots: { index: false, follow: true } } : {}),
   };
 }
 
@@ -47,22 +56,28 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
   const params = await searchParams;
   const q = normalize(params.q);
   const tag = normalize(params.tag);
+  const category = normalize(params.category);
 
-  const [articles, tags] = await Promise.all([
-    listPublishedArticles({ q, tag }),
+  const [articles, tags, categories, group] = await Promise.all([
+    listPublishedArticles({ q, tag, category }),
     listPublishedTags(),
+    listPublishedCategories(),
+    category ? getCategoryBySlug(category) : Promise.resolve(null),
   ]);
 
   const [featured, ...rest] = articles;
+  const hasFilter = Boolean(q || tag || category);
 
   return (
     <div className="space-y-8">
       <section className="overflow-hidden rounded-3xl bg-gradient-to-bl from-brand-600 via-brand-700 to-calm-700 px-6 py-10 text-white sm:px-10">
         <p className="text-xs font-bold text-brand-100">وبلاگ مایندمتر</p>
-        <h1 className="mt-2 text-3xl font-extrabold leading-relaxed sm:text-4xl">مقالات روانشناسی</h1>
+        <h1 className="mt-2 text-3xl font-extrabold leading-relaxed sm:text-4xl">
+          {group ? group.name : "مقالات روانشناسی"}
+        </h1>
         <p className="mt-3 max-w-2xl text-sm leading-8 text-brand-100">
-          نکته‌ها، راهنماها و مقاله‌های کاربردی درباره‌ی سلامت روان، روابط، فرزندپروری و خودشناسی؛
-          با زبان ساده و بر پایه‌ی منابع معتبر.
+          {group?.description ||
+            "نکته‌ها، راهنماها و مقاله‌های کاربردی درباره‌ی سلامت روان، روابط، فرزندپروری و خودشناسی؛ با زبان ساده و بر پایه‌ی منابع معتبر."}
         </p>
 
         <form method="get" className="mt-6 flex max-w-xl flex-wrap gap-2">
@@ -73,12 +88,13 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
             className="min-w-0 flex-1 rounded-xl border border-white/20 bg-white/95 px-4 py-2.5 text-sm text-ink outline-none placeholder:text-slate-400 focus:ring-2 focus:ring-white/60"
           />
           {tag && <input type="hidden" name="tag" value={tag} />}
+          {category && <input type="hidden" name="category" value={category} />}
           <button className="rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-brand-700 transition hover:bg-brand-50">
             جستجو
           </button>
           {q && (
             <Link
-              href={filterHref({ tag })}
+              href={filterHref({ tag, category })}
               className="rounded-xl border border-white/30 px-3 py-2.5 text-sm text-white transition hover:bg-white/10"
             >
               پاک‌کردن
@@ -87,11 +103,40 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
         </form>
       </section>
 
+      {categories.length > 0 && (
+        <section className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-slate-500">گروه‌ها:</span>
+          <Link
+            href={filterHref({ q, tag })}
+            className={`rounded-full px-3 py-1.5 text-xs transition ${
+              category
+                ? "border border-slate-200 bg-white text-slate-600 hover:border-brand-300 hover:text-brand-700"
+                : "bg-calm-600 text-white"
+            }`}
+          >
+            همه
+          </Link>
+          {categories.map((item) => (
+            <Link
+              key={item.id}
+              href={filterHref({ q, tag, category: item.slug })}
+              className={`rounded-full px-3 py-1.5 text-xs transition ${
+                category === item.slug
+                  ? "bg-calm-600 text-white"
+                  : "border border-slate-200 bg-white text-slate-600 hover:border-calm-300 hover:text-calm-700"
+              }`}
+            >
+              📁 {item.name} ({toPersianDigits(item._count.articles)})
+            </Link>
+          ))}
+        </section>
+      )}
+
       {tags.length > 0 && (
         <section className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-slate-500">برچسب‌ها:</span>
           <Link
-            href={filterHref({ q })}
+            href={filterHref({ q, category })}
             className={`rounded-full px-3 py-1.5 text-xs transition ${
               tag ? "border border-slate-200 bg-white text-slate-600 hover:border-brand-300 hover:text-brand-700" : "bg-brand-600 text-white"
             }`}
@@ -101,7 +146,7 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
           {tags.map((item) => (
             <Link
               key={item}
-              href={filterHref({ q, tag: item })}
+              href={filterHref({ q, category, tag: item })}
               className={`rounded-full px-3 py-1.5 text-xs transition ${
                 tag === item
                   ? "bg-brand-600 text-white"
@@ -114,13 +159,15 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
         </section>
       )}
 
-      {(q || tag) && (
+      {hasFilter && (
         <p className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">
           {articles.length > 0 ? (
             <>
               {toPersianDigits(articles.length)} مقاله برای
+              {group ? ` گروه «${group.name}»` : ""}
+              {group && tag ? " و " : ""}
               {tag ? ` برچسب «${tag}»` : ""}
-              {tag && q ? " و " : ""}
+              {(group || tag) && q ? " و " : ""}
               {q ? ` جستجوی «${q}»` : ""} پیدا شد.
             </>
           ) : (
@@ -160,6 +207,11 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
                 </span>
               </div>
               <div className="flex flex-col justify-center p-6 sm:p-8">
+                {featured.category && (
+                  <span className="mb-2 w-fit rounded-full bg-calm-50 px-2.5 py-1 text-xs text-calm-700">
+                    📁 {featured.category.name}
+                  </span>
+                )}
                 <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
                   {featured.publishedAt && <span>{formatJalali(featured.publishedAt)}</span>}
                   <span>·</span>
@@ -205,6 +257,9 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
                     </div>
                     <div className="flex flex-1 flex-col p-5">
                       <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                        {article.category && (
+                          <span className="rounded-full bg-calm-50 px-2 py-0.5 text-calm-700">📁 {article.category.name}</span>
+                        )}
                         {article.publishedAt && <span>{formatJalali(article.publishedAt)}</span>}
                         <span>·</span>
                         <span>{toPersianDigits(articleMinutes(article))} دقیقه</span>

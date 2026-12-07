@@ -124,8 +124,16 @@ export default async function ArticlePage({ params }: Props) {
         </nav>
 
         <header className="mt-4">
-          {tags.length > 0 && (
+          {(article.category || tags.length > 0) && (
             <div className="mb-3 flex flex-wrap gap-1.5">
+              {article.category && (
+                <Link
+                  href={`/blog?category=${encodeURIComponent(article.category.slug)}`}
+                  className="rounded-full bg-calm-100 px-2.5 py-1 text-xs text-calm-700 transition hover:bg-calm-200"
+                >
+                  📁 {article.category.name}
+                </Link>
+              )}
               {tags.map((tag) => (
                 <Link
                   key={tag}
@@ -244,6 +252,11 @@ export default async function ArticlePage({ params }: Props) {
                       )}
                     </div>
                     <div className="p-4">
+                      {item.category && (
+                        <span className="mb-1.5 inline-block rounded-full bg-calm-50 px-2 py-0.5 text-[10px] text-calm-700">
+                          📁 {item.category.name}
+                        </span>
+                      )}
                       <h3 className="line-clamp-2 text-sm font-bold leading-7 group-hover:text-brand-700">
                         {item.title}
                       </h3>

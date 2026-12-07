@@ -167,6 +167,35 @@ export function isValidSlug(value: string): boolean {
   return /^[\p{L}\p{N}-]{3,120}$/u.test(value);
 }
 
+export const MAX_CATEGORY_NAME = 60;
+export const MAX_CATEGORY_DESCRIPTION = 300;
+export const MAX_CATEGORIES = 100;
+
+/** نام گروه را مرتب و محدود می‌کند. */
+export function normalizeCategoryName(raw: unknown): string {
+  return typeof raw === "string"
+    ? raw.replace(/\s+/g, " ").trim().slice(0, MAX_CATEGORY_NAME)
+    : "";
+}
+
+/**
+ * نام و نامک گروه را از ورودی فرم می‌سازد و اعتبارسنجی می‌کند.
+ * اگر نامک خالی باشد از نام گروه ساخته می‌شود.
+ */
+export function categoryFields(
+  rawName: unknown,
+  rawSlug: unknown,
+): { name: string; slug: string } | { error: string } {
+  const name = normalizeCategoryName(rawName);
+  if (name.length < 2) return { error: "نام گروه باید حداقل ۲ نویسه باشد." };
+  const slugInput = typeof rawSlug === "string" && rawSlug.trim() ? rawSlug : name;
+  const slug = slugify(slugInput);
+  if (!isValidSlug(slug)) {
+    return { error: "نامک گروه معتبر نیست؛ فقط حروف، عدد و خط تیره (حداقل ۳ نویسه)." };
+  }
+  return { name, slug };
+}
+
 /** برچسب‌ها را از ورودی متنی (با کاما یا خط جدید) جدا و پاک‌سازی می‌کند. */
 export function parseTags(raw: unknown): string[] {
   const value = typeof raw === "string" ? raw : "";

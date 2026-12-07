@@ -179,6 +179,21 @@ model ClinicalNote {
   @@index([clinicianId, patientId])
 }
 
+/// گروه‌بندی مقالات وبلاگ (قابل مدیریت کامل توسط ادمین)
+model ArticleCategory {
+  id          String    @id @default(cuid())
+  slug        String    @unique
+  name        String
+  description String?
+  /// ترتیب نمایش در فهرست و فیلترها (کوچک‌تر = بالاتر)
+  order       Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  articles    Article[]
+
+  @@index([order])
+}
+
 /// مقاله‌های وبلاگ
 model Article {
   id              String    @id @default(cuid())
@@ -205,6 +220,8 @@ model Article {
   /// DRAFT | PUBLISHED
   status          String    @default("DRAFT")
   relatedTest     String?
+  categoryId      String?
+  category        ArticleCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   authorId        String?
   author          User?     @relation("ArticleAuthor", fields: [authorId], references: [id], onDelete: SetNull)
   publishedAt     DateTime?
@@ -212,6 +229,7 @@ model Article {
   updatedAt       DateTime  @updatedAt
 
   @@index([status, publishedAt])
+  @@index([categoryId])
 }
 
 /// تنظیمات قابل تغییر هر تست توسط ادمین (محتوای سؤال‌ها در کد است)

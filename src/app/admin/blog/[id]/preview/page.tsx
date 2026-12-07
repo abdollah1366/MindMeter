@@ -25,7 +25,7 @@ type Props = { params: Promise<{ id: string }> };
 /** پیش‌نمایش دقیق مقاله برای ادمین؛ حتی پیش‌نویس‌ها بدون انتشار در سایت دیده می‌شوند. */
 export default async function PreviewArticle({ params }: Props) {
   const { id } = await params;
-  const article = await db.article.findUnique({ where: { id } });
+  const article = await db.article.findUnique({ where: { id }, include: { category: true } });
   if (!article) notFound();
 
   const stored = readBlocks(article.blocks);
@@ -95,8 +95,16 @@ export default async function PreviewArticle({ params }: Props) {
           </div>
         )}
 
-        {tags.length > 0 && (
+        {(article.category || tags.length > 0) && (
           <div className="mt-5 flex flex-wrap gap-1.5">
+            {article.category && (
+              <Link
+                href={`/blog?category=${encodeURIComponent(article.category.slug)}`}
+                className="rounded-full bg-calm-100 px-2.5 py-1 text-xs text-calm-700"
+              >
+                📁 {article.category.name}
+              </Link>
+            )}
             {tags.map((tag) => (
               <span key={tag} className="rounded-full bg-brand-50 px-2.5 py-1 text-xs text-brand-700">
                 #{tag}

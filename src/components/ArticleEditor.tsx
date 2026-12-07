@@ -31,6 +31,7 @@ export type ArticleEditorValue = {
   blocks: string;
   status: string;
   relatedTest: string;
+  categoryId: string;
   coverImage: string;
   coverAlt: string;
   coverLink: string;
@@ -426,9 +427,11 @@ function BlockCard({
 export default function ArticleEditor({
   article,
   tests,
+  categories,
 }: {
   article: ArticleEditorValue;
   tests: { slug: string; label: string }[];
+  categories: { id: string; name: string }[];
 }) {
   const [state, formAction, actionPending] = useActionState<ArticleState, FormData>(saveArticle, {});
   const [transitionPending, startTransition] = useTransition();
@@ -446,6 +449,7 @@ export default function ArticleEditor({
   const [excerpt, setExcerpt] = useState(article.excerpt);
   const [status, setStatus] = useState(article.status === "PUBLISHED" ? "PUBLISHED" : "DRAFT");
   const [relatedTest, setRelatedTest] = useState(article.relatedTest);
+  const [categoryId, setCategoryId] = useState(article.categoryId);
   const [coverImage, setCoverImage] = useState(article.coverImage);
   const [coverAlt, setCoverAlt] = useState(article.coverAlt);
   const [coverLink, setCoverLink] = useState(article.coverLink);
@@ -506,6 +510,7 @@ export default function ArticleEditor({
     data.set("blocks", JSON.stringify(blocks));
     data.set("status", status);
     data.set("relatedTest", relatedTest);
+    data.set("categoryId", categoryId);
     data.set("coverImage", coverImage);
     data.set("coverAlt", coverAlt);
     data.set("coverLink", coverLink);
@@ -611,7 +616,21 @@ export default function ArticleEditor({
               />
             </label>
 
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div className="mt-4 grid gap-4 sm:grid-cols-3">
+              <label>
+                <span className="text-sm text-slate-600">گروه مقاله</span>
+                <select value={categoryId} onChange={(event) => setCategoryId(event.target.value)} className={input}>
+                  <option value="">بدون گروه</option>
+                  {categories.map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.name}
+                    </option>
+                  ))}
+                </select>
+                {categories.length === 0 && (
+                  <span className="mt-1 block text-[11px] text-slate-400">هنوز گروهی ساخته نشده؛ از «مدیریت ← وبلاگ ← گروه‌ها» بسازید.</span>
+                )}
+              </label>
               <label>
                 <span className="text-sm text-slate-600">تست مرتبط</span>
                 <select value={relatedTest} onChange={(event) => setRelatedTest(event.target.value)} className={input}>
