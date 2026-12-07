@@ -22,6 +22,7 @@
     "test:oases": "node --import tsx --test scripts/test-oases.ts",
     "test:visit": "node --import tsx --test scripts/test-visit.ts",
     "test:applicant": "node --import tsx --test scripts/test-applicant.ts",
+    "test:blog": "node --import tsx --test scripts/test-blog.ts",
     "db:push": "prisma db push",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",

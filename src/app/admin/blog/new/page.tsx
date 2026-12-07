@@ -6,11 +6,32 @@ export const metadata = { title: "مقاله‌ی جدید" };
 export default function NewArticle() {
   return (
     <>
-      <h1 className="mb-5 text-2xl font-extrabold">مقاله‌ی جدید</h1>
-      <div className="rounded-3xl border border-slate-200 bg-white p-6">
+      <div className="mb-5">
+        <h1 className="text-2xl font-extrabold">مقاله‌ی جدید</h1>
+        <p className="mt-1 text-sm text-slate-500">
+          محتوا را بخش‌بخش بنویسید، عکس و ویدیوی آپارات اضافه کنید و بعد از دیدن پیش‌نمایش منتشر کنید.
+        </p>
+      </div>
+      <div className="rounded-3xl border border-slate-200 bg-white p-3 sm:p-6">
         <ArticleEditor
-          article={{ title: "", slug: "", excerpt: "", body: "", status: "DRAFT", relatedTest: "" }}
-          tests={tests.map((t) => ({ slug: t.slug, label: `${t.code} – ${t.title}` }))}
+          article={{
+            title: "",
+            slug: "",
+            excerpt: "",
+            body: "",
+            blocks: "",
+            status: "DRAFT",
+            relatedTest: "",
+            coverImage: "",
+            coverAlt: "",
+            coverLink: "",
+            metaTitle: "",
+            metaDescription: "",
+            canonicalUrl: "",
+            noIndex: false,
+            tags: "",
+          }}
+          tests={tests.map((test) => ({ slug: test.slug, label: `${test.code} – ${test.title}` }))}
         />
       </div>
     </>

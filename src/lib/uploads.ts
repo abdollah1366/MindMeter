@@ -11,7 +11,7 @@ export const UPLOAD_DIR = process.env.UPLOAD_DIR ? path.resolve(process.env.UPLO
 
 export const MAX_UPLOAD_MB = 5;
 
-type Kind = "AVATAR" | "DOCUMENT" | "CHAT" | "APPLICANT_AUDIO";
+type Kind = "AVATAR" | "DOCUMENT" | "CHAT" | "APPLICANT_AUDIO" | "BLOG_IMAGE";
 
 /** نوع واقعی فایل از روی بایت‌های ابتدایی (به پسوند یا نوع اعلام‌شده‌ی مرورگر اعتماد نمی‌کنیم) */
 export function sniff(buf: Buffer): "image/png" | "image/jpeg" | "image/webp" | "application/pdf" | null {
@@ -33,10 +33,11 @@ function cleanName(name: string) {
  * ذخیره‌ی فایل. تصویرها با sharp دوباره ساخته می‌شوند (حذف متادیتا مثل موقعیت مکانی و کوچک‌سازی).
  * عکس پروفایل مربعی ۳۲۰ پیکسلی webp می‌شود.
  */
-export async function saveUpload(opts: { ownerId: string; kind: Kind; file: File; scopeId?: string; allowPdf: boolean }) {
+export async function saveUpload(opts: { ownerId: string; kind: Kind; file: File; scopeId?: string; allowPdf: boolean; maxMb?: number }) {
   const { file, kind } = opts;
+  const maxMb = opts.maxMb ?? MAX_UPLOAD_MB;
   if (!file || typeof file === "string" || file.size === 0) return { error: "فایلی انتخاب نشده است." } as const;
-  if (file.size > MAX_UPLOAD_MB * 1024 * 1024) return { error: `حجم فایل باید کمتر از ${MAX_UPLOAD_MB} مگابایت باشد.` } as const;
+  if (file.size > maxMb * 1024 * 1024) return { error: `حجم فایل باید کمتر از ${maxMb} مگابایت باشد.` } as const;
   const input = Buffer.from(await file.arrayBuffer());
   const type = sniff(input);
   if (!type || (type === "application/pdf" && !opts.allowPdf)) {
@@ -53,6 +54,10 @@ export async function saveUpload(opts: { ownerId: string; kind: Kind; file: File
         out = await img.resize(320, 320, { fit: "cover", position: "attention" }).webp({ quality: 82 }).toBuffer();
         mime = "image/webp";
         ext = "webp";
+      } else if (kind === "BLOG_IMAGE") {
+        out = await img.resize(2400, 2400, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 84 }).toBuffer();
+        mime = "image/jpeg";
+        ext = "jpg";
       } else {
         out = await img.resize(2000, 2000, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
         mime = "image/jpeg";

@@ -7,6 +7,7 @@ import { requireAdmin, ROLES } from "@/lib/auth/guards";
 import { getTest } from "@/data/tests";
 import { audit } from "@/lib/audit";
 import { notifyLater } from "@/lib/notify";
+import { blocksToPlainText, isValidSlug, safeImageSrc, safeUrl, sanitizeBlocks, slugify, tagsToString } from "@/lib/blog";
 
 export async function setUserRole(form: FormData) {
   const admin = await requireAdmin();
@@ -54,16 +55,43 @@ export async function saveArticle(_: ArticleState, form: FormData): Promise<Arti
   const str = (k: string) => String(form.get(k) ?? "").trim();
   const id = str("id");
   const title = str("title");
-  const slug = str("slug").toLowerCase().replace(/\s+/g, "-");
+  const slug = slugify(str("slug"));
   const excerpt = str("excerpt");
-  const body = str("body");
   const status = str("status") === "PUBLISHED" ? "PUBLISHED" : "DRAFT";
   const relatedTest = str("relatedTest") || null;
 
+  let rawBlocks: unknown = [];
+  try {
+    rawBlocks = JSON.parse(str("blocks") || "[]");
+  } catch {
+    return { error: "ساختار محتوای مقاله معتبر نیست." };
+  }
+  const sanitized = sanitizeBlocks(rawBlocks);
+  if ("error" in sanitized) return { error: sanitized.error };
+  const blocks = sanitized.blocks;
+  const body = blocksToPlainText(blocks);
+  const hasMedia = blocks.some((block) => block.type === "image" || block.type === "video" || block.type === "divider");
+
+  const coverImageRaw = str("coverImage");
+  const coverImage = coverImageRaw ? safeImageSrc(coverImageRaw) : null;
+  if (coverImageRaw && !coverImage) return { error: "آدرس تصویر شاخص معتبر نیست." };
+  const coverLinkRaw = str("coverLink");
+  const coverLink = coverLinkRaw ? safeUrl(coverLinkRaw, { relative: true }) : null;
+  if (coverLinkRaw && !coverLink) return { error: "لینک روی تصویر شاخص معتبر نیست." };
+  const canonicalRaw = str("canonicalUrl");
+  const canonicalUrl = canonicalRaw ? safeUrl(canonicalRaw, { absoluteOnly: true }) : null;
+  if (canonicalRaw && !canonicalUrl) return { error: "آدرس canonical باید یک لینک کامل http/https باشد." };
+
+  const coverAlt = str("coverAlt").slice(0, 300);
+  const metaTitle = str("metaTitle").slice(0, 90);
+  const metaDescription = str("metaDescription").slice(0, 220);
+  const noIndex = str("noIndex") === "on";
+  const tags = tagsToString(str("tags"));
+
   if (title.length < 3) return { error: "عنوان کوتاه است." };
-  if (!/^[a-z0-9؀-ۿ-]{3,120}$/.test(slug)) return { error: "نامک (slug) فقط می‌تواند حروف، عدد و خط تیره داشته باشد." };
+  if (!isValidSlug(slug)) return { error: "نامک (slug) فقط می‌تواند حروف، عدد و خط تیره داشته باشد." };
   if (excerpt.length < 10) return { error: "خلاصه را وارد کنید." };
-  if (body.length < 20) return { error: "متن مقاله کوتاه است." };
+  if (body.length < 20 && !hasMedia) return { error: "متن مقاله کوتاه است." };
   if (relatedTest && !getTest(relatedTest)) return { error: "تست مرتبط معتبر نیست." };
 
   const clash = await db.article.findFirst({ where: { slug, NOT: id ? { id } : undefined } });
@@ -71,20 +99,92 @@ export async function saveArticle(_: ArticleState, form: FormData): Promise<Arti
 
   const existing = id ? await db.article.findUnique({ where: { id } }) : null;
   const publishedAt = status === "PUBLISHED" ? existing?.publishedAt ?? new Date() : existing?.publishedAt ?? null;
-  const data = { title, slug, excerpt, body, status, relatedTest, publishedAt };
+  const data = {
+    title,
+    slug,
+    excerpt,
+    body,
+    blocks: JSON.stringify(blocks),
+    coverImage,
+    coverAlt,
+    coverLink,
+    metaTitle,
+    metaDescription,
+    canonicalUrl,
+    noIndex,
+    tags,
+    status,
+    relatedTest,
+    publishedAt,
+  };
 
   if (existing) await db.article.update({ where: { id }, data });
   else await db.article.create({ data: { ...data, authorId: admin.id } });
 
+  if (existing && existing.slug !== slug) revalidatePath(`/blog/${existing.slug}`);
   revalidatePath("/blog");
+  revalidatePath(`/blog/${slug}`);
   revalidatePath("/");
+  revalidatePath("/admin/blog");
   redirect("/admin/blog");
 }
 
+export async function duplicateArticle(form: FormData) {
+  const admin = await requireAdmin();
+  const source = await db.article.findUnique({ where: { id: String(form.get("id")) } });
+  if (!source) return;
+
+  const base = `${source.slug}-copy`.slice(0, 110);
+  let slug = base;
+  for (let attempt = 2; attempt <= 50; attempt++) {
+    const clash = await db.article.findUnique({ where: { slug }, select: { id: true } });
+    if (!clash) break;
+    slug = `${base}-${attempt}`;
+  }
+
+  const copy = await db.article.create({
+    data: {
+      title: `${source.title} (کپی)`,
+      slug,
+      excerpt: source.excerpt,
+      body: source.body,
+      blocks: source.blocks,
+      coverImage: source.coverImage,
+      coverAlt: source.coverAlt,
+      coverLink: source.coverLink,
+      metaTitle: source.metaTitle,
+      metaDescription: source.metaDescription,
+      canonicalUrl: source.canonicalUrl,
+      noIndex: source.noIndex,
+      tags: source.tags,
+      relatedTest: source.relatedTest,
+      status: "DRAFT",
+      authorId: admin.id,
+    },
+    select: { id: true, slug: true },
+  });
+
+  await audit(admin.id, "blog.article.duplicate", {
+    targetType: "Article",
+    targetId: copy.id,
+    meta: { from: source.id, slug: copy.slug },
+  });
+  revalidatePath("/admin/blog");
+  redirect(`/admin/blog/${copy.id}`);
+}
+
 export async function deleteArticle(form: FormData) {
-  await requireAdmin();
-  await db.article.delete({ where: { id: String(form.get("id")) } });
+  const admin = await requireAdmin();
+  const id = String(form.get("id"));
+  const article = await db.article.findUnique({ where: { id }, select: { slug: true } });
+  await db.article.delete({ where: { id } });
+  if (article) {
+    await audit(admin.id, "blog.article.delete", { targetType: "Article", targetId: id, meta: { slug: article.slug } });
+    revalidatePath(`/blog/${article.slug}`);
+  }
   revalidatePath("/blog");
+  revalidatePath("/");
+  revalidatePath("/admin/blog");
   redirect("/admin/blog");
 }
 

@@ -6,7 +6,7 @@ import { audit } from "@/lib/audit";
 
 /**
  * دریافت فایل با بررسی مجوز:
- * - AVATAR: عمومی
+ * - AVATAR و BLOG_IMAGE: عمومی
  * - DOCUMENT: صاحب فایل و ادمین
  * - CHAT: دو طرف همان ویزیت
  * - APPLICANT_AUDIO: فقط ادمین (متقاضی همکاری به آن دسترسی ندارد)
@@ -20,7 +20,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     const user = await getCurrentUser();
     if (!user || user.role !== "ADMIN") return new NextResponse("Not found", { status: 404 });
     await audit(user.id, "application.audio.view", { targetType: "Upload", targetId: u.id });
-  } else if (u.kind !== "AVATAR") {
+  } else if (u.kind !== "AVATAR" && u.kind !== "BLOG_IMAGE") {
     const user = await getCurrentUser();
     let ok = Boolean(user && (user.id === u.ownerId || (u.kind === "DOCUMENT" && user.role === "ADMIN")));
     if (!ok && user && u.kind === "CHAT" && u.scopeId) {
@@ -43,7 +43,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       "Content-Type": u.mime,
       "Content-Length": String(body.length),
       "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="file.${u.storedAs.split(".").pop()}"; filename*=UTF-8''${encodeURIComponent(u.name)}`,
-      "Cache-Control": u.kind === "AVATAR" ? "public, max-age=86400" : "private, no-store",
+      "Cache-Control":
+        u.kind === "AVATAR" || u.kind === "BLOG_IMAGE" ? "public, max-age=31536000, immutable" : "private, no-store",
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": u.mime.startsWith("audio/") ? "default-src 'none'" : "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
     },

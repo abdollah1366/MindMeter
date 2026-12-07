@@ -181,20 +181,37 @@ model ClinicalNote {
 
 /// مقاله‌های وبلاگ
 model Article {
-  id          String    @id @default(cuid())
-  slug        String    @unique
-  title       String
-  excerpt     String
-  /// متن مقاله؛ پاراگراف‌ها با یک خط خالی جدا می‌شوند و خطی که با ## شروع شود تیتر است
-  body        String
+  id              String    @id @default(cuid())
+  slug            String    @unique
+  title           String
+  excerpt         String
+  /// متن مقاله؛ برای مقاله‌های قدیمی و به‌عنوان جایگزین متنی محتوای بلوکی
+  body            String
+  /// محتوای پیشرفته به‌صورت JSON از بخش‌ها (پاراگراف، تصویر، ویدیو، ...)
+  blocks          String?
+  /// تصویر شاخص: لینک خارجی یا /api/files/{uploadId}
+  coverImage      String?
+  coverAlt        String?
+  /// لینک اختیاری روی تصویر شاخص
+  coverLink       String?
+  /// عنوان و توضیح سئو (در صورت خالی بودن، عنوان و خلاصه‌ی مقاله استفاده می‌شود)
+  metaTitle       String?
+  metaDescription String?
+  canonicalUrl    String?
+  noIndex         Boolean   @default(false)
+  /// برچسب‌ها با کاما جدا می‌شوند
+  tags            String    @default("")
+  views           Int       @default(0)
   /// DRAFT | PUBLISHED
-  status      String    @default("DRAFT")
-  relatedTest String?
-  authorId    String?
-  author      User?     @relation("ArticleAuthor", fields: [authorId], references: [id], onDelete: SetNull)
-  publishedAt DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  status          String    @default("DRAFT")
+  relatedTest     String?
+  authorId        String?
+  author          User?     @relation("ArticleAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  publishedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([status, publishedAt])
 }
 
 /// تنظیمات قابل تغییر هر تست توسط ادمین (محتوای سؤال‌ها در کد است)

@@ -29,6 +29,9 @@ export const AUDIT_LABEL: Record<string, string> = {
   "application.submit": "ثبت درخواست همکاری",
   "application.score": "ثبت امتیاز محرمانه‌ی درخواست همکاری",
   "application.audio.view": "مشاهده‌ی فایل صوتی متقاضی همکاری",
+  "blog.image.upload": "آپلود تصویر وبلاگ",
+  "blog.article.duplicate": "کپی مقاله‌ی وبلاگ",
+  "blog.article.delete": "حذف مقاله‌ی وبلاگ",
 };
 
 type Entry = { targetType?: string; targetId?: string; patientId?: string | null; meta?: Record<string, unknown> };
