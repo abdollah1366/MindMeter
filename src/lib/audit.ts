@@ -35,6 +35,11 @@ export const AUDIT_LABEL: Record<string, string> = {
   "blog.category.create": "ساخت گروه وبلاگ",
   "blog.category.update": "ویرایش گروه وبلاگ",
   "blog.category.delete": "حذف گروه وبلاگ",
+  "team.image.upload": "آپلود تصویر اعضای تیم",
+  "team.member.create": "افزودن عضو تیم",
+  "team.member.update": "ویرایش عضو تیم",
+  "team.member.delete": "حذف عضو تیم",
+  "team.member.import": "ورود اعضای پیش‌فرض تیم",
 };
 
 type Entry = { targetType?: string; targetId?: string; patientId?: string | null; meta?: Record<string, unknown> };

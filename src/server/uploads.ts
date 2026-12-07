@@ -26,6 +26,7 @@ export async function uploadAvatar(_: UploadState, form: FormData): Promise<Uplo
   revalidatePath("/clinician/apply");
   revalidatePath("/clinicians");
   revalidatePath(`/clinicians/${me.profile.id}`);
+  revalidatePath("/panel/profile");
   return { ok: true };
 }
 
@@ -36,6 +37,7 @@ export async function removeAvatar() {
   await deleteUpload(me.profile.avatarId);
   revalidatePath("/clinician/apply");
   revalidatePath("/clinicians");
+  revalidatePath("/panel/profile");
 }
 
 const MAX_DOCS = 10;

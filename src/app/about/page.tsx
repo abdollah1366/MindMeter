@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { db } from "@/lib/db";
 import { aboutPeople, aboutScientificRoots, type AboutPerson } from "@/data/about-people";
 
 export const metadata: Metadata = {
@@ -33,7 +34,23 @@ function PersonAvatar({ person }: { person: AboutPerson }) {
   );
 }
 
-export default function AboutPage() {
+export default async function AboutPage() {
+  // اعضای تیم از پنل ادمین مدیریت می‌شوند؛ اگر هنوز چیزی ثبت نشده، فهرست پیش‌فرض نمایش داده می‌شود.
+  const stored = await db.teamMember.findMany({
+    where: { published: true },
+    orderBy: [{ order: "asc" }, { createdAt: "asc" }],
+  });
+  const people: AboutPerson[] =
+    stored.length > 0
+      ? stored.map((member) => ({
+          name: member.name,
+          role: member.role,
+          affiliation: member.affiliation ?? undefined,
+          image: member.image ?? undefined,
+          founder: member.founder,
+        }))
+      : aboutPeople;
+
   return (
     <div className="space-y-6">
       <article className="rounded-3xl border border-slate-200 bg-white p-6 leading-8 shadow-sm sm:p-8">
@@ -78,11 +95,11 @@ export default function AboutPage() {
 
         <div className="mt-8 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-lg font-extrabold">همراهان علمی و توسعه</h3>
-          <span className="text-xs text-slate-400">{aboutPeople.length} نفر</span>
+          <span className="text-xs text-slate-400">{people.length} نفر</span>
         </div>
 
         <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {aboutPeople.map((person) => (
+          {people.map((person) => (
             <li
               key={person.name}
               className="flex flex-col items-center rounded-2xl border border-slate-200 bg-white px-4 py-6 text-center transition hover:border-brand-300 hover:shadow-sm"

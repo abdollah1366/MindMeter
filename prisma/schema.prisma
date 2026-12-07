@@ -194,6 +194,23 @@ model ArticleCategory {
   @@index([order])
 }
 
+/// اعضای تیم و همراهان علمی صفحه‌ی درباره‌ما (قابل مدیریت از پنل ادمین)
+model TeamMember {
+  id          String   @id @default(cuid())
+  name        String
+  role        String
+  affiliation String?
+  /// مسیر تصویر: /api/files/{uploadId} یا لینک کامل http/https
+  image       String?
+  founder     Boolean  @default(false)
+  published   Boolean  @default(true)
+  order       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([published, order])
+}
+
 /// مقاله‌های وبلاگ
 model Article {
   id              String    @id @default(cuid())

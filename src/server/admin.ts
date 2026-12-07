@@ -8,6 +8,8 @@ import { getTest } from "@/data/tests";
 import { audit } from "@/lib/audit";
 import { notifyLater } from "@/lib/notify";
 import { blocksToPlainText, categoryFields, isValidSlug, MAX_CATEGORIES, safeImageSrc, safeUrl, sanitizeBlocks, slugify, tagsToString } from "@/lib/blog";
+import { MAX_TEAM_MEMBERS, teamMemberFields } from "@/lib/team";
+import { aboutPeople } from "@/data/about-people";
 
 export async function setUserRole(form: FormData) {
   const admin = await requireAdmin();
@@ -259,6 +261,72 @@ export async function deleteCategory(form: FormData) {
   revalidatePath("/admin/blog");
   revalidatePath("/admin/blog/categories");
   revalidatePath("/blog");
+}
+
+export type TeamState = { error?: string; ok?: boolean; savedAt?: number };
+
+/** ساخت یا ویرایش عضو تیم صفحه‌ی درباره‌ما؛ فقط ادمین. */
+export async function saveTeamMember(_: TeamState, form: FormData): Promise<TeamState> {
+  const admin = await requireAdmin();
+  const id = String(form.get("id") ?? "").trim();
+  const parsed = teamMemberFields({
+    name: form.get("name"),
+    role: form.get("role"),
+    affiliation: form.get("affiliation"),
+    image: form.get("image"),
+    founder: form.get("founder") === "on",
+    published: form.get("published") === "on",
+    order: form.get("order"),
+  });
+  if ("error" in parsed) return { error: parsed.error };
+  const data = parsed.fields;
+
+  if (id) {
+    const existing = await db.teamMember.findUnique({ where: { id }, select: { id: true } });
+    if (!existing) return { error: "عضو تیم پیدا نشد." };
+    await db.teamMember.update({ where: { id }, data });
+    await audit(admin.id, "team.member.update", { targetType: "TeamMember", targetId: id, meta: { name: data.name } });
+  } else {
+    if ((await db.teamMember.count()) >= MAX_TEAM_MEMBERS) {
+      return { error: `حداکثر ${MAX_TEAM_MEMBERS} عضو برای صفحه‌ی درباره‌ما مجاز است.` };
+    }
+    const created = await db.teamMember.create({ data });
+    await audit(admin.id, "team.member.create", { targetType: "TeamMember", targetId: created.id, meta: { name: data.name } });
+  }
+
+  revalidatePath("/about");
+  revalidatePath("/admin/team");
+  return { ok: true, savedAt: Date.now() };
+}
+
+export async function deleteTeamMember(form: FormData) {
+  const admin = await requireAdmin();
+  const id = String(form.get("id"));
+  const member = await db.teamMember.findUnique({ where: { id }, select: { name: true } });
+  if (!member) return;
+  await db.teamMember.delete({ where: { id } });
+  await audit(admin.id, "team.member.delete", { targetType: "TeamMember", targetId: id, meta: { name: member.name } });
+  revalidatePath("/about");
+  revalidatePath("/admin/team");
+}
+
+/** اگر هنوز عضوی در پایگاه داده نباشد، همراهان فعلی صفحه‌ی درباره‌ما را برای ویرایش وارد می‌کند. */
+export async function importDefaultTeam() {
+  const admin = await requireAdmin();
+  if ((await db.teamMember.count()) > 0) return;
+  await db.teamMember.createMany({
+    data: aboutPeople.map((person, index) => ({
+      name: person.name,
+      role: person.role,
+      affiliation: person.affiliation ?? null,
+      founder: person.founder ?? false,
+      order: index,
+    })),
+  });
+  await audit(admin.id, "team.member.import", { targetType: "TeamMember", meta: { count: aboutPeople.length } });
+  revalidatePath("/about");
+  revalidatePath("/admin/team");
+  redirect("/admin/team");
 }
 
 export async function updateTestSetting(form: FormData) {

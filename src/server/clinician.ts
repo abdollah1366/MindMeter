@@ -7,6 +7,7 @@ import { getCurrentUser, isProfileComplete } from "@/lib/auth/session";
 import { hasAccess } from "@/lib/auth/guards";
 import { toEnglishDigits } from "@/lib/validation";
 import { audit } from "@/lib/audit";
+import { deleteUpload, saveUpload } from "@/lib/uploads";
 
 export type ApplyState = { error?: string };
 
@@ -34,6 +35,15 @@ export async function applyAsClinician(_: ApplyState, form: FormData): Promise<A
   const existing = await db.clinicianProfile.findUnique({ where: { userId: user.id } });
   if (existing?.status === "APPROVED") return { error: "حساب متخصص شما قبلاً تأیید شده است." };
 
+  // عکس پروفایل اختیاری است؛ فقط وقتی فایل جدید فرستاده شده جایگزین می‌شود.
+  const avatarFile = form.get("avatar");
+  let newAvatarId: string | null = null;
+  if (avatarFile instanceof File && avatarFile.size > 0) {
+    const saved = await saveUpload({ ownerId: user.id, kind: "AVATAR", file: avatarFile, allowPdf: false });
+    if ("error" in saved) return { error: saved.error };
+    newAvatarId = saved.upload.id;
+  }
+
   const data = {
     kind,
     title,
@@ -44,9 +54,13 @@ export async function applyAsClinician(_: ApplyState, form: FormData): Promise<A
     yearsExperience: Number.isFinite(years) ? years : null,
     status: "PENDING",
     reviewNote: null,
+    ...(newAvatarId ? { avatarId: newAvatarId } : {}),
   };
-  await db.clinicianProfile.upsert({ where: { userId: user.id }, create: { userId: user.id, ...data }, update: data });
+  const saved = await db.clinicianProfile.upsert({ where: { userId: user.id }, create: { userId: user.id, ...data }, update: data });
+  if (newAvatarId && existing?.avatarId && existing.avatarId !== newAvatarId) await deleteUpload(existing.avatarId);
   revalidatePath("/clinician/apply");
+  revalidatePath("/clinicians");
+  revalidatePath(`/clinicians/${saved.id}`);
   redirect("/clinician/apply");
 }
 

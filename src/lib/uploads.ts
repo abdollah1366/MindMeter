@@ -11,7 +11,7 @@ export const UPLOAD_DIR = process.env.UPLOAD_DIR ? path.resolve(process.env.UPLO
 
 export const MAX_UPLOAD_MB = 5;
 
-type Kind = "AVATAR" | "DOCUMENT" | "CHAT" | "APPLICANT_AUDIO" | "BLOG_IMAGE";
+type Kind = "AVATAR" | "DOCUMENT" | "CHAT" | "APPLICANT_AUDIO" | "BLOG_IMAGE" | "TEAM_IMAGE";
 
 /** نوع واقعی فایل از روی بایت‌های ابتدایی (به پسوند یا نوع اعلام‌شده‌ی مرورگر اعتماد نمی‌کنیم) */
 export function sniff(buf: Buffer): "image/png" | "image/jpeg" | "image/webp" | "application/pdf" | null {
@@ -56,6 +56,10 @@ export async function saveUpload(opts: { ownerId: string; kind: Kind; file: File
         ext = "webp";
       } else if (kind === "BLOG_IMAGE") {
         out = await img.resize(2400, 2400, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 84 }).toBuffer();
+        mime = "image/jpeg";
+        ext = "jpg";
+      } else if (kind === "TEAM_IMAGE") {
+        out = await img.resize(800, 800, { fit: "cover", position: "attention" }).jpeg({ quality: 85 }).toBuffer();
         mime = "image/jpeg";
         ext = "jpg";
       } else {

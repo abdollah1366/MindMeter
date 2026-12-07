@@ -12,6 +12,7 @@ const nav = [
   { href: "/admin/tickets", label: "تیکتهای پشتیبانی" },
   { href: "/admin/payouts", label: "تسویه با متخصصان" },
   { href: "/admin/blog", label: "وبلاگ" },
+  { href: "/admin/team", label: "تیم و همراهان" },
   { href: "/admin/tests", label: "تست‌ها" },
   { href: "/admin/norms", label: "هنجارها" },
   { href: "/admin/courses", label: "آکادمی" },

@@ -5,6 +5,7 @@ import { applyAsClinician, type ApplyState } from "@/server/clinician";
 import { CITIES } from "@/lib/cities";
 
 const input = "mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 outline-none focus:border-brand-500";
+const fileInput = "mt-1 block w-full text-sm file:me-3 file:rounded-xl file:border-0 file:bg-brand-50 file:px-4 file:py-2 file:text-brand-700 hover:file:bg-brand-100";
 
 type Defaults = { kind: string; title: string; specialty: string; licenseNumber: string; bio: string; city: string; yearsExperience: string };
 
@@ -45,6 +46,13 @@ export default function ClinicianApplyForm({ defaults }: { defaults: Defaults })
       <label>
         <span className="text-sm text-slate-600">سابقه‌ی کار (سال)</span>
         <input name="yearsExperience" inputMode="numeric" defaultValue={defaults.yearsExperience} className={input} />
+      </label>
+      <label className="sm:col-span-2">
+        <span className="text-sm text-slate-600">عکس پروفایل (اختیاری)</span>
+        <input name="avatar" type="file" accept="image/jpeg,image/png,image/webp" className={fileInput} />
+        <span className="mt-1 block text-xs leading-6 text-slate-500">
+          در فهرست متخصصان و صفحه‌ی عمومی شما نمایش داده می‌شود؛ عکس مربعی برش می‌خورد. بعداً هم از همین صفحه می‌توانید عوضش کنید.
+        </span>
       </label>
       <label className="sm:col-span-2">
         <span className="text-sm text-slate-600">معرفی کوتاه</span>

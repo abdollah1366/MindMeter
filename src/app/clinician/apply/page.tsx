@@ -33,9 +33,14 @@ export default async function ClinicianApplyPage() {
           </p>
           {profile.reviewNote && <p className="mt-3 text-sm text-slate-600">یادداشت بررسی: {profile.reviewNote}</p>}
           {profile.status === "APPROVED" && (
-            <Link href="/panel" className="mt-4 inline-block rounded-xl bg-brand-600 px-5 py-2 text-white">
-              ورود به پنل متخصص
-            </Link>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Link href="/panel" className="inline-block rounded-xl bg-brand-600 px-5 py-2 text-white">
+                ورود به پنل متخصص
+              </Link>
+              <Link href="/panel/profile" className="inline-block rounded-xl border border-brand-200 px-5 py-2 text-brand-700 hover:bg-brand-50">
+                پروفایل من و پرونده‌های مراجعان
+              </Link>
+            </div>
           )}
         </div>
       )}
