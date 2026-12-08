@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { displayName } from "@/lib/clinicians";
 import { ageFrom, formatJalali } from "@/lib/jalali";
 import { toPersianDigits } from "@/lib/scoring";
+import { InvitePatientForm } from "@/components/ClinicianLinkForms";
 import { getTest } from "@/data/tests";
 
 export const metadata: Metadata = { title: "پنل متخصص" };
@@ -39,6 +40,8 @@ export default async function PanelPage({ searchParams }: { searchParams: Promis
           <button className="rounded-xl bg-brand-600 px-4 text-sm text-white">جستجو</button>
         </form>
       </div>
+
+      <InvitePatientForm />
 
       {rows.length === 0 ? (
         <p className="mt-6 rounded-2xl border border-dashed border-slate-300 p-10 text-center text-sm leading-7 text-slate-500">

@@ -36,7 +36,7 @@ export default async function PanelTestsPage({
     db.accessGrant.findMany({ where: { clinicianId: profile.id, revokedAt: null }, include: { patient: true }, orderBy: { createdAt: "desc" } }),
     getRunnableTests(),
     db.clinicianTestRun.findMany({
-      where: { clinicianId: profile.id, status: "DONE" },
+      where: { clinicianId: profile.id, status: "DONE", patient: { grants: { some: { clinicianId: profile.id, revokedAt: null } } } },
       include: { patient: true, result: true },
       orderBy: { createdAt: "desc" },
       take: 20,

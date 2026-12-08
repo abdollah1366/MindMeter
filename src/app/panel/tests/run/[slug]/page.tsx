@@ -24,7 +24,7 @@ export default async function ClinicianRunPage({
   if (!runId) notFound();
 
   const run = await db.clinicianTestRun.findUnique({ where: { id: runId }, include: { patient: true } });
-  if (!run || run.clinicianId !== profile.id || run.testSlug !== slug) notFound();
+  if (!run || run.clinicianId !== profile.id || run.testSlug !== slug || run.remoteTokenHash) notFound();
   if (run.resultId) redirect(`/reports/${run.resultId}`);
   if (!(await hasAccess(profile.id, run.patientId))) notFound();
 

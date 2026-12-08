@@ -17,6 +17,12 @@ import { formatGrbasSummary } from "@/lib/speech/grbas-scoring";
 import { GRBAS_SAMPLE_SOURCE_LABELS } from "@/lib/speech/grbas-types";
 import { referToClinician } from "@/server/referral";
 import { CLINICIAN_KIND } from "@/lib/clinicians";
+import { RemoteTestForm } from "@/components/ClinicianLinkForms";
+import ResultTrends, { type TrendGroup } from "@/components/ResultTrends";
+import { parseTrendScales } from "@/lib/result-trends";
+import { getVisibleTests } from "@/lib/tests-service";
+import { isRemoteTest } from "@/lib/clinician-run";
+import { cancelRemoteTest } from "@/server/clinician-links";
 import { audit } from "@/lib/audit";
 
 export const metadata: Metadata = { title: "پرونده‌ی مراجع", robots: { index: false } };
@@ -34,6 +40,29 @@ export default async function PatientPage({ params }: { params: Promise<{ id: st
     include: { results: { orderBy: { createdAt: "desc" } } },
   });
   if (!patient) notFound();
+  const [availableTests, remoteRuns] = await Promise.all([
+    getVisibleTests(),
+    db.clinicianTestRun.findMany({
+      where: { patientId: id, clinicianId: profile.id, remoteTokenHash: { not: null } },
+      select: { id: true, testSlug: true, status: true, remoteExpiresAt: true },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+    }),
+  ]);
+  const remoteTests = availableTests.filter(isRemoteTest).map(({ slug, title }) => ({ slug, title }));
+  const trendGroups = new Map<string, TrendGroup>();
+  for (const result of [...patient.results].reverse()) {
+    const scales = parseTrendScales(result.scores);
+    if (!scales.length) continue;
+    const slug = result.testSlug;
+    const group = trendGroups.get(slug) ?? { slug, title: getTest(slug)?.title ?? slug, sessions: [] };
+    group.sessions.push({
+      id: result.id, date: formatJalali(result.createdAt), time: result.createdAt.getTime(), scales,
+    });
+    trendGroups.set(slug, group);
+  }
+  const now = new Date();
+
   const grbasRows = await db.speechResult.findMany({
     where: { userId: id, assessmentSlug: "grbas" },
     orderBy: { createdAt: "desc" },
@@ -85,6 +114,34 @@ export default async function PatientPage({ params }: { params: Promise<{ id: st
           </div>
         ))}
       </dl>
+
+      <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5">
+        <h2 className="text-lg font-extrabold">ارسال آزمون از راه دور</h2>
+        <p className="mt-1 text-sm text-slate-500">یک اعتبار پس از ثبت موفق نتیجه کسر می‌شود.</p>
+        <RemoteTestForm patientId={patient.id} canText={Boolean(patient.phone)} tests={remoteTests} />
+        {remoteRuns.length > 0 && (
+          <ul className="mt-4 divide-y divide-slate-100 text-sm">
+            {remoteRuns.map((run) => {
+              const active = run.status === "PENDING" && run.remoteExpiresAt && run.remoteExpiresAt > now;
+              const status = run.status === "DONE" ? "ثبت‌شده" : run.status === "CANCELLED" ? "لغوشده" : active ? "در انتظار پاسخ" : "منقضی";
+              return (
+                <li key={run.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <span>{getTest(run.testSlug)?.title ?? run.testSlug} · {status}</span>
+                  <span className="text-slate-600">{run.remoteExpiresAt && formatJalali(run.remoteExpiresAt)}</span>
+                  {active && (
+                    <form action={cancelRemoteTest}>
+                      <input type="hidden" name="runId" value={run.id} />
+                      <button className="rounded-lg border border-slate-200 px-3 py-1 text-rose-700">لغو لینک</button>
+                    </form>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <ResultTrends groups={[...trendGroups.values()]} />
 
       <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_340px]">
         <section>

@@ -34,7 +34,7 @@ export function referrerHost(ref: string | null | undefined, ownHost: string) {
 
 /** مسیرهایی که شمرده نمی‌شوند */
 export function isPrivatePath(path: string) {
-  return /^\/(admin|api|_next|panel|visit|pay|reports)(\/|$)/.test(path);
+  return /^\/(admin|api|_next|panel|visit|pay|reports|care)(\/|$)/.test(path);
 }
 
 /** نام خوانا برای منبع ورود */

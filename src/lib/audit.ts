@@ -20,6 +20,8 @@ export const AUDIT_LABEL: Record<string, string> = {
   "payout.decide": "بررسی درخواست تسویه",
   "commission.change": "تغییر کمیسیون سایت",
   "wallet.adjust": "اصلاح موجودی متخصص",
+  "access.invitation.accept": "رضایت مراجع برای اشتراک پرونده",
+  "test.remote.complete": "ثبت آزمون از راه دور",
   "test.run": "اجرای تست برای مراجع",
   "interpretation.save": "ثبت تفسیر متخصص بر نتیجه",
   "grbas.create": "ثبت ارزیابی GRBAS برای مراجع",

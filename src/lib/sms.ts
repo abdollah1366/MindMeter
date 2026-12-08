@@ -50,11 +50,11 @@ export async function sendOtpSms(phone: string, code: string) {
  * بدون تنظیم، در حالت توسعه متن در ترمینال چاپ می‌شود و در production بی‌صدا رد می‌شود.
  * خروجی: آیا ارسال شد
  */
-export async function sendTextSms(phone: string, message: string) {
+export async function sendTextSms(phone: string, message: string, { sensitive = false } = {}) {
   const key = process.env.KAVENEGAR_API_KEY;
   const sender = process.env.KAVENEGAR_SENDER;
   if (!key || !sender) {
-    if (process.env.NODE_ENV !== "production") console.log(`\n📱 [DEV] پیامک به ${phone}:\n${message}\n`);
+    if (!sensitive && process.env.NODE_ENV !== "production") console.log(`\n📱 [DEV] پیامک به ${phone}:\n${message}\n`);
     return false;
   }
   const url = new URL(`https://api.kavenegar.com/v1/${key}/sms/send.json`);
@@ -66,7 +66,7 @@ export async function sendTextSms(phone: string, message: string) {
     await assertKavenegar(res, "sms/send");
     return true;
   } catch (e) {
-    console.error(e);
+    console.error(sensitive ? "Kavenegar SMS delivery failed" : e);
     return false;
   }
 }

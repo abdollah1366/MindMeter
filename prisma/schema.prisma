@@ -149,6 +149,7 @@ model ClinicianProfile {
   testPlans     ClinicianTestPlan[]
   /// تستهایی که متخصص اجرا کرده است
   testRuns      ClinicianTestRun[]
+  patientInvitations PatientInvitation[]
   /// تفاسیر نوشتهشده توسط متخصص
   interpretations ResultInterpretation[]
 }
@@ -829,9 +830,29 @@ model ClinicianTestRun {
   status      String            @default("PENDING")
   createdAt   DateTime          @default(now())
   completedAt DateTime?
+  /// اجرای حضوری این فیلدها را ندارد
+  remoteTokenHash String? @unique
+  remoteExpiresAt DateTime?
+  remoteGrantAt   DateTime?
 
   @@index([clinicianId, createdAt])
   @@index([patientId, createdAt])
+}
+
+/// دعوت پیامکی برای اشتراک پرونده، پس از تأیید شماره و رضایت مراجع
+model PatientInvitation {
+  id          String           @id @default(cuid())
+  clinicianId String
+  clinician   ClinicianProfile @relation(fields: [clinicianId], references: [id], onDelete: Cascade)
+  tokenHash   String           @unique
+  phone       String?
+  phoneHash   String
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime         @default(now())
+
+  @@index([clinicianId, createdAt])
+  @@index([phoneHash, createdAt])
 }
 
 /// تفسیر کتبی متخصص بر نتیجهی تست؛ در گزارش رسمی نمایش داده میشود

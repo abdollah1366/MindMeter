@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { PsychTest } from "@/lib/types";
 import { LEVEL_LABEL, SKIP_VALUE, optionsFor, scoreTest, toPersianDigits, type Answers } from "@/lib/scoring";
@@ -39,6 +40,7 @@ function makeLayout(test: PsychTest): Layout {
 import { saveResult, setPending } from "@/lib/history";
 import { saveTestResult } from "@/server/results";
 import { saveClinicianTestResult } from "@/server/clinician-tests";
+import { submitRemoteTest } from "@/server/clinician-links";
 import ResultView from "./ResultView";
 import { GlyphCell, Matrix } from "./Figure";
 import { track } from "@/lib/track-client";
@@ -104,11 +106,14 @@ function PairChoice({
   );
 }
 
-export default function TestRunner({ test, run }: { test: PsychTest; run?: RunContext }) {
+export default function TestRunner({ test, run, remoteToken }: { test: PsychTest; run?: RunContext; remoteToken?: string }) {
   const [phase, setPhase] = useState<Phase>("intro");
   const [answers, setAnswers] = useState<Answers>({});
   const [index, setIndex] = useState(0);
   const [saved, setSaved] = useState<Saved>({ state: "saving" });
+
+  const [remoteError, setRemoteError] = useState("");
+  const localProgress = !run && !remoteToken;
 
   const total = test.questions.length;
   const [layout, setLayout] = useState<Layout>(() => ({ order: test.questions.map((q) => q.id), optOrder: {} }));
@@ -121,13 +126,13 @@ export default function TestRunner({ test, run }: { test: PsychTest; run?: RunCo
     setAnswers(from && valid ? from.answers : {});
     setIndex(from && valid ? from.index : 0);
     setPhase("questions");
-    if (!from) track("test_start", { ref: test.slug });
+    if (!from && !remoteToken) track("test_start", { ref: test.slug });
   }
 
   // پیشرفت آزمون‌های طولانی در مرورگر نگه داشته می‌شود تا با بستن صفحه از دست نرود.
   // در حالت اجرای متخصص، پیشرفت ذخیره نمی‌شود تا پاسخ دو مراجع با هم قاطی نشود.
   useEffect(() => {
-    if (run) return;
+    if (!localProgress) return;
     try {
       const raw = localStorage.getItem(progressKey(test.slug));
       if (raw) {
@@ -135,23 +140,40 @@ export default function TestRunner({ test, run }: { test: PsychTest; run?: RunCo
         if (saved && typeof saved.index === "number" && saved.index > 0 && saved.index < total) setResume(saved);
       }
     } catch {}
-  }, [test.slug, total, run]);
+  }, [test.slug, total, localProgress]);
 
   useEffect(() => {
-    if (run || phase !== "questions" || index === 0) return;
+    if (!localProgress || phase !== "questions" || index === 0) return;
     try {
       localStorage.setItem(progressKey(test.slug), JSON.stringify({ answers, index, layout }));
     } catch {}
-  }, [phase, answers, index, layout, test.slug, run]);
+  }, [phase, answers, index, layout, test.slug, localProgress]);
   const question = byId[layout.order[index]] ?? test.questions[index];
 
   async function finish(final: Answers) {
     setPhase("result");
+    setSaved({ state: "saving" });
+    if (remoteToken) {
+      try {
+        const res = await submitRemoteTest(remoteToken, final);
+        if (res.ok) {
+          setSaved({ state: "saved", id: res.id });
+          setAnswers({});
+          return;
+        }
+        setRemoteError(res.reason === "credit"
+          ? "برای ثبت نتیجه، متخصص باید اعتبار آزمون داشته باشد. با متخصص تماس بگیرید و سپس دوباره ثبت کنید."
+          : "ثبت نتیجه ممکن نشد. اعتبار لینک و دسترسی به پرونده را بررسی کنید.");
+      } catch {
+        setRemoteError("ارتباط با سرور برقرار نشد. دوباره تلاش کنید.");
+      }
+      setSaved({ state: "error" });
+      return;
+    }
     track("test_complete", { ref: test.slug });
     try {
       if (!run) localStorage.removeItem(progressKey(test.slug));
     } catch {}
-    setSaved({ state: "saving" });
 
     // اجرای متخصص: نتیجه در پرونده‌ی مراجع ذخیره می‌شود و یک اعتبار کسر می‌گردد
     if (run) {
@@ -244,6 +266,27 @@ export default function TestRunner({ test, run }: { test: PsychTest; run?: RunCo
   }
 
   if (phase === "result") {
+    if (remoteToken) {
+      return (
+        <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-6" aria-live="polite">
+          {saved.state === "saving" && <p>در حال ثبت نتیجه…</p>}
+          {saved.state === "saved" && (
+            <>
+              <p>نتیجهٔ آزمون در پروندهٔ شما ثبت شد.</p>
+              <Link href={`/reports/${saved.id}`} className="text-brand-700 underline">مشاهدهٔ گزارش</Link>
+            </>
+          )}
+          {saved.state === "error" && (
+            <>
+              <p role="alert" className="text-rose-700">{remoteError}</p>
+              <button type="button" onClick={() => finish(answers)} className="rounded-xl bg-brand-600 px-4 py-2 text-white">
+                تلاش دوباره برای ثبت
+              </button>
+            </>
+          )}
+        </div>
+      );
+    }
     return <ResultView test={test} answers={answers} saved={saved} onRestart={restart} forPatientName={run?.patientName} />;
   }
 

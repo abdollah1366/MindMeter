@@ -1,7 +1,7 @@
 /** ارسال بازدید یا رویداد به /api/track (بدون کوکی؛ «Do Not Track» رعایت می‌شود) */
 export function track(kind: "view" | "test_start" | "test_complete", extra: { ref?: string } = {}) {
   if (typeof window === "undefined") return;
-  if (navigator.doNotTrack === "1") return;
+  if (navigator.doNotTrack === "1" || /^\/care(\/|$)/.test(window.location.pathname)) return;
   const params = new URLSearchParams(window.location.search);
   const payload = JSON.stringify({
     kind,

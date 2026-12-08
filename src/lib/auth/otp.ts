@@ -1,6 +1,7 @@
 import "server-only";
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { db } from "@/lib/db";
+import { workflowTransaction } from "@/lib/workflow-transaction";
 import { normalizeIranMobile } from "@/lib/validation";
 
 export const OTP_LENGTH = 5;
@@ -49,50 +50,58 @@ function devFixedCode(phone: string) {
 
 export type IssueResult = { ok: true; code: string } | { ok: false; error: string; retryAfter?: number };
 
-export async function issueOtp(phone: string): Promise<IssueResult> {
+export async function issueOtp(phone: string, scope?: "invitation"): Promise<IssueResult> {
   // در حالت کد ثابت توسعه، محدودیت ارسال لازم نیست
   const fixed = devFixedCode(phone);
   if (fixed) return { ok: true, code: fixed };
 
-  const now = Date.now();
-  const recent = await db.otpCode.findMany({
-    where: { phone, createdAt: { gt: new Date(now - 60 * 60 * 1000) } },
-    orderBy: { createdAt: "desc" },
+  const key = scope ? `${scope}:${hash(phone, scope)}` : phone;
+  return workflowTransaction(async (tx) => {
+    const now = Date.now();
+    const cutoff = new Date(now - 60 * 60 * 1000);
+    // این نوشتن، صدور هم‌زمان کد برای یک شماره را در SQLite سریال می‌کند.
+    await tx.otpCode.deleteMany({ where: { phone: key, createdAt: { lte: cutoff } } });
+    const recent = await tx.otpCode.findMany({
+      where: { phone: key, createdAt: { gt: cutoff } },
+      orderBy: { createdAt: "desc" },
+    });
+    if (recent[0] && now - recent[0].createdAt.getTime() < RESEND_MS) {
+      const retryAfter = Math.ceil((RESEND_MS - (now - recent[0].createdAt.getTime())) / 1000);
+      return { ok: false, error: `لطفاً ${retryAfter} ثانیه‌ی دیگر دوباره تلاش کنید.`, retryAfter };
+    }
+    if (recent.length >= MAX_PER_HOUR) {
+      return { ok: false, error: "تعداد درخواست‌ها زیاد است. لطفاً یک ساعت دیگر تلاش کنید." };
+    }
+    const code = String(randomInt(0, 10 ** OTP_LENGTH)).padStart(OTP_LENGTH, "0");
+    await tx.otpCode.create({
+      data: { phone: key, codeHash: hash(key, code), expiresAt: new Date(now + TTL_MS) },
+    });
+    return { ok: true, code };
   });
-  if (recent[0] && now - recent[0].createdAt.getTime() < RESEND_MS) {
-    const retryAfter = Math.ceil((RESEND_MS - (now - recent[0].createdAt.getTime())) / 1000);
-    return { ok: false, error: `لطفاً ${retryAfter} ثانیه‌ی دیگر دوباره تلاش کنید.`, retryAfter };
-  }
-  if (recent.length >= MAX_PER_HOUR) {
-    return { ok: false, error: "تعداد درخواست‌ها زیاد است. لطفاً یک ساعت دیگر تلاش کنید." };
-  }
-  const code = String(randomInt(0, 10 ** OTP_LENGTH)).padStart(OTP_LENGTH, "0");
-  await db.otpCode.create({
-    data: { phone, codeHash: hash(phone, code), expiresAt: new Date(now + TTL_MS) },
-  });
-  return { ok: true, code };
 }
 
-export async function verifyOtp(phone: string, code: string): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function verifyOtp(phone: string, code: string, scope?: "invitation"): Promise<{ ok: true } | { ok: false; error: string }> {
   const fixed = devFixedCode(phone);
   if (fixed) return code === fixed ? { ok: true } : { ok: false, error: "کد واردشده درست نیست." };
 
+  const key = scope ? `${scope}:${hash(phone, scope)}` : phone;
   const otp = await db.otpCode.findFirst({
-    where: { phone, consumedAt: null },
+    where: { phone: key },
     orderBy: { createdAt: "desc" },
   });
-  if (!otp || otp.expiresAt.getTime() < Date.now()) {
+  if (!otp || otp.consumedAt || otp.expiresAt.getTime() < Date.now()) {
     return { ok: false, error: "کد منقضی شده است. لطفاً کد جدید دریافت کنید." };
   }
   if (otp.attempts >= MAX_ATTEMPTS) {
     return { ok: false, error: "تعداد تلاش‌ها بیش از حد مجاز است. کد جدید دریافت کنید." };
   }
   const a = Buffer.from(otp.codeHash, "hex");
-  const b = Buffer.from(hash(phone, code), "hex");
+  const b = Buffer.from(hash(key, code), "hex");
+  const available = { id: otp.id, consumedAt: null, attempts: { lt: MAX_ATTEMPTS }, expiresAt: { gt: new Date() } };
   if (a.length !== b.length || !timingSafeEqual(a, b)) {
-    await db.otpCode.update({ where: { id: otp.id }, data: { attempts: { increment: 1 } } });
+    await db.otpCode.updateMany({ where: available, data: { attempts: { increment: 1 } } });
     return { ok: false, error: "کد واردشده درست نیست." };
   }
-  await db.otpCode.update({ where: { id: otp.id }, data: { consumedAt: new Date() } });
-  return { ok: true };
+  const used = await db.otpCode.updateMany({ where: available, data: { consumedAt: new Date() } });
+  return used.count ? { ok: true } : { ok: false, error: "کد دیگر معتبر نیست." };
 }

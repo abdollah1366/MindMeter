@@ -1,4 +1,4 @@
-﻿"use server";
+"use server";
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -6,7 +6,8 @@ import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
 import { hasAccess } from "@/lib/auth/guards";
 import { getVisibleTest } from "@/lib/tests-service";
-import { alertsFor, isComplete, scoreTest, type Answers } from "@/lib/scoring";
+import type { Answers } from "@/lib/scoring";
+import { completeClinicianRun } from "@/lib/clinician-run";
 import { planUsable, sortPlansForUse } from "@/lib/clinician-plans";
 import { audit } from "@/lib/audit";
 import { notifyLater } from "@/lib/notify";
@@ -47,84 +48,17 @@ export async function saveClinicianTestResult(runId: string, slug: string, answe
   if (!profile || profile.status !== "APPROVED") return { ok: false, reason: "auth" };
 
   const run = await db.clinicianTestRun.findUnique({ where: { id: runId } });
-  if (!run || run.clinicianId !== profile.id || run.testSlug !== slug || run.resultId || run.status !== "PENDING") {
+  if (!run || run.clinicianId !== profile.id || run.testSlug !== slug || run.remoteTokenHash || run.resultId || run.status !== "PENDING") {
     return { ok: false, reason: "invalid" };
   }
   if (!(await hasAccess(profile.id, run.patientId))) return { ok: false, reason: "access" };
 
   const test = await getVisibleTest(slug);
-  if (!test || !isComplete(test, answers)) return { ok: false, reason: "invalid" };
+  if (!test) return { ok: false, reason: "invalid" };
+  const saved = await completeClinicianRun(run, test, answers);
+  if (!saved.ok) return saved;
+  const resultId = saved.id;
 
-  // فقط پاسخ سؤال‌های همین تست و زمان واکنش استروب نگه داشته می‌شود
-  const clean: Answers = {};
-  for (const q of test.questions) {
-    if (answers[q.id] !== undefined) clean[q.id] = answers[q.id];
-    const rt = answers[`rt_${q.id}`];
-    if (typeof rt === "number" && Number.isFinite(rt)) clean[`rt_${q.id}`] = rt;
-  }
-  // داده‌ی خام آزمون d2 (seed و ماسک کلیک هر ردیف) باید همراه پاسخ‌ها بماند
-  for (const [key, value] of Object.entries(answers)) {
-    if (/^d2_(seed|click_\d{1,2})$/.test(key) && typeof value === "number" && Number.isFinite(value)) clean[key] = value;
-  }
-  const now = new Date();
-
-  let resultId: string | null;
-  try {
-    resultId = await db.$transaction(async (tx) => {
-      await tx.clinicianTestPlan.updateMany({
-        where: { clinicianId: profile.id, status: "ACTIVE", expiresAt: { lt: now } },
-        data: { status: "EXPIRED" },
-      });
-      const plans = sortPlansForUse(
-        await tx.clinicianTestPlan.findMany({ where: { clinicianId: profile.id, status: "ACTIVE" } }),
-      );
-      for (const plan of plans) {
-        if (!planUsable(plan, now)) continue;
-        // قفل خوش‌بینانه: اگر اعتبار توسط اجرای دیگری مصرف شده باشد، سراغ بسته بعدی می‌رویم
-        const claimed = await tx.clinicianTestPlan.updateMany({
-          where: {
-            id: plan.id,
-            status: "ACTIVE",
-            usedTests: plan.usedTests,
-            ...(plan.expiresAt ? { expiresAt: { gt: now } } : { expiresAt: null }),
-          },
-          data: { usedTests: { increment: 1 } },
-        });
-        if (!claimed.count) continue;
-
-        const result = await tx.testResult.create({
-          data: {
-            userId: run.patientId,
-            testSlug: slug,
-            answers: JSON.stringify(clean),
-            scores: JSON.stringify(scoreTest(test, clean)),
-            alerts: JSON.stringify(alertsFor(test, clean)),
-          },
-        });
-        const linked = await tx.clinicianTestRun.updateMany({
-          where: { id: run.id, resultId: null, status: "PENDING" },
-          data: { resultId: result.id, planId: plan.id, status: "DONE", completedAt: now },
-        });
-        if (!linked.count) throw new Error("run-already-completed");
-        if (plan.totalTests !== null && plan.usedTests + 1 >= plan.totalTests) {
-          await tx.clinicianTestPlan.update({ where: { id: plan.id }, data: { status: "EXHAUSTED" } });
-        }
-        return result.id;
-      }
-      return null;
-    });
-  } catch {
-    return { ok: false, reason: "invalid" };
-  }
-
-  if (!resultId) return { ok: false, reason: "credit" };
-
-  await audit(user.id, "test.run", {
-    targetType: "TestResult",
-    targetId: resultId,
-    patientId: run.patientId,
-    meta: { test: slug },
-  });
   notifyLater(run.patientId, {
     title: "نتیجه‌ی تست در پرونده‌ی شما ثبت شد",
     body: `${test.title} توسط متخصص شما اجرا و نتیجه‌ی آن در پرونده‌ی شما ذخیره شد.`,

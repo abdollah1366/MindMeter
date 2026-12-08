@@ -11,7 +11,7 @@ const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
 const OFFLINE = "/offline";
 const PUBLIC_PAGES = /^\/($|tests|categories|blog|academy|about|clinicians$)/;
-const NEVER = /^\/(api|admin|panel|pay|visit|reports|login|profile|my-|appointments|referral|save-pending|certificates|notifications)/;
+const NEVER = /^\/(api|admin|panel|pay|visit|reports|login|profile|my-|appointments|referral|save-pending|certificates|notifications|care)/;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(PAGES).then((c) => c.add(OFFLINE)).then(() => self.skipWaiting()));
