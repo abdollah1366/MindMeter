@@ -120,8 +120,6 @@ export async function respondToInvitation(token: string, _: LinkFormState, form:
       return true;
     });
     if (!accepted) return { error: INVALID };
-    revalidatePath("/my-results");
-    revalidatePath("/panel");
     return { accepted: true, notice: "رضایت شما ثبت شد و دسترسی متخصص به پرونده فعال است." };
   } catch {
     return { otp: true, error: TRY_AGAIN };
@@ -207,11 +205,7 @@ export async function submitRemoteTest(token: string, answers: Answers): Promise
   const test = await getVisibleTest(run.testSlug);
   if (!test || !isRemoteTest(test)) return { ok: false, reason: "invalid" };
   const saved = await completeClinicianRun(run, test, answers);
-  if (saved.ok) {
-    revalidatePath("/my-results");
-    revalidatePath("/panel/tests");
-    revalidatePath(`/panel/patients/${run.patientId}`);
-  } else {
+  if (!saved.ok) {
     const completed = await findRemoteRun(token, user.id);
     if (completed?.status === "DONE" && completed.resultId) return { ok: true, id: completed.resultId };
   }
