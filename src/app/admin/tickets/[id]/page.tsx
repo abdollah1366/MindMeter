@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
+import { requireAdmin } from "@/lib/auth/guards";
+import { suggestSupportReply } from "@/lib/support-reply-drafts";
 import { SUPPORT_TOPICS } from "@/data/support-topics";
 import { formatTehran } from "@/lib/tehran-time";
 import { displayUser, priorityOf, statusOf, TICKET_PRIORITY } from "@/lib/support";
@@ -13,6 +15,7 @@ import TicketReplyForm from "@/components/tickets/TicketReplyForm";
 export const metadata: Metadata = { title: "مدیریت تیکت" };
 
 export default async function AdminTicketDetail({ params }: { params: Promise<{ id: string }> }) {
+  await requireAdmin();
   const { id } = await params;
   const ticket = await db.ticket.findUnique({
     where: { id },
@@ -23,6 +26,7 @@ export default async function AdminTicketDetail({ params }: { params: Promise<{ 
   const topic = SUPPORT_TOPICS.find((t) => t.key === ticket.topic);
   const st = statusOf(ticket.status);
   const pr = priorityOf(ticket.priority);
+  const suggestedReply = process.env.SUPPORT_REPLY_DRAFTS === "1" ? suggestSupportReply(ticket) : undefined;
 
   return (
     <div className="space-y-5">
@@ -78,7 +82,7 @@ export default async function AdminTicketDetail({ params }: { params: Promise<{ 
       </div>
 
       <TicketThread messages={ticket.messages}>
-        <TicketReplyForm ticketId={ticket.id} />
+        <TicketReplyForm ticketId={ticket.id} suggestedReply={suggestedReply} />
       </TicketThread>
     </div>
   );
