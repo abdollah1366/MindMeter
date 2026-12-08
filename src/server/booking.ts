@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { getCurrentUser, isProfileComplete } from "@/lib/auth/session";
+import { requireVerifiedPhone } from "@/lib/auth/guards";
 import { ACTIVE_STATUSES, getFreeSlots } from "@/lib/scheduling";
 import { hhmmToMinute, formatTehran } from "@/lib/tehran-time";
 import { paymentProvider, zarinpalRequest } from "@/lib/zarinpal";
@@ -70,8 +71,7 @@ export async function bookAppointment(form: FormData) {
   const referralId = String(form.get("referralId") ?? "") || null;
   const back = `/clinicians/${clinicianId}`;
 
-  const user = await getCurrentUser();
-  if (!user) redirect(`/login?next=${back}`);
+  const user = await requireVerifiedPhone(back);
   if (!isProfileComplete(user)) redirect(`/profile?next=${back}`);
 
   const clinician = await db.clinicianProfile.findUnique({ where: { id: clinicianId } });

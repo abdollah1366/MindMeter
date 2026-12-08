@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import ProfileForm from "@/components/ProfileForm";
+import PhoneVerifyForm from "@/components/PhoneVerifyForm";
 import { getCurrentUser, isProfileComplete } from "@/lib/auth/session";
 import { ageFrom, currentJalaliYear, dateToJalali } from "@/lib/jalali";
 import { toPersianDigits } from "@/lib/scoring";
@@ -9,10 +10,10 @@ import { formatToman } from "@/lib/tehran-time";
 
 export const metadata: Metadata = { title: "اطلاعات من" };
 
-type Props = { searchParams: Promise<{ next?: string; welcome?: string }> };
+type Props = { searchParams: Promise<{ next?: string; welcome?: string; verify?: string }> };
 
 export default async function ProfilePage({ searchParams }: Props) {
-  const { next = "", welcome } = await searchParams;
+  const { next = "", welcome, verify } = await searchParams;
   const user = await getCurrentUser();
   if (!user) redirect("/login?next=/profile");
 
@@ -32,7 +33,12 @@ export default async function ProfilePage({ searchParams }: Props) {
         )}
         {user.phone && (
           <p>
-            شماره موبایل: <span dir="ltr">{toPersianDigits(user.phone)}</span>
+            شماره موبایل: <span dir="ltr">{toPersianDigits(user.phone)}</span>{" "}
+            {user.phoneVerifiedAt ? (
+              <span className="text-emerald-700">✓ تأییدشده</span>
+            ) : (
+              <span className="text-amber-700">(تأییدنشده)</span>
+            )}
           </p>
         )}
         {age !== null && <p>سن: {toPersianDigits(age)} سال</p>}
@@ -61,6 +67,25 @@ export default async function ProfilePage({ searchParams }: Props) {
         <p className="mt-2 text-xs text-slate-500">
           اعتبار در خرید آزمون‌های پولی و دوره‌ها قابل استفاده است. با معرفی دوستان اعتبار بیشتری کسب کنید.
         </p>
+      </section>
+
+      {verify === "1" && (
+        <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-7 text-amber-900">
+          برای استفاده از این امکان، ابتدا شماره موبایل خود را تأیید کنید.
+        </p>
+      )}
+
+      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-bold">شماره موبایل و تأیید</h2>
+          {user.phoneVerifiedAt && <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs text-emerald-700">تأییدشده</span>}
+        </div>
+        <p className="mt-1 text-xs leading-6 text-slate-500">
+          برای رزرو نوبت، درخواست مشاوره و عضویت متخصص، شماره‌ی موبایل تأییدشده لازم است. کد تأیید از طریق کاوه‌نگار پیامک می‌شود.
+        </p>
+        <div className="mt-4">
+          <PhoneVerifyForm currentPhone={user.phone ?? ""} verified={Boolean(user.phone && user.phoneVerifiedAt)} next={next} />
+        </div>
       </section>
 
       <div className="mt-6 rounded-3xl border border-slate-200 bg-white p-6">

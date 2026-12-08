@@ -20,6 +20,8 @@ model User {
   passwordHash String?
   /// شماره موبایل به فرم 09xxxxxxxxx — برای حسابهای جدید اختیاری است
   phone       String?   @unique
+  /// زمان تأیید مالکیت شماره با کد پیامکی؛ برای امکانات پیشرفته لازم است
+  phoneVerifiedAt DateTime?
   /// PATIENT | PSYCHOLOGIST | PHYSICIAN | ADMIN
   role        String    @default("PATIENT")
   firstName   String?
