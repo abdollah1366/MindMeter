@@ -22,6 +22,13 @@ export default async function ClinicianApplyPage() {
         پس از بررسی مدارک توسط تیم مایندمتر، پروفایل شما در فهرست متخصصان نمایش داده می‌شود و می‌توانید پرونده‌ی مراجعانی که به
         شما دسترسی داده‌اند را ببینید.
       </p>
+      <p className="mt-3 rounded-2xl border border-brand-100 bg-brand-50/60 p-4 text-sm leading-7 text-brand-800">
+        هر متخصص تأییدشده <strong>۱۴ روز آزمایشی رایگان</strong> دارد؛ با ثبت فعالیت در این دوره، اشتراک تا <strong>یک ماه</strong> رایگان تمدید
+        می‌شود.{" "}
+        <Link href="/subscriptions" className="font-bold underline">
+          مشاهده‌ی پلن‌ها و شرایط اشتراک
+        </Link>
+      </p>
 
       {profile && (
         <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-5">
@@ -39,6 +46,9 @@ export default async function ClinicianApplyPage() {
               </Link>
               <Link href="/panel/profile" className="inline-block rounded-xl border border-brand-200 px-5 py-2 text-brand-700 hover:bg-brand-50">
                 پروفایل من و پرونده‌های مراجعان
+              </Link>
+              <Link href="/panel/subscription" className="inline-block rounded-xl border border-slate-200 px-5 py-2 text-slate-600 hover:text-brand-700">
+                وضعیت اشتراک
               </Link>
             </div>
           )}

@@ -7,6 +7,7 @@ const nav = [
   { href: "/admin/users", label: "کاربران" },
   { href: "/admin/applications", label: "درخواست‌های همکاری" },
   { href: "/admin/clinicians", label: "متخصصان" },
+  { href: "/admin/subscriptions", label: "اشتراک متخصصان" },
   { href: "/admin/appointments", label: "نوبت‌ها و پرداخت‌ها" },
   { href: "/admin/referrals", label: "ارجاع‌ها" },
   { href: "/admin/tickets", label: "تیکتهای پشتیبانی" },

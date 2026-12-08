@@ -82,13 +82,14 @@ type OpenedMedia = {
  * ۲) دستگاه‌های پیش‌فرض (اگر دستگاه انتخاب‌شده ناپدید شده باشد)
  * ۳) فقط صدا (اگر دوربینی وجود نداشته باشد)
  */
-async function openVisitMedia(prefs: VisitDevicePrefs): Promise<OpenedMedia> {
+async function openVisitMedia(prefs: VisitDevicePrefs, audioOnly = false): Promise<OpenedMedia> {
   const relaxedPrefs: VisitDevicePrefs = { ...prefs, micId: "", camId: "" };
-  const attempts: { prefs: VisitDevicePrefs; constraints: MediaStreamConstraints; video: boolean }[] = [
-    { prefs, constraints: buildMediaConstraints(prefs), video: true },
-  ];
-  if (relaxedPrefs.micId !== prefs.micId || relaxedPrefs.camId !== prefs.camId) {
-    attempts.push({ prefs: relaxedPrefs, constraints: buildMediaConstraints(relaxedPrefs), video: true });
+  const attempts: { prefs: VisitDevicePrefs; constraints: MediaStreamConstraints; video: boolean }[] = [];
+  if (!audioOnly) {
+    attempts.push({ prefs, constraints: buildMediaConstraints(prefs), video: true });
+    if (relaxedPrefs.micId !== prefs.micId || relaxedPrefs.camId !== prefs.camId) {
+      attempts.push({ prefs: relaxedPrefs, constraints: buildMediaConstraints(relaxedPrefs), video: true });
+    }
   }
   attempts.push({ prefs: relaxedPrefs, constraints: buildAudioOnlyConstraints(relaxedPrefs), video: false });
 
@@ -151,6 +152,7 @@ export default function VisitRoom(props: Props) {
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(true);
+  const [audioOnly, setAudioOnly] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -196,6 +198,8 @@ export default function VisitRoom(props: Props) {
   tabRef.current = tab;
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
+  const audioOnlyRef = useRef(audioOnly);
+  audioOnlyRef.current = audioOnly;
   const audioCtx = useRef<AudioContext | null>(null);
   const meterRaf = useRef<number | null>(null);
   /** زمان آخرین offer برای جلوگیری از حلقه‌ی اتصال دوباره */
@@ -300,11 +304,11 @@ export default function VisitRoom(props: Props) {
   }, []);
 
   const replaceStream = useCallback(
-    async (next: VisitDevicePrefs) => {
+    async (next: VisitDevicePrefs, forceAudioOnly = audioOnlyRef.current) => {
       setSwitching(true);
       setMediaError(null);
       try {
-        const opened = await openVisitMedia(next);
+        const opened = await openVisitMedia(next, forceAudioOnly);
         localStream.current?.getTracks().forEach((track) => track.stop());
         localStream.current = opened.stream;
         setPrefs(opened.prefs);
@@ -331,7 +335,7 @@ export default function VisitRoom(props: Props) {
         setCamOn(opened.video && opened.stream.getVideoTracks().length > 0);
         setMicOn(opened.stream.getAudioTracks().length > 0 ? micOn : false);
         if (!opened.video) {
-          setMediaError("دوربین در دسترس نیست؛ جلسه به‌صورت صوتی برگزار می‌شود.");
+          if (!forceAudioOnly) setMediaError("دوربین در دسترس نیست؛ جلسه به‌صورت صوتی برگزار می‌شود.");
         } else if (opened.relaxed) {
           setMediaError("دستگاه انتخاب‌شده در دسترس نبود؛ دستگاه پیش‌فرض استفاده شد.");
         }
@@ -795,6 +799,18 @@ export default function VisitRoom(props: Props) {
   const elapsed = (now - start) / 1000;
   const remaining = (end - now) / 1000;
 
+  /** ورود به جلسه؛ در حالت صوتی، رسانه از ابتدا فقط صدا گرفته می‌شود. */
+  const joinVisit = async (audio: boolean) => {
+    if (switching) return;
+    if (audio) {
+      setAudioOnly(true);
+      await replaceStream(prefsRef.current, true);
+    } else {
+      setAudioOnly(false);
+    }
+    setJoined(true);
+  };
+
   // ───────────── اتاق انتظار ─────────────
   if (!joined) {
     return (
@@ -929,13 +945,25 @@ export default function VisitRoom(props: Props) {
             <li>• اگر اینترنت ضعیف است، داخل جلسه «حالت اینترنت ضعیف» را روشن کنید.</li>
             <li>• جلسه ضبط نمی‌شود.</li>
           </ul>
+          <div className="mt-4 rounded-xl bg-brand-50/70 p-3 text-xs leading-6 text-brand-800">
+            این جلسه هم به‌صورت <strong>ویدیویی</strong> و هم <strong>فقط صوتی</strong> برگزار می‌شود. اگر دوربین یا اینترنت مناسب
+            ندارید، با تماس صوتی وارد شوید.
+          </div>
           <button
-            onClick={() => setJoined(true)}
+            onClick={() => void joinVisit(false)}
             disabled={switching}
-            className="mt-5 w-full rounded-xl bg-emerald-600 py-3 font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="mt-4 w-full rounded-xl bg-emerald-600 py-3 font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            ورود به جلسه
+            🎥 ورود به جلسه (ویدیویی)
           </button>
+          <button
+            onClick={() => void joinVisit(true)}
+            disabled={switching}
+            className="mt-2 w-full rounded-xl border border-emerald-300 bg-white py-3 font-bold text-emerald-700 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            🎙 ورود با تماس صوتی
+          </button>
+          {switching && <p className="mt-2 text-center text-xs text-slate-400">در حال آماده‌سازی رسانه…</p>}
         </div>
       </div>
     );
@@ -966,6 +994,11 @@ export default function VisitRoom(props: Props) {
             <span className={`rounded-full px-3 py-1 text-xs font-medium ${st.style}`} data-testid="conn">
               {st.text}
             </span>
+            {audioOnly && (
+              <span className="rounded-full bg-calm-50 px-3 py-1 text-xs font-medium text-calm-700" data-testid="audio-only">
+                🎙 تماس صوتی
+              </span>
+            )}
             {stats && conn === "connected" && (
               <span className={`text-xs ${q === "poor" ? "text-rose-600" : q === "fair" ? "text-amber-600" : "text-emerald-700"}`}>
                 کیفیت {QUALITY_LABEL[q]}
@@ -1024,10 +1057,22 @@ export default function VisitRoom(props: Props) {
           <button onClick={toggleMic} className={`rounded-full px-4 py-2 ${micOn ? "bg-white border border-slate-200" : "bg-rose-600 text-white"}`}>
             {micOn ? "🎙 قطع صدا" : "🔇 وصل صدا"}
           </button>
-          <button onClick={toggleCam} className={`rounded-full px-4 py-2 ${camOn ? "bg-white border border-slate-200" : "bg-rose-600 text-white"}`}>
-            {camOn ? "📷 خاموش کردن دوربین" : "🚫 روشن کردن دوربین"}
-          </button>
-          {typeof navigator !== "undefined" && "getDisplayMedia" in (navigator.mediaDevices ?? {}) && (
+          {audioOnly ? (
+            <button
+              onClick={() => {
+                setAudioOnly(false);
+                void replaceStream(prefsRef.current, false);
+              }}
+              className="rounded-full border border-brand-200 bg-white px-4 py-2 text-brand-700 hover:bg-brand-50"
+            >
+              📷 افزودن تصویر
+            </button>
+          ) : (
+            <button onClick={toggleCam} className={`rounded-full px-4 py-2 ${camOn ? "bg-white border border-slate-200" : "bg-rose-600 text-white"}`}>
+              {camOn ? "📷 خاموش کردن دوربین" : "🚫 روشن کردن دوربین"}
+            </button>
+          )}
+          {!audioOnly && typeof navigator !== "undefined" && "getDisplayMedia" in (navigator.mediaDevices ?? {}) && (
             <button onClick={toggleShare} className={`rounded-full px-4 py-2 ${sharing ? "bg-brand-600 text-white" : "bg-white border border-slate-200"}`}>
               {sharing ? "⏹ توقف اشتراک صفحه" : "🖥 اشتراک صفحه"}
             </button>

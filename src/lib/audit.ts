@@ -41,6 +41,9 @@ export const AUDIT_LABEL: Record<string, string> = {
   "team.member.update": "ویرایش عضو تیم",
   "team.member.delete": "حذف عضو تیم",
   "team.member.import": "ورود اعضای پیش‌فرض تیم",
+  "subscription.pay": "پرداخت اشتراک متخصص از کیف پول",
+  "subscription.plan.save": "ذخیره‌ی پلن اشتراک",
+  "subscription.grant": "اعطای اشتراک دستی به متخصص",
 };
 
 type Entry = { targetType?: string; targetId?: string; patientId?: string | null; meta?: Record<string, unknown> };

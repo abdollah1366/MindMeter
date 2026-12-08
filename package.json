@@ -25,6 +25,7 @@
     "test:blog": "node --import tsx --test scripts/test-blog.ts",
     "test:team": "node --import tsx --test scripts/test-team.ts",
     "test:phone": "node --import tsx --test scripts/test-phone.ts",
+    "test:subscription": "node --import tsx --test scripts/test-subscription.ts",
     "db:push": "prisma db push",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",

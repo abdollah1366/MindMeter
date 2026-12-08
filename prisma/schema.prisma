@@ -153,6 +153,53 @@ model ClinicianProfile {
   testRuns      ClinicianTestRun[]
   /// تفاسیر نوشتهشده توسط متخصص
   interpretations ResultInterpretation[]
+  /// اشتراک‌های دوره‌ای (آزمایشی و پرداختی)
+  subscriptions ClinicianSubscription[]
+}
+
+/// پلن‌های اشتراک متخصصان؛ مدیر می‌تواند قیمت و مدت را تغییر دهد
+model SubscriptionPlan {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  /// مدت اعتبار به روز
+  days        Int
+  /// قیمت به تومان (۰ = رایگان)
+  price       Int      @default(0)
+  description String   @default("")
+  /// فهرست ویژگی‌ها به‌صورت JSON (آرایه‌ی رشته)
+  features    String   @default("[]")
+  active      Boolean  @default(true)
+  sort        Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  subscriptions ClinicianSubscription[]
+}
+
+/// اشتراک یک متخصص: آزمایشی (TRIAL) یا پرداختی (PAID/GRANT)
+model ClinicianSubscription {
+  id          String            @id @default(cuid())
+  clinicianId String
+  clinician   ClinicianProfile  @relation(fields: [clinicianId], references: [id], onDelete: Cascade)
+  planId      String?
+  plan        SubscriptionPlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
+  /// TRIAL | PAID | GRANT
+  kind        String            @default("TRIAL")
+  startsAt    DateTime          @default(now())
+  endsAt      DateTime
+  amount      Int               @default(0)
+  /// PENDING | ACTIVE | EXPIRED | CANCELLED
+  status      String            @default("ACTIVE")
+  /// اگر در دوره‌ی آزمایشی فعالیت داشته باشد، تا ۳۰ روز تمدید می‌شود
+  extendedAt  DateTime?
+  note        String            @default("")
+  createdAt   DateTime          @default(now())
+
+  payments Payment[]
+
+  @@index([clinicianId, endsAt])
+  @@index([status, endsAt])
 }
 
 /// اجازه‌ی بیمار به متخصص برای دیدن پرونده
@@ -315,6 +362,9 @@ model Payment {
   /// خرید بسته‌ی اعتبار تست توسط متخصص
   clinicianPlanId String?
   clinicianPlan   ClinicianTestPlan? @relation(fields: [clinicianPlanId], references: [id], onDelete: SetNull)
+  /// خرید یا تمدید اشتراک متخصص
+  subscriptionId String?
+  subscription   ClinicianSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
   /// مبلغ به تومان
   amount        Int
   /// ZARINPAL | DEV

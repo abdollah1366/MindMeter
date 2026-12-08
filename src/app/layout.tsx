@@ -9,6 +9,7 @@ import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 import { db } from "@/lib/db";
 import { toPersianDigits } from "@/lib/scoring";
 import { getCurrentUser } from "@/lib/auth/session";
+import { canJoin } from "@/lib/scheduling";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -39,13 +40,57 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           { href: "/notifications", label: unread ? `اعلان‌ها (${toPersianDigits(unread)})` : "اعلان‌ها" },
         ]
       : []),
-    ...(user && (user.role === "PSYCHOLOGIST" || user.role === "PHYSICIAN") ? [{ href: "/panel", label: "پنل متخصص" }] : []),
+    ...(user && (user.role === "PSYCHOLOGIST" || user.role === "PHYSICIAN")
+      ? [
+          { href: "/panel", label: "پنل متخصص" },
+          { href: "/panel/subscription", label: "اشتراک من" },
+        ]
+      : []),
     ...(user?.role === "ADMIN" ? [{ href: "/admin", label: "مدیریت" }] : []),
   ];
+
+  // دکمه‌های پرکاربرد هر نقش؛ در نوار «دسترسی سریع» زیر هدر نمایش داده می‌شوند.
+  let quickLinks: { href: string; label: string; icon?: string }[] = [];
+  if (user?.role === "ADMIN") {
+    quickLinks = [
+      { href: "/admin", label: "داشبورد", icon: "📊" },
+      { href: "/admin/applications", label: "متقاضیان همکاری", icon: "📝" },
+      { href: "/admin/clinicians", label: "متخصصان", icon: "🩺" },
+      { href: "/admin/subscriptions", label: "اشتراک‌ها", icon: "💳" },
+      { href: "/admin/tickets", label: "تیکت‌ها", icon: "🎫" },
+    ];
+  } else if (user && (user.role === "PSYCHOLOGIST" || user.role === "PHYSICIAN")) {
+    const profile = await db.clinicianProfile.findUnique({ where: { userId: user.id }, select: { id: true } });
+    const next = profile
+      ? await db.appointment.findFirst({
+          where: { clinicianId: profile.id, status: { in: ["CONFIRMED", "IN_PROGRESS"] } },
+          orderBy: { startsAt: "asc" },
+          select: { id: true, startsAt: true, endsAt: true, status: true },
+        })
+      : null;
+    const joinable = next && canJoin(next) ? next : null;
+    quickLinks = [
+      joinable
+        ? { href: `/visit/${joinable.id}`, label: "شروع ویزیت", icon: "🎥" }
+        : { href: "/panel/appointments", label: "نوبت‌های من", icon: "📅" },
+      { href: "/panel", label: "مراجعان", icon: "🗂" },
+      { href: "/panel/schedule", label: "برنامه‌ی کاری", icon: "🕒" },
+      { href: "/panel/subscription", label: "اشتراک من", icon: "💳" },
+      { href: "/panel/wallet", label: "کیف پول", icon: "💰" },
+    ];
+  } else if (user) {
+    quickLinks = [
+      { href: "/tests", label: "تست جدید", icon: "🧪" },
+      { href: "/my-results", label: "نتایج من", icon: "📁" },
+      { href: "/appointments", label: "نوبت‌های من", icon: "📅" },
+      { href: "/referral/new", label: "درخواست مشاوره", icon: "💬" },
+      { href: "/profile", label: "اطلاعات من", icon: "👤" },
+    ];
+  }
   return (
     <html lang="fa" dir="rtl">
       <body className="flex min-h-screen flex-col font-sans">
-        <Header userLabel={userLabel} extraLinks={extraLinks} />
+        <Header userLabel={userLabel} extraLinks={extraLinks} quickLinks={quickLinks} role={user?.role ?? null} />
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 print:p-0">{children}</main>
         <Footer />
         <Analytics />

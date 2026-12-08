@@ -10,6 +10,7 @@ export const LEDGER_LABEL: Record<string, string> = {
   PAYOUT: "درخواست تسویه",
   PAYOUT_REVERSAL: "بازگشت درخواست تسویه",
   ADJUSTMENT: "اصلاح توسط مدیر",
+  SUBSCRIPTION: "خرید اشتراک",
 };
 
 /** درصد کمیسیون سایت (پیش‌فرض ۱۵٪ یا PLATFORM_COMMISSION_PERCENT) */
