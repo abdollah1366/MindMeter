@@ -10,6 +10,7 @@ import { notifyLater } from "@/lib/notify";
 import { blocksToPlainText, categoryFields, isValidSlug, MAX_CATEGORIES, safeImageSrc, safeUrl, sanitizeBlocks, slugify, tagsToString } from "@/lib/blog";
 import { MAX_TEAM_MEMBERS, teamMemberFields } from "@/lib/team";
 import { aboutPeople } from "@/data/about-people";
+import { ensureTrial } from "@/lib/subscriptions";
 
 export async function setUserRole(form: FormData) {
   const admin = await requireAdmin();
@@ -29,6 +30,8 @@ export async function reviewClinician(form: FormData) {
   if (!["APPROVED", "REJECTED", "PENDING"].includes(decision)) return;
 
   const profile = await db.clinicianProfile.update({ where: { id }, data: { status: decision, reviewNote: note } });
+  // متخصص تأییدشده به‌صورت خودکار دوره‌ی آزمایشی رایگان می‌گیرد.
+  if (decision === "APPROVED") await ensureTrial(profile.id);
   // نقش کاربر با وضعیت تأیید هماهنگ می‌شود (ادمین‌ها نقششان حفظ می‌شود)
   const user = await db.user.findUnique({ where: { id: profile.userId } });
   if (user && user.role !== "ADMIN") {

@@ -18,6 +18,13 @@ export function normalizeIranMobile(input: string): string | null {
   return /^09\d{9}$/.test(s) ? s : null;
 }
 
+/** نمایش امن شماره در متن: 0912***4567 (برای حفظ حریم خصوصی) */
+export function maskPhone(phone: string): string {
+  const normalized = normalizeIranMobile(phone);
+  if (!normalized) return "";
+  return `${normalized.slice(0, 4)}***${normalized.slice(-4)}`;
+}
+
 /** اعتبارسنجی کد ملی ایران با رقم کنترل */
 export function isValidNationalId(input: string): boolean {
   const code = toEnglishDigits(input).trim();

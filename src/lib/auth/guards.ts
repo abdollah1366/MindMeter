@@ -35,6 +35,18 @@ export async function requireClinician(next = "/panel") {
   return { user, profile };
 }
 
+/**
+ * برای امکانات پیشرفته (رزرو نوبت، درخواست مشاوره، عضویت متخصص) شماره‌ی موبایل تأییدشده لازم است.
+ * کاربر به پروفایل هدایت می‌شود تا شماره‌اش را با کد پیامکی تأیید کند.
+ */
+export async function requireVerifiedPhone(next: string) {
+  const user = await requireUser(next);
+  if (!user.phone || !user.phoneVerifiedAt) {
+    redirect(`/profile?verify=1&next=${encodeURIComponent(next)}`);
+  }
+  return user;
+}
+
 /** آیا این متخصص اجازه‌ی دیدن پرونده‌ی این بیمار را دارد؟ */
 export async function hasAccess(clinicianId: string, patientId: string) {
   const grant = await db.accessGrant.findUnique({

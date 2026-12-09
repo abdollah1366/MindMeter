@@ -117,10 +117,11 @@ export async function verifyCode(prev: LoginState, form: FormData): Promise<Logi
   if (!result.ok) return { step: "code", phone, error: result.error };
 
   const admin = isBootstrapAdmin(phone);
+  // ورود با کد پیامکی یعنی مالکیت شماره اثبات شده است
   const user = await db.user.upsert({
     where: { phone },
-    create: { phone, lastLoginAt: new Date(), ...(admin ? { role: "ADMIN" } : {}) },
-    update: { lastLoginAt: new Date(), ...(admin ? { role: "ADMIN" } : {}) },
+    create: { phone, phoneVerifiedAt: new Date(), lastLoginAt: new Date(), ...(admin ? { role: "ADMIN" } : {}) },
+    update: { phoneVerifiedAt: new Date(), lastLoginAt: new Date(), ...(admin ? { role: "ADMIN" } : {}) },
   });
   await createSession(user.id);
   redirect(safeNext(form.get("next")));

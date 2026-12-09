@@ -9,6 +9,7 @@ import { getVisibleTest } from "@/lib/tests-service";
 import type { Answers } from "@/lib/scoring";
 import { completeClinicianRun } from "@/lib/clinician-run";
 import { planUsable, sortPlansForUse } from "@/lib/clinician-plans";
+import { subscriptionTestCredit } from "@/lib/subscriptions";
 import { audit } from "@/lib/audit";
 import { notifyLater } from "@/lib/notify";
 
@@ -30,7 +31,10 @@ export async function startClinicianTest(form: FormData) {
   if (!test) redirect("/panel/tests");
 
   const plans = await db.clinicianTestPlan.findMany({ where: { clinicianId: profile.id } });
-  if (!sortPlansForUse(plans).some((p) => planUsable(p))) redirect("/panel/tests?nocredit=1");
+  const subscriptionCredit = await subscriptionTestCredit(profile.id);
+  if (subscriptionCredit.remaining <= 0 && !sortPlansForUse(plans).some((p) => planUsable(p))) {
+    redirect("/panel/tests?nocredit=1");
+  }
 
   const run = await db.clinicianTestRun.create({ data: { clinicianId: profile.id, patientId, testSlug: slug } });
   redirect(`/panel/tests/run/${slug}?run=${run.id}`);

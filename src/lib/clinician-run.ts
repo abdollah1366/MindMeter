@@ -68,35 +68,57 @@ export async function completeClinicianRun(run: Run, test: PsychTest, answers: A
         where: { clinicianId: run.clinicianId, status: "ACTIVE", expiresAt: { lte: planTime } },
         data: { status: "EXPIRED" },
       });
-      const plans = sortPlansForUse(await tx.clinicianTestPlan.findMany({
-        where: { clinicianId: run.clinicianId, status: "ACTIVE" },
-      }));
-      let planId: string | undefined;
-      for (const plan of plans) {
-        if (!planUsable(plan, planTime)) continue;
-        const consumed = await tx.clinicianTestPlan.updateMany({
-          where: {
-            id: plan.id, status: "ACTIVE", usedTests: plan.usedTests,
-            expiresAt: plan.expiresAt,
-          },
-          data: {
-            usedTests: { increment: 1 },
-            ...(plan.totalTests !== null && plan.usedTests + 1 >= plan.totalTests ? { status: "EXHAUSTED" } : {}),
-          },
+
+      // ۱) ابتدا سهمیه‌ی تست اشتراک فعال مصرف می‌شود (پیش از بسته‌های خریداری‌شده).
+      let coveredBySubscription = false;
+      const subscriptions = await tx.clinicianSubscription.findMany({
+        where: { clinicianId: run.clinicianId, status: "ACTIVE", endsAt: { gt: planTime }, testQuota: { gt: 0 } },
+        orderBy: { endsAt: "asc" },
+      });
+      for (const sub of subscriptions) {
+        if (sub.usedTests >= sub.testQuota) continue;
+        const consumed = await tx.clinicianSubscription.updateMany({
+          where: { id: sub.id, status: "ACTIVE", usedTests: sub.usedTests, endsAt: { gt: planTime } },
+          data: { usedTests: { increment: 1 } },
         });
         if (consumed.count) {
-          planId = plan.id;
+          coveredBySubscription = true;
           break;
         }
       }
-      if (!planId) throw noCredit;
+
+      // ۲) اگر سهمیه‌ی اشتراک تمام شده باشد، بسته‌های اعتبار تست مصرف می‌شوند.
+      let planId: string | null = null;
+      if (!coveredBySubscription) {
+        const plans = sortPlansForUse(await tx.clinicianTestPlan.findMany({
+          where: { clinicianId: run.clinicianId, status: "ACTIVE" },
+        }));
+        for (const plan of plans) {
+          if (!planUsable(plan, planTime)) continue;
+          const consumed = await tx.clinicianTestPlan.updateMany({
+            where: {
+              id: plan.id, status: "ACTIVE", usedTests: plan.usedTests,
+              expiresAt: plan.expiresAt,
+            },
+            data: {
+              usedTests: { increment: 1 },
+              ...(plan.totalTests !== null && plan.usedTests + 1 >= plan.totalTests ? { status: "EXHAUSTED" } : {}),
+            },
+          });
+          if (consumed.count) {
+            planId = plan.id;
+            break;
+          }
+        }
+        if (!planId) throw noCredit;
+      }
 
       const result = await tx.testResult.create({
         data: { userId: run.patientId, testSlug: test.slug, answers: JSON.stringify(clean), scores, alerts },
       });
       await tx.clinicianTestRun.update({
         where: { id: run.id },
-        data: { resultId: result.id, planId, status: "DONE", completedAt: planTime },
+        data: { resultId: result.id, planId: planId ?? null, status: "DONE", completedAt: planTime },
       });
       await tx.auditLog.create({
         data: {

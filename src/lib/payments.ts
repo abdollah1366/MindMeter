@@ -26,8 +26,7 @@ export async function markPaid(paymentId: string, refId: string) {
     const updated = await db.clinicianTestPlan.updateMany({
       where: { id: p.clinicianPlanId, status: "PENDING_PAYMENT" },
       data: { status: "ACTIVE", paidAt: new Date() },
-    });
-    if (updated.count) {
+    });    if (updated.count) {
       const plan = await db.clinicianTestPlan.findUnique({ where: { id: p.clinicianPlanId } });
       if (plan) {
         // اعتبار اشتراک از لحظه‌ی پرداخت محاسبه می‌شود، نه از لحظه‌ی ساخت سفارش
@@ -42,6 +41,21 @@ export async function markPaid(paymentId: string, refId: string) {
           title: "بسته‌ی تست شما فعال شد",
           body: `${planTitle(plan.kind)} با موفقیت به حساب متخصص شما اضافه شد. اکنون می‌توانید تستها را برای مراجعان خود اجرا کنید.`,
           url: "/panel/tests",
+        });
+      }
+    }
+    return;
+  }
+  if (p.subscriptionId) {
+    const { activateSubscription } = await import("@/lib/subscriptions");
+    const sub = await activateSubscription(p.subscriptionId);
+    if (sub) {
+      const profile = await db.clinicianProfile.findUnique({ where: { id: sub.clinicianId } });
+      if (profile) {
+        notifyLater(profile.userId, {
+          title: "اشتراک شما فعال شد",
+          body: "پرداخت با موفقیت انجام شد و اشتراک متخصص شما فعال است.",
+          url: "/panel/subscription",
         });
       }
     }
@@ -73,7 +87,9 @@ export async function afterPaymentPath(payment: {
   enrollmentId: string | null;
   testPurchaseId?: string | null;
   clinicianPlanId?: string | null;
+  subscriptionId?: string | null;
 }) {
+  if (payment.subscriptionId) return "/panel/subscription?paid=1";
   if (payment.clinicianPlanId) return "/panel/tests?purchased=1";
   if (payment.testPurchaseId) {
     const t = await db.testPurchase.findUnique({ where: { id: payment.testPurchaseId } });

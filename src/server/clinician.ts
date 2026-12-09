@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { getCurrentUser, isProfileComplete } from "@/lib/auth/session";
-import { hasAccess } from "@/lib/auth/guards";
+import { hasAccess, requireVerifiedPhone } from "@/lib/auth/guards";
 import { toEnglishDigits } from "@/lib/validation";
 import { audit } from "@/lib/audit";
 import { deleteUpload, saveUpload } from "@/lib/uploads";
@@ -13,8 +13,7 @@ export type ApplyState = { error?: string };
 
 /** درخواست عضویت به عنوان روانشناس یا پزشک */
 export async function applyAsClinician(_: ApplyState, form: FormData): Promise<ApplyState> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login?next=/clinician/apply");
+  const user = await requireVerifiedPhone("/clinician/apply");
   if (!isProfileComplete(user)) redirect("/profile?next=/clinician/apply");
 
   const str = (k: string) => String(form.get(k) ?? "").trim();

@@ -5,12 +5,14 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { getCurrentUser, isProfileComplete } from "@/lib/auth/session";
+import { requireVerifiedPhone } from "@/lib/auth/guards";
 import { ACTIVE_STATUSES, getFreeSlots } from "@/lib/scheduling";
 import { hhmmToMinute, formatTehran } from "@/lib/tehran-time";
 import { paymentProvider, zarinpalRequest } from "@/lib/zarinpal";
 import { toEnglishDigits } from "@/lib/validation";
 import { afterPaymentPath, markPaid } from "@/lib/payments";
 import { notifyAppointmentCancelled, notifyAppointmentConfirmed } from "@/lib/appointment-notify";
+import { isSubscriptionActive } from "@/lib/subscriptions";
 
 async function approvedClinicianOf(userId: string) {
   const p = await db.clinicianProfile.findUnique({ where: { userId } });
@@ -70,12 +72,12 @@ export async function bookAppointment(form: FormData) {
   const referralId = String(form.get("referralId") ?? "") || null;
   const back = `/clinicians/${clinicianId}`;
 
-  const user = await getCurrentUser();
-  if (!user) redirect(`/login?next=${back}`);
+  const user = await requireVerifiedPhone(back);
   if (!isProfileComplete(user)) redirect(`/profile?next=${back}`);
 
   const clinician = await db.clinicianProfile.findUnique({ where: { id: clinicianId } });
   if (!clinician || clinician.userId === user.id) redirect(back);
+  if (!(await isSubscriptionActive(clinicianId))) redirect(`${back}?error=inactive`);
 
   const slot = (await getFreeSlots(clinicianId)).find((s) => s.startsAt.toISOString() === startsAtIso);
   if (!slot) redirect(`${back}?error=slot`);
@@ -137,17 +139,19 @@ export async function startPayment(form: FormData) {
   if (!user) redirect(`/login?next=/pay/${id}`);
   const payment = await db.payment.findUnique({
     where: { id },
-    include: { appointment: true, enrollment: true, testPurchase: true, clinicianPlan: true },
+    include: { appointment: true, enrollment: true, testPurchase: true, clinicianPlan: true, subscription: true },
   });
   if (!payment || payment.userId !== user.id) redirect("/appointments");
   if (payment.status === "PAID") redirect(await afterPaymentPath(payment));
   const payable = payment.clinicianPlanId
     ? payment.clinicianPlan?.status === "PENDING_PAYMENT"
-    : payment.testPurchaseId
-      ? payment.testPurchase?.status === "PENDING_PAYMENT"
-      : payment.enrollmentId
-        ? payment.enrollment?.status === "PENDING_PAYMENT"
-        : payment.appointment?.status === "PENDING_PAYMENT";
+    : payment.subscriptionId
+      ? payment.subscription?.status === "PENDING"
+      : payment.testPurchaseId
+        ? payment.testPurchase?.status === "PENDING_PAYMENT"
+        : payment.enrollmentId
+          ? payment.enrollment?.status === "PENDING_PAYMENT"
+          : payment.appointment?.status === "PENDING_PAYMENT";
   if (!payable) redirect(`/pay/${id}`);
 
   if (payment.provider === "DEV") {

@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
-import { hasAccess } from "@/lib/auth/guards";
+import { hasAccess, requireVerifiedPhone } from "@/lib/auth/guards";
 import { audit } from "@/lib/audit";
 import { notifyLater } from "@/lib/notify";
 
@@ -12,8 +12,7 @@ export type ReferralState = { error?: string };
 
 /** درخواست مشاوره توسط بیمار (معمولاً بعد از یک تست) */
 export async function requestReferral(_: ReferralState, form: FormData): Promise<ReferralState> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login?next=/referral/new");
+  const user = await requireVerifiedPhone("/referral/new");
   const reason = String(form.get("reason") ?? "").trim();
   const preferredKind = String(form.get("preferredKind") ?? "ANY");
   const resultId = String(form.get("resultId") ?? "") || null;

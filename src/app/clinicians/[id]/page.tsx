@@ -8,6 +8,7 @@ import { toPersianDigits } from "@/lib/scoring";
 import { grantAccess, revokeAccess } from "@/server/clinician";
 import { bookAppointment } from "@/server/booking";
 import { getFreeSlots } from "@/lib/scheduling";
+import { subscriptionState } from "@/lib/subscriptions";
 import { formatTehran, formatTehranTime, formatToman, tehranMidnight } from "@/lib/tehran-time";
 import Avatar from "@/components/Avatar";
 
@@ -30,7 +31,9 @@ export default async function ClinicianPage({ params, searchParams }: Props) {
     : null;
   const granted = Boolean(grant && !grant.revokedAt);
 
-  const slots = c.acceptsOnline ? await getFreeSlots(c.id) : [];
+  const subscription = await subscriptionState(c.id);
+  const accepting = c.acceptsOnline && subscription.active;
+  const slots = accepting ? await getFreeSlots(c.id) : [];
   const byDay = new Map<number, typeof slots>();
   for (const s of slots) {
     const key = tehranMidnight(s.startsAt).getTime();
@@ -79,8 +82,25 @@ export default async function ClinicianPage({ params, searchParams }: Props) {
           {error === "slot" && (
             <p className="mt-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">این زمان دیگر آزاد نیست. لطفاً زمان دیگری انتخاب کنید.</p>
           )}
+          {error === "inactive" && (
+            <p className="mt-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">
+              این متخصص در حال حاضر پذیرش نوبت جدید ندارد. لطفاً متخصص دیگری انتخاب کنید.
+            </p>
+          )}
           {!c.acceptsOnline ? (
             <p className="mt-3 text-sm text-slate-500">این متخصص در حال حاضر ویزیت آنلاین نمی‌پذیرد.</p>
+          ) : !subscription.active ? (
+            me?.id === c.userId ? (
+              <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm leading-7 text-amber-900">
+                اشتراک شما فعال نیست؛ برای پذیرش نوبت جدید ابتدا{" "}
+                <Link href="/panel/subscription" className="font-bold underline">
+                  اشتراک را تمدید کنید
+                </Link>
+                .
+              </p>
+            ) : (
+              <p className="mt-3 text-sm text-slate-500">این متخصص در حال حاضر پذیرش نوبت جدید ندارد.</p>
+            )
           ) : slots.length === 0 ? (
             <p className="mt-3 text-sm text-slate-500">در دو هفته‌ی آینده زمان خالی وجود ندارد.</p>
           ) : me?.id === c.userId ? (
