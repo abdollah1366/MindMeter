@@ -5,7 +5,7 @@ import { requireClinician } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { formatJalali } from "@/lib/jalali";
 import { toPersianDigits } from "@/lib/scoring";
-import { ensurePlans, planFeatures, subscriptionState, TRIAL_ACTIVE_DAYS, TRIAL_DAYS } from "@/lib/subscriptions";
+import { ensurePlans, planFeatures, subscriptionState, subscriptionTestCredit, TRIAL_ACTIVE_DAYS, TRIAL_DAYS } from "@/lib/subscriptions";
 import { formatToman } from "@/lib/tehran-time";
 import { balanceOf } from "@/lib/wallet";
 
@@ -36,7 +36,7 @@ type Props = { searchParams: Promise<{ paid?: string; error?: string }> };
 export default async function PanelSubscriptionPage({ searchParams }: Props) {
   const { profile } = await requireClinician("/panel/subscription");
   const sp = await searchParams;
-  const [plans, state, balance, history] = await Promise.all([
+  const [plans, state, balance, history, testCredit] = await Promise.all([
     ensurePlans(),
     subscriptionState(profile.id),
     balanceOf(profile.id),
@@ -46,6 +46,7 @@ export default async function PanelSubscriptionPage({ searchParams }: Props) {
       orderBy: { createdAt: "desc" },
       take: 20,
     }),
+    subscriptionTestCredit(profile.id),
   ]);
 
   const totalDays = state.subscription
@@ -102,6 +103,9 @@ export default async function PanelSubscriptionPage({ searchParams }: Props) {
                 {state.subscription.planName ? ` · ${state.subscription.planName}` : ""}
               </p>
             )}
+            <p className="mt-1 text-xs text-slate-500">
+              سهمیه‌ی تست باقی‌مانده: <b className="text-brand-700">{toPersianDigits(testCredit.remaining)}</b> اجرا
+            </p>
           </div>
           <div className="rounded-2xl bg-surface px-4 py-3 text-center">
             <p className="text-xs text-slate-500">موجودی کیف پول</p>
@@ -158,7 +162,9 @@ export default async function PanelSubscriptionPage({ searchParams }: Props) {
             <div key={plan.id} className="flex flex-col rounded-3xl border border-slate-200 bg-white p-5">
               <p className="font-extrabold">{plan.name}</p>
               <p className="mt-1 text-xl font-extrabold text-brand-700">{formatToman(plan.price)}</p>
-              <p className="mt-0.5 text-xs text-slate-400">{toPersianDigits(plan.days)} روز</p>
+              <p className="mt-0.5 text-xs text-slate-400">
+                {toPersianDigits(plan.days)} روز · {toPersianDigits(plan.testQuota)} اجرای تست
+              </p>
               <ul className="mt-3 flex-1 space-y-1.5 text-[11px] leading-5 text-slate-600">
                 {planFeatures(plan).map((f) => (
                   <li key={f} className="flex gap-1.5">

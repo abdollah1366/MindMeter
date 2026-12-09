@@ -62,6 +62,8 @@ model User {
   speechResults SpeechResult[]
   /// اعتبار حساب کاربر (تومان) برای استفاده در خرید تستها و دورهها
   creditBalance Int @default(0)
+  /// امتیاز باشگاه مایندمتر (بازی روزانه و رویدادها)؛ جدا از اعتبار تومانی
+  points Int @default(0)
   /// کد معرف اختصاصی کاربر
   referralCode String? @unique
   /// کاربری که این حساب را معرفی کرده است
@@ -69,6 +71,8 @@ model User {
   referredBy User? @relation("UserReferrals", fields: [referredByUserId], references: [id], onDelete: SetNull)
   invitedUsers User[] @relation("UserReferrals")
   creditTransactions CreditTransaction[]
+  /// تلاش‌های بازی روزانه
+  dailyGames DailyGameAttempt[]
 }
 
 /// کدهای یک‌بارمصرف ورود
@@ -166,6 +170,8 @@ model SubscriptionPlan {
   days        Int
   /// قیمت به تومان (۰ = رایگان)
   price       Int      @default(0)
+  /// تعداد اجرای تست برای مراجع در طول هر دوره (۰ = بدون اعتبار تست)
+  testQuota   Int      @default(0)
   description String   @default("")
   /// فهرست ویژگی‌ها به‌صورت JSON (آرایه‌ی رشته)
   features    String   @default("[]")
@@ -189,6 +195,10 @@ model ClinicianSubscription {
   startsAt    DateTime          @default(now())
   endsAt      DateTime
   amount      Int               @default(0)
+  /// سهمیه‌ی اجرای تست این اشتراک (کپی‌شده از پلن در زمان خرید)
+  testQuota   Int               @default(0)
+  /// تعداد تست‌های مصرف‌شده از سهمیه‌ی این اشتراک
+  usedTests   Int               @default(0)
   /// PENDING | ACTIVE | EXPIRED | CANCELLED
   status      String            @default("ACTIVE")
   /// اگر در دوره‌ی آزمایشی فعالیت داشته باشد، تا ۳۰ روز تمدید می‌شود
@@ -991,6 +1001,31 @@ model CreditTransaction {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+/// تلاش روزانه‌ی بازی حافظه؛ هر کاربر در هر روز تهران فقط یک تلاش دارد
+model DailyGameAttempt {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// کلید روز به وقت تهران: YYYY-MM-DD
+  day           String
+  /// دنباله‌های تولیدشده در سرور به‌صورت JSON (آرایه‌ی آرایه‌ی شماره‌ی رنگ)
+  challenge     String
+  /// پاسخ‌های کاربر به‌صورت JSON
+  answers       String?
+  /// PENDING | DONE
+  status        String   @default("PENDING")
+  /// تعداد دورهای درست از ابتدا (۰ تا ۳)
+  correctRounds Int      @default(0)
+  /// امتیاز کسب‌شده در این روز
+  points        Int      @default(0)
+  startedAt     DateTime @default(now())
+  finishedAt    DateTime?
+
+  @@unique([userId, day])
+  @@index([day, points])
+  @@index([userId, startedAt])
 }
 
 // ─────────────── درخواست همکاری (فرم ارزیابی متقاضی) ───────────────

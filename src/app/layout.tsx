@@ -29,7 +29,13 @@ export const viewport: Viewport = { themeColor: "#0F766E", width: "device-width"
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser().catch(() => null);
-  const userLabel = user ? user.firstName ?? "پرونده‌ی من" : null;
+  // نام نمایشی: نام و نام خانوادگی، سپس نام کاربری یا موبایل؛ هرگز برچسب ثابت «پرونده‌ی من» نباشد.
+  const userLabel = user
+    ? [user.firstName, user.lastName].filter(Boolean).join(" ").trim() ||
+      user.username ||
+      (user.phone ? toPersianDigits(user.phone) : null) ||
+      "حساب من"
+    : null;
   const unread = user ? await db.notification.count({ where: { userId: user.id, readAt: null } }).catch(() => 0) : 0;
   const extraLinks = [
     ...(user
@@ -87,6 +93,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       { href: "/profile", label: "اطلاعات من", icon: "👤" },
     ];
   }
+  // بازی روزانه برای همه‌ی کاربران واردشده
+  if (user) quickLinks = [...quickLinks, { href: "/game", label: "بازی روزانه", icon: "🎮" }];
   return (
     <html lang="fa" dir="rtl">
       <body className="flex min-h-screen flex-col font-sans">

@@ -77,7 +77,7 @@ export default async function AdminSubscriptions({ searchParams }: Props) {
                       </span>
                     </p>
                     <p className="mt-0.5 text-xs text-slate-500" dir="ltr">
-                      {plan.code} · {toPersianDigits(plan.days)} روز
+                      {plan.code} · {toPersianDigits(plan.days)} روز · {toPersianDigits(plan.testQuota)} تست
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
@@ -174,6 +174,10 @@ export default async function AdminSubscriptions({ searchParams }: Props) {
               <label>
                 <span className="text-xs text-slate-600">مدت (روز)</span>
                 <input name="days" required inputMode="numeric" defaultValue={30} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+              </label>
+              <label>
+                <span className="text-xs text-slate-600">سهمیه‌ی تست (اختیاری)</span>
+                <input name="testQuota" inputMode="numeric" defaultValue={0} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" />
               </label>
               <label>
                 <span className="text-xs text-slate-600">یادداشت (اختیاری)</span>

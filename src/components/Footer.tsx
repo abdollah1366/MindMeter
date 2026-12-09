@@ -34,6 +34,8 @@ export default function Footer() {
             <li><Link href="/certificates" className="hover:text-brand-600">استعلام گواهی</Link></li>
             <li><Link href="/clinician/apply" className="hover:text-brand-600">عضویت متخصصان</Link></li>
             <li><Link href="/subscriptions" className="hover:text-brand-600">اشتراک متخصصان</Link></li>
+            <li><Link href="/pricing" className="hover:text-brand-600">سیاست قیمت‌گذاری</Link></li>
+            <li><Link href="/game" className="hover:text-brand-600">بازی روزانه</Link></li>
             <li><Link href="/careers" className="hover:text-brand-600">فرصت‌های همکاری</Link></li>
             <li><Link href="/support" className="hover:text-brand-600">پشتیبانی و سوالات متداول</Link></li>
             <li><Link href="/about" className="hover:text-brand-600">درباره ما</Link></li>

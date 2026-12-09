@@ -19,6 +19,7 @@ const mobileOnly = [
   { href: "/support", label: "پشتیبانی و سوالات متداول" },
   { href: "/about", label: "درباره ما" },
   { href: "/subscriptions", label: "اشتراک متخصصان" },
+  { href: "/pricing", label: "سیاست قیمت‌گذاری" },
 ];
 
 type NavLink = { href: string; label: string; icon?: string };
@@ -38,6 +39,7 @@ export default function Header({
   const [accountOpen, setAccountOpen] = useState(false);
   const accountRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
+  const closeAccount = () => setAccountOpen(false);
   const mobile = [...links, ...mobileOnly, ...extraLinks];
   const isClinician = role === "PSYCHOLOGIST" || role === "PHYSICIAN";
   const primary = !userLabel
@@ -53,6 +55,17 @@ export default function Header({
     setOpen(false);
     setAccountOpen(false);
   }, [pathname]);
+
+  // بستن منو با دکمه‌های مرورگر و پیمایش داخلی صفحه (تغییر hash بدون تغییر pathname)
+  useEffect(() => {
+    const close = () => setAccountOpen(false);
+    window.addEventListener("popstate", close);
+    window.addEventListener("hashchange", close);
+    return () => {
+      window.removeEventListener("popstate", close);
+      window.removeEventListener("hashchange", close);
+    };
+  }, []);
 
   // بستن منوی حساب با کلیک بیرون یا Escape
   useEffect(() => {
@@ -106,11 +119,15 @@ export default function Header({
               {accountOpen && (
                 <div
                   role="menu"
+                  // هر کلیک روی گزینه‌ها (حتی اگر مسیر عوض نشود) منو را می‌بندد.
+                  onClickCapture={(event) => {
+                    if ((event.target as HTMLElement).closest("a,button")) setAccountOpen(false);
+                  }}
                   className="absolute end-0 z-30 mt-2 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg"
                 >
                   <Link
                     href="/my-results"
-                    onClick={() => setAccountOpen(false)}
+                    onClick={closeAccount}
                     className="block px-4 py-2 text-sm text-slate-700 hover:bg-brand-50 hover:text-brand-700"
                   >
                     پرونده‌ی من
@@ -119,16 +136,17 @@ export default function Header({
                     <Link
                       key={l.href}
                       href={l.href}
-                      onClick={() => setAccountOpen(false)}
+                      onClick={closeAccount}
                       className="block px-4 py-2 text-sm text-slate-700 hover:bg-brand-50 hover:text-brand-700"
                     >
                       {l.label}
                     </Link>
                   ))}
                   <div className="my-1 border-t border-slate-100" />
-                  <form action={logout}>
+                  <form action={logout} onSubmit={closeAccount}>
                     <button
                       type="submit"
+                      onClick={closeAccount}
                       className="block w-full px-4 py-2 text-start text-sm text-rose-600 hover:bg-rose-50"
                     >
                       خروج از حساب

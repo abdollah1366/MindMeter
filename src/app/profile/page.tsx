@@ -56,16 +56,27 @@ export default async function ProfilePage({ searchParams }: Props) {
       )}
       <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="font-bold">اعتبار حساب</h2>
-            <p className="mt-1 text-2xl font-extrabold text-brand-700">{formatToman(user.creditBalance)}</p>
+          <div className="flex flex-wrap gap-6">
+            <div>
+              <h2 className="font-bold">اعتبار حساب</h2>
+              <p className="mt-1 text-2xl font-extrabold text-brand-700">{formatToman(user.creditBalance)}</p>
+            </div>
+            <div>
+              <h2 className="font-bold">امتیاز باشگاه</h2>
+              <p className="mt-1 text-2xl font-extrabold text-calm-700">{toPersianDigits(user.points)}</p>
+            </div>
           </div>
-          <Link href="/referral" className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-bold text-white hover:bg-brand-700">
-            معرفی به دوستان
-          </Link>
+          <div className="flex flex-col gap-2">
+            <Link href="/referral" className="rounded-xl bg-brand-600 px-4 py-2 text-center text-sm font-bold text-white hover:bg-brand-700">
+              معرفی به دوستان
+            </Link>
+            <Link href="/game" className="rounded-xl border border-calm-200 bg-white px-4 py-2 text-center text-sm font-bold text-calm-700 hover:bg-calm-50">
+              بازی روزانه
+            </Link>
+          </div>
         </div>
         <p className="mt-2 text-xs text-slate-500">
-          اعتبار در خرید آزمون‌های پولی و دوره‌ها قابل استفاده است. با معرفی دوستان اعتبار بیشتری کسب کنید.
+          اعتبار در خرید آزمون‌های پولی و دوره‌ها قابل استفاده است. با معرفی دوستان و بازی روزانه، اعتبار و امتیاز بیشتری کسب کنید.
         </p>
       </section>
 

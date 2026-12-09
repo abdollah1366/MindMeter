@@ -60,7 +60,8 @@ export async function paySubscriptionFromWallet(_: SubscriptionActionState, form
         startsAt: now,
         endsAt,
         amount: plan.price,
-        note: `پرداخت از کیف پول — ${plan.name}`,
+        testQuota: plan.testQuota,
+        note: `پرداخت از کیف پول - ${plan.name}`,
       },
     });
     await tx.ledgerEntry.create({
@@ -108,7 +109,8 @@ export async function checkoutSubscription(form: FormData) {
       startsAt: now,
       endsAt: addDays(now, plan.days),
       amount: plan.price,
-      note: `در انتظار پرداخت — ${plan.name}`,
+      testQuota: plan.testQuota,
+      note: `در انتظار پرداخت - ${plan.name}`,
     },
   });
   const payment = await db.payment.create({
@@ -130,6 +132,7 @@ export async function savePlan(_: SubscriptionActionState, form: FormData): Prom
   const name = String(form.get("name") ?? "").trim();
   const days = Number(toEnglishDigits(String(form.get("days") ?? "")).replace(/[,،\s]/g, ""));
   const price = Number(toEnglishDigits(String(form.get("price") ?? "")).replace(/[,،\s]/g, ""));
+  const testQuota = Number(toEnglishDigits(String(form.get("testQuota") ?? "0")).replace(/[,،\s]/g, "")) || 0;
   const sort = Number(toEnglishDigits(String(form.get("sort") ?? "")).replace(/[,،\s]/g, "")) || 0;
   const active = form.get("active") === "on";
   const description = String(form.get("description") ?? "").trim().slice(0, 300);
@@ -143,10 +146,11 @@ export async function savePlan(_: SubscriptionActionState, form: FormData): Prom
   if (name.length < 2) return { error: "نام پلن را بنویسید." };
   if (!Number.isInteger(days) || days < 1 || days > 730) return { error: "مدت پلن باید بین ۱ تا ۷۳۰ روز باشد." };
   if (!Number.isInteger(price) || price < 0) return { error: "قیمت پلن معتبر نیست." };
+  if (!Number.isInteger(testQuota) || testQuota < 0 || testQuota > 10000) return { error: "سهمیه‌ی تست باید بین ۰ تا ۱۰۰۰۰ باشد." };
 
-  const data = { name, days, price, sort, active, description, features: JSON.stringify(features) };
+  const data = { name, days, price, testQuota, sort, active, description, features: JSON.stringify(features) };
   await db.subscriptionPlan.upsert({ where: { code }, create: { code, ...data }, update: data });
-  await audit(admin.id, "subscription.plan.save", { targetType: "SubscriptionPlan", targetId: code, meta: { days, price } });
+  await audit(admin.id, "subscription.plan.save", { targetType: "SubscriptionPlan", targetId: code, meta: { days, price, testQuota } });
   revalidatePath("/admin/subscriptions");
   revalidatePath("/subscriptions");
   revalidatePath("/panel/subscription");
@@ -158,8 +162,10 @@ export async function grantSubscription(form: FormData) {
   const admin = await requireAdmin();
   const clinicianId = String(form.get("clinicianId") ?? "");
   const days = Number(toEnglishDigits(String(form.get("days") ?? "")).replace(/[,،\s]/g, ""));
+  const testQuota = Number(toEnglishDigits(String(form.get("testQuota") ?? "0")).replace(/[,،\s]/g, "")) || 0;
   const note = String(form.get("note") ?? "").trim().slice(0, 200);
   if (!Number.isInteger(days) || days < 1 || days > 730) return;
+  if (!Number.isInteger(testQuota) || testQuota < 0 || testQuota > 10000) return;
   const profile = await db.clinicianProfile.findUnique({ where: { id: clinicianId } });
   if (!profile) return;
 
@@ -173,10 +179,11 @@ export async function grantSubscription(form: FormData) {
       startsAt: now,
       endsAt: addDays(start, days),
       amount: 0,
+      testQuota,
       note: note || `اعطای دستی ${days} روز توسط مدیر`,
     },
   });
-  await audit(admin.id, "subscription.grant", { targetType: "ClinicianSubscription", targetId: sub.id, meta: { days } });
+  await audit(admin.id, "subscription.grant", { targetType: "ClinicianSubscription", targetId: sub.id, meta: { days, testQuota } });
   notifyLater(profile.userId, {
     title: "اشتراک شما فعال شد",
     body: `${days} روز اشتراک به حساب شما اضافه شد.`,

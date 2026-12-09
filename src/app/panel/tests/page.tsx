@@ -11,7 +11,7 @@ import { toPersianDigits } from "@/lib/scoring";
 import {
   CLINICIAN_PLAN_LIST,
   planCountsLabel,
-  planRemaining,
+  planRemaining as planRemainingOf,
   planStatusLabel,
   planStatusStyle,
   planTitle,
@@ -20,6 +20,7 @@ import {
 } from "@/lib/clinician-plans";
 import { buyClinicianPlan } from "@/server/clinician-plans";
 import { startClinicianTest } from "@/server/clinician-tests";
+import { subscriptionTestCredit } from "@/lib/subscriptions";
 
 export const metadata: Metadata = { title: "تست‌های مراجعان", robots: { index: false } };
 
@@ -31,7 +32,7 @@ export default async function PanelTestsPage({
   const { profile } = await requireClinician();
   const { purchased, nocredit, patient } = await searchParams;
 
-  const [plans, grants, tests, runs] = await Promise.all([
+  const [plans, grants, tests, runs, subscriptionCredit] = await Promise.all([
     db.clinicianTestPlan.findMany({ where: { clinicianId: profile.id }, orderBy: { createdAt: "desc" } }),
     db.accessGrant.findMany({ where: { clinicianId: profile.id, revokedAt: null }, include: { patient: true }, orderBy: { createdAt: "desc" } }),
     getRunnableTests(),
@@ -41,16 +42,18 @@ export default async function PanelTestsPage({
       orderBy: { createdAt: "desc" },
       take: 20,
     }),
+    subscriptionTestCredit(profile.id),
   ]);
 
   const usable = sortPlansForUse(plans).filter((p) => planUsable(p));
   const unlimited = usable.some((p) => p.totalTests === null);
-  const remaining = unlimited ? null : usable.reduce((sum, p) => sum + (planRemaining(p) ?? 0), 0);
+  const planRemaining = unlimited ? null : usable.reduce((sum, p) => sum + (planRemainingOf(p) ?? 0), 0);
+  const remaining = unlimited ? null : (planRemaining ?? 0) + subscriptionCredit.remaining;
   const monthStart = new Date();
   monthStart.setDate(1);
   monthStart.setHours(0, 0, 0, 0);
   const thisMonth = runs.filter((r) => r.status === "DONE" && r.completedAt && r.completedAt >= monthStart).length;
-  const hasCredit = usable.length > 0;
+  const hasCredit = subscriptionCredit.remaining > 0 || usable.length > 0;
   const sortedTests = [...tests].sort((a, b) => a.code.localeCompare(b.code));
 
   return (
@@ -75,7 +78,15 @@ export default async function PanelTestsPage({
       )}
 
       <div className="mt-5 grid gap-3 sm:grid-cols-3">
-        <Stat label="اعتبار باقی‌مانده" value={unlimited ? "نامحدود" : toPersianDigits(remaining ?? 0)} hint={unlimited ? "اشتراک یکساله فعال" : "تست قابل اجرا"} />
+        <Stat
+          label="اعتبار باقی‌مانده"
+          value={unlimited ? "نامحدود" : toPersianDigits(remaining ?? 0)}
+          hint={
+            unlimited
+              ? "بسته‌ی نامحدود فعال"
+              : `${toPersianDigits(subscriptionCredit.remaining)} از اشتراک + ${toPersianDigits(planRemaining ?? 0)} از بسته‌ها`
+          }
+        />
         <Stat label="اجرا در این ماه" value={toPersianDigits(thisMonth)} hint="تست برای مراجعان" />
         <Stat label="مراجعان دارای دسترسی" value={toPersianDigits(grants.length)} hint="پرونده‌ی به‌اشتراک‌گذاشته" />
       </div>
@@ -129,7 +140,29 @@ export default async function PanelTestsPage({
       </section>
 
       <section className="mt-8">
-        <h2 className="text-lg font-extrabold">بسته‌های اعتبار تست</h2>
+        <h2 className="text-lg font-extrabold">اعتبار تست</h2>
+        <p className="mt-1 text-sm leading-7 text-slate-500">
+          هر اشتراک فعال، سهمیه‌ی تست خودش را دارد و پیش از بسته‌های خریداری‌شده مصرف می‌شود. اگر سهمیه‌ی اشتراک تمام شد،
+          می‌توانید بسته‌ی اعتبار اضافه تهیه کنید.{" "}
+          <Link href="/pricing" className="text-brand-700 underline">
+            سیاست قیمت‌گذاری
+          </Link>
+        </p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <div className="rounded-2xl border border-brand-200 bg-brand-50/50 p-4">
+            <p className="text-xs text-slate-500">سهمیه‌ی باقی‌مانده از اشتراک</p>
+            <p className="mt-1 text-xl font-extrabold text-brand-700">{toPersianDigits(subscriptionCredit.remaining)} تست</p>
+          </div>
+          <div className="rounded-2xl border border-slate-200 bg-white p-4">
+            <p className="text-xs text-slate-500">اعتبار بسته‌های خریداری‌شده</p>
+            <p className="mt-1 text-xl font-extrabold text-slate-700">{unlimited ? "نامحدود" : `${toPersianDigits(planRemaining ?? 0)} تست`}</p>
+          </div>
+        </div>
+      </section>
+
+      <section className="mt-8">
+        <h2 className="text-lg font-extrabold">بسته‌های اعتبار اضافه</h2>
+        <p className="mt-1 text-sm text-slate-500">برای زمانی که سهمیه‌ی اشتراک کافی نیست؛ بدون انقضای زمانی.</p>
         <div className="mt-3 grid gap-4 md:grid-cols-3">
           {CLINICIAN_PLAN_LIST.map((def) => (
             <div

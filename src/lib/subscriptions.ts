@@ -9,6 +9,7 @@ import {
   shouldExtendTrial,
   TRIAL_ACTIVE_DAYS,
   TRIAL_DAYS,
+  TRIAL_TEST_QUOTA,
   type PlanSeed,
 } from "@/lib/subscription-plans";
 
@@ -20,7 +21,7 @@ import {
  * توسط مراجع یا فروش دوره) دوره‌ی آزمایشی تا ۳۰ روز تمدید می‌شود.
  * بعد از پایان دوره، پذیرش نوبت جدید متوقف می‌شود تا اشتراک تمدید شود.
  */
-export { DEFAULT_PLANS, planFeatures, addDays, TRIAL_ACTIVE_DAYS, TRIAL_DAYS };
+export { DEFAULT_PLANS, planFeatures, addDays, TRIAL_ACTIVE_DAYS, TRIAL_DAYS, TRIAL_TEST_QUOTA };
 export type { PlanSeed };
 
 export type SubscriptionState = {
@@ -50,6 +51,31 @@ export async function ensurePlans() {
       update: {},
     });
   }
+  // یک‌بار سهمیه‌ی تست پلن‌های قدیمی را پر می‌کنیم؛ بعد از آن تغییرات مدیر دست‌نخورده می‌ماند.
+  const seeded = await db.siteSetting.findUnique({ where: { key: "subscriptionQuotaSeeded" } });
+  if (!seeded) {
+    for (const plan of DEFAULT_PLANS) {
+      await db.subscriptionPlan.updateMany({
+        where: { code: plan.code, testQuota: 0 },
+        data: { testQuota: plan.testQuota },
+      });
+    }
+    await db.siteSetting.create({ data: { key: "subscriptionQuotaSeeded", value: "1" } }).catch(() => null);
+  }
+  // یک‌بار متن ویژگی‌های پیش‌فرض قدیمی را با سیاست جدید هم‌تراز می‌کنیم.
+  const policyV2 = await db.siteSetting.findUnique({ where: { key: "subscriptionPolicyV2" } });
+  if (!policyV2) {
+    for (const plan of DEFAULT_PLANS) {
+      const existing = await db.subscriptionPlan.findUnique({ where: { code: plan.code } });
+      if (existing && !existing.features.includes("اجرای تست")) {
+        await db.subscriptionPlan.update({
+          where: { code: plan.code },
+          data: { description: plan.description, features: JSON.stringify(plan.features) },
+        });
+      }
+    }
+    await db.siteSetting.create({ data: { key: "subscriptionPolicyV2", value: "1" } }).catch(() => null);
+  }
   return db.subscriptionPlan.findMany({ where: { active: true }, orderBy: [{ sort: "asc" }, { days: "asc" }] });
 }
 
@@ -68,6 +94,7 @@ export async function ensureTrial(clinicianId: string) {
       status: "ACTIVE",
       startsAt: now,
       endsAt: addDays(now, TRIAL_DAYS),
+      testQuota: TRIAL_TEST_QUOTA,
       note: "دوره‌ی آزمایشی رایگان",
     },
   });
@@ -132,6 +159,23 @@ export async function isSubscriptionActive(clinicianId: string) {
 }
 
 /**
+ * سهمیه‌ی تست باقی‌مانده از اشتراک‌های فعال.
+ * سهمیه در زمان خرید روی خود اشتراک کپی می‌شود تا تغییر بعدی پلن، خرید قبلی را تغییر ندهد.
+ */
+export async function subscriptionTestCredit(clinicianId: string, now = new Date()) {
+  const subscriptions = await db.clinicianSubscription.findMany({
+    where: { clinicianId, status: "ACTIVE", endsAt: { gt: now }, testQuota: { gt: 0 } },
+    orderBy: { endsAt: "asc" },
+    select: { id: true, testQuota: true, usedTests: true, endsAt: true },
+  });
+  const usable = subscriptions.filter((s) => s.usedTests < s.testQuota);
+  return {
+    remaining: usable.reduce((sum, s) => sum + Math.max(0, s.testQuota - s.usedTests), 0),
+    subscriptions: usable,
+  };
+}
+
+/**
  * فعال‌سازی اشتراک پرداختی. اگر اشتراک فعالی وجود داشته باشد، روزهای جدید
  * به انتهای آن اضافه می‌شود تا کاربر روزهای باقی‌مانده را از دست ندهد.
  */
@@ -139,6 +183,10 @@ export async function activateSubscription(subscriptionId: string, now = new Dat
   const sub = await db.clinicianSubscription.findUnique({ where: { id: subscriptionId }, include: { plan: true } });
   if (!sub) return null;
   const days = sub.plan?.days ?? Math.max(1, Math.round((sub.endsAt.getTime() - sub.startsAt.getTime()) / DAY));
+  // اگر اشتراک پیش از افزودن سهمیه ساخته شده باشد، از پلن پر می‌شود.
+  if (sub.testQuota === 0 && sub.plan?.testQuota) {
+    await db.clinicianSubscription.update({ where: { id: sub.id }, data: { testQuota: sub.plan.testQuota } });
+  }
   const current = await db.clinicianSubscription.findFirst({
     where: { clinicianId: sub.clinicianId, id: { not: sub.id }, status: "ACTIVE", endsAt: { gt: now } },
     orderBy: { endsAt: "desc" },

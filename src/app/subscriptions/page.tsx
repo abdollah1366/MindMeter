@@ -138,7 +138,9 @@ export default async function SubscriptionsPage() {
               <div key={plan.id} className="flex flex-col rounded-3xl border border-slate-200 bg-white p-5">
                 <p className="font-extrabold text-ink">{plan.name}</p>
                 <p className="mt-2 text-2xl font-extrabold text-brand-700">{formatToman(plan.price)}</p>
-                <p className="mt-1 text-xs text-slate-400">برای {toPersianDigits(plan.days)} روز</p>
+                <p className="mt-1 text-xs text-slate-400">
+                  برای {toPersianDigits(plan.days)} روز · {toPersianDigits(plan.testQuota)} اجرای تست برای مراجعان
+                </p>
                 {plan.description && <p className="mt-2 text-xs leading-6 text-slate-500">{plan.description}</p>}
                 <ul className="mt-4 flex-1 space-y-2 text-xs leading-6 text-slate-600">
                   {features.map((f) => (
@@ -161,6 +163,23 @@ export default async function SubscriptionsPage() {
               </div>
             );
           })}
+        </div>
+      </section>
+
+      <section className="mt-10 rounded-3xl border border-brand-200 bg-brand-50/40 p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="font-extrabold">سیاست قیمت‌گذاری به زبان ساده</h2>
+            <ul className="mt-3 space-y-2 text-sm leading-7 text-slate-600">
+              <li>• قیمت همه‌ی پلن‌ها به تومان و بدون هزینه‌ی پنهان است.</li>
+              <li>• هر پلن شامل سهمیه‌ی مشخصی اجرای تست برای مراجعان است؛ جزئیات در کارت هر پلن آمده است.</li>
+              <li>• اگر سهمیه‌ی اشتراک تمام شود، می‌توانید «بسته‌های اعتبار اضافه» را جداگانه تهیه کنید.</li>
+              <li>• تمدید زودهنگام، روزهای باقی‌مانده را از بین نمی‌برد و به انتهای اعتبار اضافه می‌شود.</li>
+            </ul>
+          </div>
+          <Link href="/pricing" className="shrink-0 rounded-xl border border-brand-300 bg-white px-4 py-2 text-sm font-bold text-brand-700 hover:bg-brand-50">
+            مشاهده‌ی سیاست کامل
+          </Link>
         </div>
       </section>
 

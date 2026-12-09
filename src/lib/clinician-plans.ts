@@ -49,10 +49,14 @@ export const CLINICIAN_PLANS: Record<ClinicianPlanKind, ClinicianPlanDef> = {
   },
 };
 
+/**
+ * بسته‌های قابل فروش. بسته‌ی «نامحدود یک‌ساله» دیگر فروخته نمی‌شود چون با
+ * اشتراک سالانه (که سهمیه‌ی تست هم دارد) هم‌پوشانی و ابهام ایجاد می‌کرد؛
+ * تعریف آن برای بسته‌های قدیمی حفظ شده است.
+ */
 export const CLINICIAN_PLAN_LIST: ClinicianPlanDef[] = [
   CLINICIAN_PLANS.SINGLE,
   CLINICIAN_PLANS.PACK_50,
-  CLINICIAN_PLANS.UNLIMITED_YEAR,
 ];
 
 export function clinicianPlan(kind: string): ClinicianPlanDef | undefined {

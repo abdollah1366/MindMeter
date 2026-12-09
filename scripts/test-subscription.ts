@@ -35,6 +35,7 @@ describe("پلن‌های اشتراک", () => {
       assert.ok(plan.name.length > 2);
       assert.ok(Number.isInteger(plan.days) && plan.days >= 1 && plan.days <= 730);
       assert.ok(Number.isInteger(plan.price) && plan.price >= 0);
+      assert.ok(Number.isInteger(plan.testQuota) && plan.testQuota >= 0);
       assert.ok(plan.features.length > 0);
     }
   });

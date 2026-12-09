@@ -9,7 +9,7 @@ const input =
 export default function PlanForm({
   plan,
 }: {
-  plan?: { code: string; name: string; days: number; price: number; sort: number; description: string; features: string; active: boolean };
+  plan?: { code: string; name: string; days: number; price: number; testQuota: number; sort: number; description: string; features: string; active: boolean };
 }) {
   const [state, action, pending] = useActionState<SubscriptionActionState, FormData>(savePlan, {});
 
@@ -33,14 +33,20 @@ export default function PlanForm({
           <input name="price" required inputMode="numeric" defaultValue={plan?.price ?? 0} className={input} />
         </label>
         <label>
+          <span className="text-xs text-slate-600">سهمیه‌ی تست</span>
+          <input name="testQuota" inputMode="numeric" defaultValue={plan?.testQuota ?? 0} className={input} />
+        </label>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <label className="col-span-2">
+          <span className="text-xs text-slate-600">توضیح کوتاه</span>
+          <input name="description" defaultValue={plan?.description ?? ""} className={input} />
+        </label>
+        <label>
           <span className="text-xs text-slate-600">ترتیب</span>
           <input name="sort" inputMode="numeric" defaultValue={plan?.sort ?? 10} className={input} />
         </label>
       </div>
-      <label>
-        <span className="text-xs text-slate-600">توضیح کوتاه</span>
-        <input name="description" defaultValue={plan?.description ?? ""} className={input} />
-      </label>
       <label>
         <span className="text-xs text-slate-600">ویژگی‌ها (هر خط یک مورد)</span>
         <textarea

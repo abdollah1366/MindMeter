@@ -8,6 +8,7 @@ import { hasAccess } from "@/lib/auth/guards";
 import { getVisibleTest } from "@/lib/tests-service";
 import { alertsFor, isComplete, scoreTest, type Answers } from "@/lib/scoring";
 import { planUsable, sortPlansForUse } from "@/lib/clinician-plans";
+import { subscriptionTestCredit } from "@/lib/subscriptions";
 import { audit } from "@/lib/audit";
 import { notifyLater } from "@/lib/notify";
 
@@ -29,7 +30,10 @@ export async function startClinicianTest(form: FormData) {
   if (!test) redirect("/panel/tests");
 
   const plans = await db.clinicianTestPlan.findMany({ where: { clinicianId: profile.id } });
-  if (!sortPlansForUse(plans).some((p) => planUsable(p))) redirect("/panel/tests?nocredit=1");
+  const subscriptionCredit = await subscriptionTestCredit(profile.id);
+  if (subscriptionCredit.remaining <= 0 && !sortPlansForUse(plans).some((p) => planUsable(p))) {
+    redirect("/panel/tests?nocredit=1");
+  }
 
   const run = await db.clinicianTestRun.create({ data: { clinicianId: profile.id, patientId, testSlug: slug } });
   redirect(`/panel/tests/run/${slug}?run=${run.id}`);
@@ -75,6 +79,41 @@ export async function saveClinicianTestResult(runId: string, slug: string, answe
         where: { clinicianId: profile.id, status: "ACTIVE", expiresAt: { lt: now } },
         data: { status: "EXPIRED" },
       });
+
+      const createResult = async (planId: string | null) => {
+        const result = await tx.testResult.create({
+          data: {
+            userId: run.patientId,
+            testSlug: slug,
+            answers: JSON.stringify(clean),
+            scores: JSON.stringify(scoreTest(test, clean)),
+            alerts: JSON.stringify(alertsFor(test, clean)),
+          },
+        });
+        const linked = await tx.clinicianTestRun.updateMany({
+          where: { id: run.id, resultId: null, status: "PENDING" },
+          data: { resultId: result.id, planId, status: "DONE", completedAt: now },
+        });
+        if (!linked.count) throw new Error("run-already-completed");
+        return result.id;
+      };
+
+      // ۱) ابتدا سهمیه‌ی تست اشتراک فعال مصرف می‌شود.
+      const subscriptions = await tx.clinicianSubscription.findMany({
+        where: { clinicianId: profile.id, status: "ACTIVE", endsAt: { gt: now }, testQuota: { gt: 0 } },
+        orderBy: { endsAt: "asc" },
+      });
+      for (const sub of subscriptions) {
+        if (sub.usedTests >= sub.testQuota) continue;
+        const claimed = await tx.clinicianSubscription.updateMany({
+          where: { id: sub.id, status: "ACTIVE", usedTests: sub.usedTests, endsAt: { gt: now } },
+          data: { usedTests: { increment: 1 } },
+        });
+        if (!claimed.count) continue;
+        return createResult(null);
+      }
+
+      // ۲) سپس بسته‌های اعتبار تست (تکی/۵۰تایی/یک‌ساله) مصرف می‌شوند.
       const plans = sortPlansForUse(
         await tx.clinicianTestPlan.findMany({ where: { clinicianId: profile.id, status: "ACTIVE" } }),
       );
@@ -92,24 +131,11 @@ export async function saveClinicianTestResult(runId: string, slug: string, answe
         });
         if (!claimed.count) continue;
 
-        const result = await tx.testResult.create({
-          data: {
-            userId: run.patientId,
-            testSlug: slug,
-            answers: JSON.stringify(clean),
-            scores: JSON.stringify(scoreTest(test, clean)),
-            alerts: JSON.stringify(alertsFor(test, clean)),
-          },
-        });
-        const linked = await tx.clinicianTestRun.updateMany({
-          where: { id: run.id, resultId: null, status: "PENDING" },
-          data: { resultId: result.id, planId: plan.id, status: "DONE", completedAt: now },
-        });
-        if (!linked.count) throw new Error("run-already-completed");
+        const id = await createResult(plan.id);
         if (plan.totalTests !== null && plan.usedTests + 1 >= plan.totalTests) {
           await tx.clinicianTestPlan.update({ where: { id: plan.id }, data: { status: "EXHAUSTED" } });
         }
-        return result.id;
+        return id;
       }
       return null;
     });
