@@ -73,6 +73,10 @@ model User {
   creditTransactions CreditTransaction[]
   /// تلاش‌های بازی روزانه
   dailyGames DailyGameAttempt[]
+  /// عضویت‌های پژوهشی (محقق / ارزیاب کور)
+  researchMemberships ResearchMember[]
+  /// مشارکت‌های پژوهشی (شرکت‌کننده)
+  researchParticipations ResearchParticipant[]
 }
 
 /// کدهای یک‌بارمصرف ورود
@@ -1136,3 +1140,230 @@ model JobApplicationScore {
   @@index([finalScore])
   @@index([priority, finalScore])
 }
+
+// ─────────────── ماژول ارزیابی شناختی پژوهش ───────────────
+
+/// یک مطالعه‌ی پژوهشی؛ چند شرکت‌کننده، نوبت ارزیابی و نسخه‌ی پروتکل دارد.
+model ResearchStudy {
+  id          String   @id @default(cuid())
+  /// کد کوتاه یکتای مطالعه برای خروجی و ارجاع
+  code        String   @unique
+  title       String
+  description String   @default("")
+  /// DRAFT | ACTIVE | PAUSED | CLOSED
+  status      String   @default("DRAFT")
+  /// فعال‌سازی صریح جمع‌آوری رسمی توسط محقق؛ پیش‌فرض خاموش است
+  collectionEnabled Boolean @default(false)
+  /// در حالت کور، تخصیص گروه در رابط شرکت‌کننده و ارزیاب کور پنهان می‌شود
+  blindMode   Boolean  @default(true)
+  /// نمایش نمره به شرکت‌کننده؛ پیش‌فرض خاموش است
+  participantScoreVisible Boolean @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members      ResearchMember[]
+  participants ResearchParticipant[]
+  protocols    ResearchProtocolVersion[]
+  sessions     ResearchSession[]
+  assignments  ResearchAssignment[]
+  runs         ResearchRun[]
+
+  @@index([status])
+}
+
+/// دسترسی کاربران به یک مطالعه: مدیر پژوهش، محقق یا ارزیاب کور
+model ResearchMember {
+  id     String        @id @default(cuid())
+  studyId String
+  study  ResearchStudy @relation(fields: [studyId], references: [id], onDelete: Cascade)
+  userId String
+  user   User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// PI | RESEARCHER | BLIND_ASSESSOR
+  role   String        @default("RESEARCHER")
+  /// مشاهده‌ی تخصیص گروه فقط برای نقش مجاز
+  canViewGroup Boolean @default(false)
+  createdAt DateTime   @default(now())
+
+  @@unique([studyId, userId])
+  @@index([userId])
+}
+
+/// نسخه‌ی پروتکل: ترتیب آزمون‌ها، تنظیمات هر آزمون و نسخه‌ی الگوریتم نمره‌دهی
+model ResearchProtocolVersion {
+  id             String        @id @default(cuid())
+  studyId        String
+  study          ResearchStudy @relation(fields: [studyId], references: [id], onDelete: Cascade)
+  version        Int
+  /// DRAFT | ACTIVE | ARCHIVED
+  status         String        @default("DRAFT")
+  /// JSON کامل تنظیمات و ترتیب آزمون‌ها
+  configJson     String
+  /// نسخه‌ی الگوریتم نمره‌دهی، مثلاً research-1
+  scoringVersion String        @default("research-1")
+  createdAt      DateTime      @default(now())
+  activatedAt    DateTime?
+
+  runs ResearchRun[]
+
+  @@unique([studyId, version])
+  @@index([studyId, status])
+}
+
+/// شرکت‌کننده‌ی یک مطالعه؛ به حساب کاربری موجود سایت متصل است.
+model ResearchParticipant {
+  id         String        @id @default(cuid())
+  studyId    String
+  study      ResearchStudy @relation(fields: [studyId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// کد پژوهشی یکتا در محدوده‌ی همان مطالعه
+  researchCode String
+  /// تخصیص گروه اختیاری؛ فقط برای نقش مجاز نمایش داده می‌شود
+  groupCode  String?
+  /// زمان آخرین جلسه‌ی مداخله برای محاسبه‌ی فاصله تا پس‌آزمون
+  lastInterventionAt DateTime?
+  createdAt  DateTime      @default(now())
+
+  sessions    ResearchSession[]
+  assignments ResearchAssignment[]
+  runs        ResearchRun[]
+
+  @@unique([studyId, researchCode])
+  @@unique([studyId, userId])
+  @@index([studyId, createdAt])
+}
+
+/// یک نوبت ارزیابی: پیش‌آزمون، پس‌آزمون یا پیگیری
+model ResearchSession {
+  id            String              @id @default(cuid())
+  studyId       String
+  study         ResearchStudy       @relation(fields: [studyId], references: [id], onDelete: Cascade)
+  participantId String
+  participant   ResearchParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  /// PRE | POST | FOLLOW_UP | CUSTOM
+  label         String
+  sequence      Int                 @default(1)
+  /// SCHEDULED | IN_PROGRESS | COMPLETED | CANCELLED
+  status        String              @default("SCHEDULED")
+  scheduledAt   DateTime?
+  startedAt     DateTime?
+  completedAt   DateTime?
+  /// فاصله‌ی روز تا پس‌آزمون از آخرین جلسه‌ی مداخله (در زمان تکمیل محاسبه می‌شود)
+  interventionGapDays Int?
+  createdAt     DateTime            @default(now())
+
+  assignments ResearchAssignment[]
+  runs        ResearchRun[]
+
+  @@unique([participantId, label, sequence])
+  @@index([studyId, label])
+}
+
+/// تخصیص فعالیت: ارزیابی یا تمرین (برای اتصال آینده‌ی برنامه‌ی تمرین)
+model ResearchAssignment {
+  id            String              @id @default(cuid())
+  studyId       String
+  study         ResearchStudy       @relation(fields: [studyId], references: [id], onDelete: Cascade)
+  participantId String
+  participant   ResearchParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  /// برای ارزیابی الزامی است؛ تمرین می‌تواند بدون نوبت ارزیابی باشد
+  sessionId     String?
+  session       ResearchSession?    @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  /// ASSESSMENT | TRAINING
+  kind          String              @default("ASSESSMENT")
+  /// cpt | vs | sst برای ارزیابی؛ کد برنامه برای تمرین
+  taskKey       String
+  order         Int                 @default(0)
+  /// کد برنامه‌ی تمرینی آینده
+  programCode   String?
+  /// شماره‌ی جلسه‌ی تمرین آینده
+  sessionNo     Int?
+  /// ASSIGNED | IN_PROGRESS | COMPLETED | INCOMPLETE
+  status        String              @default("ASSIGNED")
+  createdAt     DateTime            @default(now())
+  completedAt   DateTime?
+
+  runs ResearchRun[]
+
+  @@unique([sessionId, taskKey])
+  @@index([participantId, kind])
+  @@index([studyId, kind])
+}
+
+/// یک اجرای منفرد آزمون؛ نسخه‌ی پروتکل در لحظه‌ی شروع ثابت می‌شود.
+model ResearchRun {
+  id                 String             @id @default(cuid())
+  studyId            String
+  study              ResearchStudy      @relation(fields: [studyId], references: [id], onDelete: Cascade)
+  participantId      String
+  participant        ResearchParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  sessionId          String?
+  session            ResearchSession?   @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  assignmentId       String
+  assignment         ResearchAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  taskKey            String
+  protocolVersionId  String
+  protocolVersion    ResearchProtocolVersion @relation(fields: [protocolVersionId], references: [id], onDelete: Restrict)
+  /// کپی کامل پروتکل در زمان شروع اجرا (تغییر بعدی پروتکل روی این اجرا اثر ندارد)
+  protocolSnapshot   String
+  scoringVersion     String
+  /// seed تولید ترتیب محرک‌ها برای بازسازی اجرا
+  seed               String
+  /// ترتیب واقعی محرک‌ها/جست‌وجوها به‌صورت JSON
+  planJson           String
+  /// RUNNING | COMPLETED | INCOMPLETE
+  status             String             @default("RUNNING")
+  /// PENDING | OK | FLAGGED | INVALID
+  qualityStatus      String             @default("PENDING")
+  qualityReason      String             @default("")
+  scoreMain          Float?
+  validEvents        Int                @default(0)
+  metricsJson        String             @default("{}")
+  deviceType         String             @default("")
+  inputType          String             @default("")
+  selectedForAnalysis Boolean           @default(false)
+  abandonReason      String?
+  startedAt          DateTime           @default(now())
+  completedAt        DateTime?
+  createdAt          DateTime           @default(now())
+
+  events ResearchEvent[]
+
+  @@index([studyId, taskKey])
+  @@index([participantId, createdAt])
+  @@index([assignmentId, startedAt])
+}
+
+/// داده‌ی خام هر کوشش یا انتخاب؛ برای خروجی طولی و بازسازی اجرا
+model ResearchEvent {
+  id            String      @id @default(cuid())
+  runId         String
+  run           ResearchRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  /// شناسه‌ی سمت کلاینت برای ارسال مجدد بدون ایجاد ردیف تکراری
+  clientEventId String
+  /// TRIAL | SELECTION
+  kind          String
+  practice      Boolean     @default(false)
+  blockIndex    Int         @default(0)
+  /// شماره‌ی ترتیبی کوشش/انتخاب در کل اجرا
+  sequence      Int
+  stimulus      String      @default("")
+  isTarget      Boolean?
+  position      Int?
+  round         Int?
+  response      String      @default("")
+  outcome       String      @default("")
+  /// زمان شروع محرک نسبت به شروع اجرا (میلی‌ثانیه)
+  onsetMs       Float       @default(0)
+  /// زمان واکنش از شروع ثبت‌شده‌ی محرک تا اولین پاسخ معتبر (میلی‌ثانیه)
+  rtMs          Float?
+  /// پرچم‌های کیفیت به‌صورت JSON، مثل late, early, blur, interruption, duplicate
+  flags         String      @default("[]")
+  /// داده‌ی تکمیلی هر آزمون (SSD برنامه‌ریزی‌شده/اندازه‌گیری‌شده، جهت، خطای درون‌جست‌وجو و ...)
+  extra         String      @default("{}")
+  createdAt     DateTime    @default(now())
+
+  @@unique([runId, clientEventId])
+  @@index([runId, blockIndex, sequence])
+}
+

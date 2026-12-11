@@ -46,6 +46,22 @@ export const AUDIT_LABEL: Record<string, string> = {
   "subscription.pay": "پرداخت اشتراک متخصص از کیف پول",
   "subscription.plan.save": "ذخیره‌ی پلن اشتراک",
   "subscription.grant": "اعطای اشتراک دستی به متخصص",
+  "research.study.create": "ایجاد مطالعه‌ی پژوهش",
+  "research.study.update": "تغییر تنظیمات مطالعه‌ی پژوهش",
+  "research.member.add": "افزودن عضو به مطالعه‌ی پژوهش",
+  "research.protocol.save": "ثبت نسخه‌ی پروتکل پژوهش",
+  "research.protocol.activate": "فعال‌سازی نسخه‌ی پروتکل پژوهش",
+  "research.participant.create": "افزودن شرکت‌کننده‌ی پژوهش",
+  "research.session.create": "ایجاد نوبت ارزیابی پژوهش",
+  "research.assignment.create": "تخصیص تکلیف ارزیابی پژوهش",
+  "research.training.assign": "ثبت اتصال برنامه‌ی تمرین آینده",
+  "research.run.start": "شروع اجرای آزمون پژوهش",
+  "research.run.complete": "تکمیل اجرای آزمون پژوهش",
+  "research.run.abandon": "رها شدن اجرای آزمون پژوهش",
+  "research.run.select": "انتخاب اجرای تحلیل پژوهش",
+  "research.run.incomplete": "علامت‌گذاری اجرای ناقص پژوهش",
+  "research.run.recompute": "محاسبه‌ی مجدد نمره‌ی پژوهش",
+  "research.export": "دریافت خروجی پژوهش",
 };
 
 type Entry = { targetType?: string; targetId?: string; patientId?: string | null; meta?: Record<string, unknown> };

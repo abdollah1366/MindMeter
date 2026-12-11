@@ -18,6 +18,7 @@ const nav = [
   { href: "/admin/norms", label: "هنجارها" },
   { href: "/admin/courses", label: "آکادمی" },
   { href: "/admin/coupons", label: "کدهای تخفیف" },
+  { href: "/research/panel", label: "پژوهش" },
   { href: "/admin/audit", label: "سوابق دسترسی" },
 ];
 

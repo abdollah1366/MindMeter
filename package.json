@@ -28,10 +28,12 @@
     "test:subscription": "node --import tsx --test scripts/test-subscription.ts",
     "test:daily-game": "node --import tsx --test scripts/test-daily-game.ts",
     "test:clinician-workflow": "node --import tsx --test scripts/test-clinician-workflow.ts",
+    "test:research": "node --import tsx --test scripts/test-research.ts",
     "db:push": "prisma db push",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",
     "db:seed": "tsx prisma/seed.ts",
+    "seed:research": "tsx scripts/seed-research.ts",
     "speech:activate": "tsx scripts/activate-speech.ts",
     "vapid": "web-push generate-vapid-keys"
   },
