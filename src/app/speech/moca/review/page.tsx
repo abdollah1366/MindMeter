@@ -9,7 +9,14 @@ import { canAccessMocaSession, canReviewMocaSession } from "@/lib/moca/access";
 import { MOCHA_REGISTRATION_DOMAIN, MOCHA_SCORED_DOMAINS, type MocaDomainKey } from "@/lib/moca/types";
 import type { MocaStroke } from "@/lib/moca/drawing";
 import MocaDrawingReplay from "@/components/moca/MocaDrawingReplay";
-import { evaluateMocaResponseAction, finalizeMocaResultAction, reviewMocaAiEvaluationAction } from "@/server/moca-ai";
+import MocaEvidenceOverlay from "@/components/moca/MocaEvidenceOverlay";
+import {
+  correctMocaTranscriptAction,
+  evaluateMocaResponseAction,
+  finalizeMocaResultAction,
+  reviewMocaAiEvaluationAction,
+  saveMocaClinicalNoteAction,
+} from "@/server/moca-ai";
 
 export const metadata: Metadata = { title: "بازبینی متخصص آزمون موکا", robots: { index: false, follow: false } };
 
@@ -197,6 +204,25 @@ export default async function MocaReviewPage({
         )
       )}
 
+      {canReview && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-5">
+          <h2 className="font-extrabold">یادداشت و تفسیر بالینی متخصص</h2>
+          <form action={saveMocaClinicalNoteAction} className="mt-2 space-y-2">
+            <input type="hidden" name="sessionId" value={session.id} />
+            <textarea
+              name="clinicalNotes"
+              defaultValue={session.clinicalNotes}
+              rows={3}
+              className="w-full rounded-2xl border border-slate-300 p-3 text-base leading-8"
+              placeholder="تفسیر متخصص (در گزارش نمایش داده می‌شود؛ توسط سیستم تولید نمی‌شود)…"
+            />
+            <button type="submit" className="min-h-12 rounded-xl bg-slate-800 px-5 font-bold text-white hover:bg-slate-900">
+              ذخیره‌ی یادداشت بالینی
+            </button>
+          </form>
+        </section>
+      )}
+
       <div className="space-y-4">
         {items.map((item) => {
           const response = responseByItem.get(item.key);
@@ -250,12 +276,24 @@ export default async function MocaReviewPage({
                   </p>
                 </div>
               )}
+              {transcriptOriginal && canReview && response && (
+                <form action={correctMocaTranscriptAction} className="flex flex-wrap items-end gap-2 rounded-xl bg-slate-50 p-3">
+                  <input type="hidden" name="responseId" value={response.id} />
+                  <label className="min-w-56 flex-1 text-sm font-bold text-slate-700">
+                    اصلاح رونویسی توسط متخصص (متن اصلی حفظ می‌شود)
+                    <input name="correctedText" defaultValue={transcriptOriginal} className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 px-3 font-normal" />
+                  </label>
+                  <button type="submit" className="min-h-12 rounded-xl bg-slate-800 px-4 font-bold text-white hover:bg-slate-900">
+                    ثبت اصلاح رونویسی
+                  </button>
+                </form>
+              )}
               {strokes.length > 0 && <MocaDrawingReplay strokes={strokes} title="بازپخش نقاشی" />}
 
               {itemEvals.map((evaluation) => {
                 const result = (evaluation.rationale.result && typeof evaluation.rationale.result === "object"
                   ? (evaluation.rationale.result as Record<string, unknown>)
-                  : {}) as { evidence?: { feature: string; value: unknown; detailFa?: string }[]; qualityFlags?: string[]; biomarkers?: Record<string, unknown> };
+                  : {}) as { evidence?: { feature: string; value: unknown; detailFa?: string }[]; qualityFlags?: string[]; biomarkers?: Record<string, unknown>; detectedFeatures?: Record<string, unknown> };
                 const evidence = Array.isArray(result.evidence) ? result.evidence : [];
                 const flags = Array.isArray(result.qualityFlags) ? result.qualityFlags : [];
                 return (
@@ -266,12 +304,14 @@ export default async function MocaReviewPage({
                       <span className="text-slate-500">
                         اطمینان: {evaluation.confidence === null ? "—" : `${toPersianDigits(Math.round(evaluation.confidence * 100))}٪`}
                       </span>
-                      <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${evaluation.status === "APPROVED" ? "bg-emerald-100 text-emerald-800" : evaluation.status === "REJECTED" ? "bg-rose-100 text-rose-700" : "bg-amber-100 text-amber-800"}`}>
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${evaluation.status === "APPROVED" ? "bg-emerald-100 text-emerald-800" : evaluation.status === "REJECTED" ? "bg-rose-100 text-rose-700" : evaluation.status === "UNRESOLVED" ? "bg-slate-200 text-slate-600" : "bg-amber-100 text-amber-800"}`}>
                         {evaluation.status === "APPROVED"
                           ? `تأییدشده: ${evaluation.specialistScore === null ? "—" : toPersianDigits(evaluation.specialistScore)}`
                           : evaluation.status === "REJECTED"
                             ? "ردشده"
-                            : "در انتظار بازبینی"}
+                            : evaluation.status === "UNRESOLVED"
+                              ? "حل‌نشده"
+                              : "در انتظار بازبینی"}
                       </span>
                     </div>
                     {evidence.length > 0 && (
@@ -285,6 +325,15 @@ export default async function MocaReviewPage({
                       </ul>
                     )}
                     {flags.length > 0 && <p className="text-sm text-amber-800">پرچم‌ها: {flags.join("، ")}</p>}
+                    {(item.key === "clock-drawing" || item.key === "cube-copy" || item.key === "trail-making-b") &&
+                      typeof result.detectedFeatures === "object" &&
+                      result.detectedFeatures !== null && (
+                        <MocaEvidenceOverlay
+                          kind={item.key === "clock-drawing" ? "clock" : item.key === "cube-copy" ? "cube" : "trail"}
+                          strokes={strokes}
+                          detectedFeatures={result.detectedFeatures as Record<string, unknown>}
+                        />
+                      )}
                     {canReview && evaluation.status === "PENDING" && (
                       <form action={reviewMocaAiEvaluationAction} className="flex flex-wrap items-end gap-2 border-t border-violet-100 pt-3">
                         <input type="hidden" name="evaluationId" value={evaluation.id} />
@@ -304,12 +353,20 @@ export default async function MocaReviewPage({
                           یادداشت بازبینی
                           <input name="note" className="mt-1 block min-h-12 w-full rounded-xl border border-slate-300 px-3" />
                         </label>
+                        <label className="flex items-center gap-2 pb-2 text-sm font-bold text-slate-700">
+                          <input type="checkbox" name="deviation" className="h-5 w-5 accent-rose-600" />
+                          انحراف پروتکل در این قلم
+                        </label>
                         <button type="submit" name="decision" value="approve" className="min-h-12 rounded-xl bg-emerald-600 px-4 font-bold text-white hover:bg-emerald-700">
                           تأیید / اصلاح و ثبت
                         </button>
                         <button type="submit" name="decision" value="reject" className="min-h-12 rounded-xl border border-rose-300 bg-white px-4 font-bold text-rose-700 hover:bg-rose-50">
                           رد پیشنهاد
                         </button>
+                        <button type="submit" name="decision" value="unresolved" className="min-h-12 rounded-xl border border-slate-300 bg-white px-4 font-bold text-slate-600 hover:bg-slate-50">
+                          حل‌نشده بماند
+                        </button>
+                        <p className="w-full text-xs text-slate-500">تغییر نمره نسبت به پیشنهاد AI نیازمند نوشتن دلیل در یادداشت است.</p>
                       </form>
                     )}
                   </div>

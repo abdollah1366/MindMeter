@@ -18,24 +18,10 @@ import { analyzeSpeech, type SpeechFeatures } from "./features-speech";
 import { matchMemoryResponse, matchNumericSequence, matchOrientationAnswer } from "./matching";
 import { computeBiomarkers } from "./biomarkers";
 import { DEMO_MOKA_RUBRIC, rubricItemFor, type MocaRubric } from "./rubric";
-import { AI_MODEL_VERSION, type AiEvaluationResult, type AiEvidenceItem } from "./types";
+import { AI_MODEL_VERSION, type AiEvaluationInput, type AiEvaluationResult, type AiEvidenceItem } from "./types";
+import { pickAnalyzer } from "./analyzers/index";
 
-export type AiEvaluationInput = {
-  itemKey: string;
-  domain: MocaDomainKey;
-  maximumScore: number;
-  missing?: boolean;
-  drawingStrokes?: readonly MocaStroke[] | null;
-  transcriptOriginal?: string | null;
-  transcriptNormalized?: string | null;
-  transcriptionWords?: readonly MocaTranscriptionWord[] | null;
-  transcriptionConfidence?: number | null;
-  responseLatencyMs?: number | null;
-  audioDurationMs?: number | null;
-  audioQuality?: AudioQualityReport | null;
-  cueLevel?: "spontaneous" | "category" | "multiple-choice" | null;
-  evaluatedAt?: Date;
-};
+export type { AiEvaluationInput };
 
 function confidenceFrom(base: number, penalties: number[]): number {
   const value = base - penalties.reduce((sum, penalty) => sum + penalty, 0);
@@ -55,6 +41,8 @@ export function evaluateItem(
   let speech: SpeechFeatures | null = null;
   let suggestedScore: number | null = null;
   let confidence: number | null = null;
+  let detectedFeatures: Record<string, unknown> = {};
+  let biomarkersExtra: Record<string, number | string | boolean | null> = {};
   const penalties: number[] = [];
 
   const hasDrawing = input.drawingStrokes !== null && input.drawingStrokes !== undefined;
@@ -130,8 +118,38 @@ export function evaluateItem(
       if (input.audioQuality.flags.includes("excessive-noise")) penalties.push(0.15);
     }
 
-    // --- پیشنهاد فقط از روبریک نسخه‌ی مجاز ---
-    if (maximumScore === 0) {
+    // --- تحلیل‌گر اختصاصی قلم (فاز ۴ دیجیتال)؛ در صورت وجود، مسیر پیشنهاد را او می‌سازد ---
+    let analyzerHandled = false;
+    const analyzer = pickAnalyzer(input.itemKey, input.domain);
+    if (analyzer) {
+      const analyzerText =
+        input.transcriptNormalized ?? (input.transcriptOriginal ? normalizePersianText(input.transcriptOriginal) : "");
+      const out = analyzer({
+        input,
+        rubricItem,
+        normalizedText: analyzerText,
+        tokens: tokenizePersian(analyzerText),
+      });
+      evidence.push(...out.evidence);
+      for (const flag of out.qualityFlags) {
+        if (!qualityFlags.includes(flag)) qualityFlags.push(flag);
+      }
+      detectedFeatures = out.detectedFeatures;
+      biomarkersExtra = out.biomarkersExtra ?? {};
+      if (maximumScore === 0) {
+        suggestedScore = null;
+        confidence = null;
+      } else if (out.suggestedScore !== null) {
+        suggestedScore = out.suggestedScore;
+        confidence = out.confidenceBase !== null ? confidenceFrom(out.confidenceBase, penalties) : null;
+      }
+      analyzerHandled = true;
+    }
+
+    // --- پیشنهاد فقط از روبریک نسخه‌ی مجاز (مسیر عمومی برای قلم‌های بدون تحلیل‌گر اختصاصی) ---
+    if (analyzerHandled) {
+      // تحلیل‌گر اختصاصی قبلاً شواهد و پیشنهاد را ساخته است.
+    } else if (maximumScore === 0) {
       evidence.push({ feature: "registration-not-scored", value: true, detailFa: "ثبت فوری نمره ندارد؛ پیشنهاد صادر نمی‌شود." });
     } else if (rule.kind === "memory-match") {
       const expected = rubricItem?.expectedTokens ?? [];
@@ -208,6 +226,7 @@ export function evaluateItem(
 
   return {
     itemId: input.itemKey,
+    sessionId: input.sessionId ?? null,
     domain: input.domain,
     suggestedScore,
     maximumScore,
@@ -217,7 +236,8 @@ export function evaluateItem(
     requiresSpecialistReview: true,
     modelVersion: AI_MODEL_VERSION,
     rubricVersion: rubric.rubricVersion,
-    biomarkers: computeBiomarkers({ drawing, speech }),
+    biomarkers: { ...computeBiomarkers({ drawing, speech }), ...biomarkersExtra },
+    detectedFeatures,
     standardScore: null,
   };
 }

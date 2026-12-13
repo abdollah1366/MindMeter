@@ -145,6 +145,17 @@ import {
 } from "../src/lib/moca/attention-audio";
 import { memoryTaskSchedule } from "../src/lib/moca/verbal-tasks";
 import { transcriptionJobKey } from "../src/lib/moca/stt";
+import { analyzeClockDrawing } from "../src/lib/moca/ai/analyzers/clock-drawing";
+import { analyzeCubeDrawing } from "../src/lib/moca/ai/analyzers/cube-drawing";
+import { analyzeTrailMaking } from "../src/lib/moca/ai/analyzers/trail-making";
+import { classifyNaming } from "../src/lib/moca/ai/analyzers/naming";
+import { analyzeMemory } from "../src/lib/moca/ai/analyzers/memory";
+import { analyzeSerialSubtraction } from "../src/lib/moca/ai/analyzers/attention";
+import { alignRepetition } from "../src/lib/moca/ai/analyzers/repetition";
+import { analyzeFluencyEligibility } from "../src/lib/moca/ai/analyzers/fluency";
+import { classifyAbstraction } from "../src/lib/moca/ai/analyzers/abstraction";
+import { buildStandardScoringResult } from "../src/lib/moca/ai/standard-scoring";
+import { validateAiEvaluationResult, validateReviewDecision } from "../src/lib/moca/ai/clinical-review";
 
 const config = DEFAULT_MOCHA_SCORING_CONFIG;
 
@@ -1036,17 +1047,25 @@ describe("فاز ۴: خط لوله‌ی پیشنهاد و جداسازی نمر�
     assert.deepEqual(Object.keys(json).sort(), [
       "biomarkers",
       "confidence",
+      "detected_features",
       "domain",
+      "domain_id",
+      "evaluation_status",
       "evidence",
+      "experimental_metrics",
       "item_id",
       "maximum_score",
       "model_version",
+      "processing_duration_ms",
       "quality_flags",
       "requires_specialist_review",
       "rubric_version",
+      "session_id",
       "suggested_score",
     ].sort());
     assert.equal(json.item_id, "verbal-fluency");
+    assert.equal(json.evaluation_status, "pending_review");
+    assert.equal(json.session_id, null);
     assert.equal(json.suggested_score, 1);
     assert.equal(json.maximum_score, 1);
     assert.equal(json.requires_specialist_review, true);
@@ -1620,5 +1639,273 @@ describe("فاز ۳ دیجیتال: زمان‌بندی حافظه", () => {
     assert.ok(schedule.interveningCount >= 3);
     assert.ok(schedule.interveningItemKeys.includes("serial-seven"));
     assert.ok(schedule.interveningItemKeys.includes("verbal-fluency"));
+  });
+});
+
+describe("فاز ۴ دیجیتال: تحلیل ساعت", () => {
+  const circleStroke: MocaStroke = {
+    kind: "draw",
+    points: Array.from({ length: 25 }, (_, i) => {
+      const a = (i / 24) * Math.PI * 2;
+      return { x: 0.5 + 0.3 * Math.cos(a), y: 0.5 + 0.3 * Math.sin(a), t: i * 80, pressure: 0.6 };
+    }),
+  };
+  const handStroke = (angleDeg: number, len: number): MocaStroke => {
+    const rad = (angleDeg * Math.PI) / 180;
+    return {
+      kind: "draw",
+      points: [
+        { x: 0.5, y: 0.5, t: 2100, pressure: 0.6 },
+        { x: 0.5 + Math.sin(rad) * len, y: 0.5 - Math.cos(rad) * len, t: 2300, pressure: 0.6 },
+      ],
+    };
+  };
+
+  it("دایره‌ی مصنوعی: شعاع/مرکز و پوشش زاویه‌ای درست بازیابی می‌شوند", () => {
+    const result = analyzeClockDrawing([circleStroke]);
+    assert.ok(result.circle);
+    assert.ok(Math.abs(result.circle.radius - 0.3) < 0.03);
+    assert.ok(Math.abs(result.circle.cx - 0.5) < 0.03);
+    assert.ok(result.circle.circularity > 0.9);
+    assert.ok(result.circle.completeness > 0.8);
+  });
+
+  it("عقربه‌های مصنوعی شناسایی می‌شوند و نبودشان پرچم عدم قطعیت می‌گیرد", () => {
+    const withHands = analyzeClockDrawing([circleStroke, handStroke(90, 0.18), handStroke(180, 0.24)]);
+    assert.equal(withHands.handCandidates.length, 2);
+    assert.ok(!withHands.qualityFlags.includes("hand-detection-uncertain"));
+    const noHands = analyzeClockDrawing([circleStroke]);
+    assert.ok(noHands.qualityFlags.includes("hand-detection-uncertain"));
+  });
+
+  it("قوس ناقص پوشش کم و نقاشی خالی بدون دایره دارد", () => {
+    const arc: MocaStroke = {
+      kind: "draw",
+      points: Array.from({ length: 13 }, (_, i) => {
+        const a = (i / 12) * Math.PI;
+        return { x: 0.5 + 0.3 * Math.cos(a), y: 0.5 + 0.3 * Math.sin(a), t: i * 80, pressure: 0.6 };
+      }),
+    };
+    const partial = analyzeClockDrawing([arc]);
+    assert.ok((partial.circle?.completeness ?? 1) < 0.7);
+    assert.equal(analyzeClockDrawing([]).circle, null);
+  });
+});
+
+describe("فاز ۴ دیجیتال: تحلیل مکعب و مسیر اتصال", () => {
+  const template = [
+    { x: 0.22, y: 0.28 }, { x: 0.68, y: 0.28 }, { x: 0.68, y: 0.72 }, { x: 0.22, y: 0.72 },
+    { x: 0.42, y: 0.08 }, { x: 0.88, y: 0.08 }, { x: 0.88, y: 0.52 }, { x: 0.42, y: 0.52 },
+  ];
+  const edges: [number, number][] = [
+    [0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7],
+  ];
+  const strokesFor = (edgeList: [number, number][]): MocaStroke[] =>
+    edgeList.map(([a, b], i) => ({
+      kind: "draw" as const,
+      points: [
+        { x: template[a].x, y: template[a].y, t: i * 200, pressure: 0.6 },
+        { x: template[b].x, y: template[b].y, t: i * 200 + 120, pressure: 0.6 },
+      ],
+    }));
+
+  it("مکعب کامل: همه‌ی رأس‌ها و یال‌ها تطبیق می‌یابند", () => {
+    const result = analyzeCubeDrawing(strokesFor(edges));
+    assert.equal(result.matchedVertices, 8);
+    assert.equal(result.missingEdges.length, 0);
+    assert.ok(result.parallelPairs > 0);
+  });
+
+  it("حذف یک یال به‌عنوان نامزد یال گمشده گزارش می‌شود", () => {
+    const result = analyzeCubeDrawing(strokesFor(edges.slice(0, 11)));
+    assert.ok(result.missingEdges.length >= 1);
+  });
+
+  it("مسیر اتصال: خطای توالی، خوداصلاحی، پرش و تکرار درست شمرده می‌شوند", () => {
+    const points = [
+      { id: "point-1", x: 0.1, y: 0.8 },
+      { id: "point-2", x: 0.3, y: 0.3 },
+      { id: "point-3", x: 0.55, y: 0.65 },
+      { id: "point-4", x: 0.72, y: 0.25 },
+      { id: "point-5", x: 0.88, y: 0.7 },
+    ];
+    const tap = (pointId: string, tMs: number) => ({ pointId, x: points.find((p) => p.id === pointId)!.x, y: points.find((p) => p.id === pointId)!.y, tMs });
+    const result = analyzeTrailMaking({
+      points,
+      taps: [tap("point-1", 0), tap("point-3", 400), tap("point-2", 900), tap("point-3", 1400), tap("point-4", 3000)],
+      expectedOrder: ["point-1", "point-2", "point-3", "point-4", "point-5"],
+    });
+    assert.equal(result.sequenceErrors, 1);
+    assert.equal(result.selfCorrections, 1);
+    assert.deepEqual(result.skippedIds, ["point-5"]);
+    assert.deepEqual(result.repeatedIds, ["point-3"]);
+    assert.equal(result.completed, false);
+    assert.equal(result.pauseCount, 1);
+  });
+});
+
+describe("فاز ۴ دیجیتال: تحلیل کلامی (نام‌گذاری/حافظه/تکرار/روانی/انتزاع)", () => {
+  it("نام‌گذاری: دقیق=درست، نزدیک=نامطمئن، دیگر=غلط، خالی=غایب", () => {
+    const accepted = ["گربه"];
+    assert.equal(classifyNaming({ normalizedText: "گربه", acceptedAnswers: accepted, maxScore: 1 }).classification, "correct-candidate");
+    assert.deepEqual(classifyNaming({ normalizedText: "گربه", acceptedAnswers: accepted, maxScore: 1 }).suggestedScore, 1);
+    assert.equal(classifyNaming({ normalizedText: "گرب", acceptedAnswers: accepted, maxScore: 1 }).classification, "uncertain");
+    assert.equal(classifyNaming({ normalizedText: "سگ", acceptedAnswers: accepted, maxScore: 1 }).suggestedScore, 0);
+    assert.equal(classifyNaming({ normalizedText: "", acceptedAnswers: accepted, maxScore: 1 }).classification, "missing");
+    assert.equal(classifyNaming({ normalizedText: "گربه", acceptedAnswers: [], maxScore: 1 }).classification, "no-rubric-targets");
+    assert.equal(
+      classifyNaming({ normalizedText: "گربه", acceptedAnswers: accepted, maxScore: 1, lowTranscriptionConfidence: true }).classification,
+      "uncertain",
+    );
+  });
+
+  it("حافظه: منحنی یادگیری، نفوذها و جدایی خودانگیخته/سرنخی", () => {
+    const analysis = analyzeMemory({
+      expectedTokens: ["سیب", "کتاب", "مداد"],
+      trialTranscripts: ["سیب", "سیب کتاب", "سیب کتاب مداد ماشین"],
+      spontaneousTranscript: "سیب کتاب",
+      cuedTranscript: "سیب کتاب مداد",
+    });
+    assert.deepEqual(analysis.trialCorrectCounts, [1, 2, 3]);
+    assert.equal(analysis.learningSlope, 2);
+    assert.deepEqual(analysis.intrusionTokens, ["ماشین"]);
+    assert.equal(analysis.spontaneousCorrect, 2);
+    assert.equal(analysis.promptedCorrect, 3);
+  });
+
+  it("توجه: تفریق زنجیره‌ای گام‌های درست متوالی را می‌شمارد", () => {
+    assert.equal(analyzeSerialSubtraction(100, 7, [93, 86, 79]).correctSteps, 3);
+    const broken = analyzeSerialSubtraction(100, 7, [93, 85, 79]);
+    assert.equal(broken.correctSteps, 1);
+    assert.equal(broken.firstMismatchIndex, 1);
+  });
+
+  it("تکرار جمله: حذف/افزوده/جایگزینی/تکرار و تشابه", () => {
+    const alignment = alignRepetition(["من", "به", "مدرسه", "رفتم"], ["من", "مدرسه", "مدرسه", "رفتم"]);
+    assert.equal(alignment.exact, false);
+    assert.deepEqual(alignment.omitted, []);
+    assert.deepEqual(alignment.substituted, [{ expected: "به", recalled: "مدرسه" }]);
+    assert.deepEqual(alignment.added, []);
+    assert.deepEqual(alignment.repeated, ["مدرسه"]);
+    const exact = alignRepetition(["سلام", "دنیا"], ["سلام", "دنیا"]);
+    assert.equal(exact.exact, true);
+    assert.equal(exact.similarity, 1);
+  });
+
+  it("روانی: استثنای نام خاص و شمارش خوشه/تغییر خوشه آزمایشی", () => {
+    const result = analyzeFluencyEligibility({
+      normalizedText: "تهران سیب گل سیب درخت میوه کتاب",
+      properNouns: ["تهران"],
+      clusters: [
+        { label: "طبیعت", keywords: ["گل", "درخت", "میوه"] },
+        { label: "اشیا", keywords: ["کتاب", "سیب"] },
+      ],
+    });
+    assert.deepEqual(result.eligibleUnique, ["سیب", "گل", "درخت", "میوه", "کتاب"]);
+    assert.deepEqual(result.excludedProperNouns, ["تهران"]);
+    assert.ok(result.switchingCount >= 1);
+  });
+
+  it("انتزاع: انتزاعی/عینی/مبهم بدون شباهت معنایی ساخته‌شده", () => {
+    const groups = [["وسیله‌ی نقلیه"], ["برای رفتن"]];
+    assert.equal(
+      classifyAbstraction({ normalizedText: "وسیله‌ای برای رفتن است", abstractionKeywords: groups }).category,
+      "abstract-candidate",
+    );
+    assert.equal(
+      classifyAbstraction({ normalizedText: "ماشین است", concreteExamples: ["ماشین"] }).category,
+      "concrete-candidate",
+    );
+    const ambiguous = classifyAbstraction({ normalizedText: "چیز خوبی است", abstractionKeywords: groups, concreteExamples: ["ماشین"] });
+    assert.equal(ambiguous.category, "ambiguous");
+    assert.equal(classifyAbstraction({ normalizedText: "هرچه" }).category, "no-rubric-targets");
+  });
+});
+
+describe("فاز ۴ دیجیتال: موتور استاندارد و موتور بازبینی", () => {
+  const allItems = [
+    { itemKey: "a", domain: "visuospatialExecutive" as const, maxScore: 5, score: 4, aiSuggestedScore: 3 },
+    { itemKey: "b", domain: "naming" as const, maxScore: 3, score: 3, aiSuggestedScore: 3 },
+    { itemKey: "c", domain: "attention" as const, maxScore: 6, score: 5, aiSuggestedScore: 5 },
+    { itemKey: "d", domain: "language" as const, maxScore: 3, score: 3, aiSuggestedScore: 2 },
+    { itemKey: "e", domain: "abstraction" as const, maxScore: 2, score: 2, aiSuggestedScore: 2 },
+    { itemKey: "f", domain: "delayedRecall" as const, maxScore: 5, score: 4, aiSuggestedScore: 4 },
+    { itemKey: "g", domain: "orientation" as const, maxScore: 6, score: 6, aiSuggestedScore: 6 },
+  ];
+
+  it("مجموع AI جدا و فقط وقتی همه پیشنهاد دارند محاسبه می‌شود", () => {
+    const complete = buildStandardScoringResult({ items: allItems, educationYears: 8, config: DEFAULT_MOCHA_SCORING_CONFIG });
+    assert.ok(!("errors" in complete));
+    if (!("errors" in complete)) {
+      assert.equal(complete.scoringStatus, "complete");
+      assert.equal(complete.rawTotalScore, 27);
+      assert.equal(complete.aiSuggestedTotal, 25);
+      assert.equal(complete.specialistApprovedTotal, 27);
+      assert.equal(complete.adjustedTotalScore, 28);
+    }
+    const partial = buildStandardScoringResult({
+      items: allItems.map((item, i) => (i === 0 ? { ...item, aiSuggestedScore: null } : item)),
+      educationYears: 8,
+      config: DEFAULT_MOCHA_SCORING_CONFIG,
+    });
+    assert.ok(!("errors" in partial));
+    if (!("errors" in partial)) assert.equal(partial.aiSuggestedTotal, null);
+  });
+
+  it("قلم حل‌نشده مجموع نهایی نمی‌سازد", () => {
+    const incomplete = buildStandardScoringResult({
+      items: allItems.map((item) => (item.itemKey === "c" ? { ...item, score: null } : item)),
+      educationYears: 8,
+      config: DEFAULT_MOCHA_SCORING_CONFIG,
+    });
+    assert.ok(!("errors" in incomplete));
+    if (!("errors" in incomplete)) {
+      assert.equal(incomplete.scoringStatus, "incomplete-unresolved");
+      assert.equal(incomplete.rawTotalScore, null);
+      assert.deepEqual(incomplete.unresolvedItems, ["c"]);
+    }
+  });
+
+  it("تصمیم بازبینی: تغییر نمره بدون دلیل رد می‌شود؛ حل‌نشده مسیر جدا دارد", () => {
+    assert.equal(
+      validateReviewDecision({ decision: "approve", suggestedScore: 1, specialistScore: 1, maximumScore: 3 }).ok,
+      true,
+    );
+    assert.equal(
+      validateReviewDecision({ decision: "approve", suggestedScore: 1, specialistScore: 2, maximumScore: 3 }).ok,
+      false,
+    );
+    const withReason = validateReviewDecision({ decision: "approve", suggestedScore: 1, specialistScore: 2, maximumScore: 3, note: "گوش دادم" });
+    assert.equal(withReason.ok, true);
+    if (withReason.ok) assert.equal(withReason.finalScore, 2);
+    const unresolved = validateReviewDecision({ decision: "unresolved", suggestedScore: 1, specialistScore: null, maximumScore: 3 });
+    assert.ok(unresolved.ok && unresolved.status === "UNRESOLVED");
+    assert.equal(validateReviewDecision({ decision: "approve", suggestedScore: null, specialistScore: 5, maximumScore: 3 }).ok, false);
+  });
+
+  it("اعتبارسنجی خروجی AI: خارج از بازه و اطمینان بیش از سقف رد می‌شوند", () => {
+    const base = evaluateItem({ itemKey: "naming-1", domain: "naming", maximumScore: 1, missing: true });
+    assert.deepEqual(validateAiEvaluationResult(base), []);
+    assert.ok(validateAiEvaluationResult({ ...base, suggestedScore: 5 }).length > 0);
+    assert.ok(validateAiEvaluationResult({ ...base, confidence: 0.99 }).length > 0);
+  });
+
+  it("خط لوله: ساعت نمایشی پیشنهاد نمی‌سازد ولی ویژگی‌ها را برمی‌گرداند", () => {
+    const circleStroke: MocaStroke = {
+      kind: "draw",
+      points: Array.from({ length: 25 }, (_, i) => {
+        const a = (i / 24) * Math.PI * 2;
+        return { x: 0.5 + 0.3 * Math.cos(a), y: 0.5 + 0.3 * Math.sin(a), t: i * 80, pressure: 0.6 };
+      }),
+    };
+    const result = evaluateItem({
+      itemKey: "clock-drawing",
+      domain: "visuospatialExecutive",
+      maximumScore: 3,
+      drawingStrokes: [circleStroke],
+    });
+    assert.equal(result.suggestedScore, null);
+    assert.equal(result.standardScore, null);
+    assert.ok(result.detectedFeatures.circle);
   });
 });

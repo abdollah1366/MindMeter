@@ -10,7 +10,9 @@ import { validateMocaDrawingCapture, type MocaStroke } from "@/lib/moca/drawing"
 import { computeMocaResult, validateMocaScoringConfig, DEFAULT_MOCHA_SCORING_CONFIG } from "@/lib/moca/scoring";
 import { assertMocaTransition } from "@/lib/moca/state-machine";
 import { evaluateItem, aggregateApprovedScores } from "@/lib/moca/ai/pipeline";
-import { toAiEvaluationJson, AI_MODEL_VERSION, type AiEvaluationResult } from "@/lib/moca/ai/types";
+import { buildStandardScoringResult } from "@/lib/moca/ai/standard-scoring";
+import { validateAiEvaluationResult, validateReviewDecision } from "@/lib/moca/ai/clinical-review";
+import { toAiEvaluationJson, AI_MODEL_VERSION, type AiEvaluationInput, type AiEvaluationResult } from "@/lib/moca/ai/types";
 import { DEMO_MOKA_RUBRIC } from "@/lib/moca/ai/rubric";
 import type { MocaCueLevel } from "@/lib/moca/verbal-tasks";
 
@@ -105,11 +107,19 @@ export async function evaluateMocaResponseAction(form: FormData) {
       ? response.cueLevel
       : null;
 
+  const pointTaps = Array.isArray(raw.pointTaps) ? (raw.pointTaps as AiEvaluationInput["pointTaps"]) : null;
+  const attentionTrace = (raw.attentionTrace && typeof raw.attentionTrace === "object" ? raw.attentionTrace : null) as AiEvaluationInput["attentionTrace"];
+  const trialTranscripts = Array.isArray(raw.trialTranscripts)
+    ? (raw.trialTranscripts as string[]).filter((entry): entry is string => typeof entry === "string")
+    : null;
+
+  const startedAt = performance.now();
   const result: AiEvaluationResult = evaluateItem(
     {
       itemKey,
       domain: item.domain as AiEvaluationResult["domain"],
       maximumScore: item.maxScore,
+      sessionId,
       missing: !response || response.missing,
       drawingStrokes,
       transcriptOriginal,
@@ -117,9 +127,17 @@ export async function evaluateMocaResponseAction(form: FormData) {
       audioDurationMs: recording?.durationMs ?? null,
       cueLevel,
       evaluatedAt: new Date(),
+      pointTaps,
+      attentionTrace,
+      trialTranscripts,
     },
     DEMO_MOKA_RUBRIC,
   );
+  result.processingDurationMs = Math.round(performance.now() - startedAt);
+  const validationErrors = validateAiEvaluationResult(result);
+  if (validationErrors.length) {
+    back(sessionId, { error: `خروجی ارزیابی نامعتبر است و ذخیره نشد: ${validationErrors.join(" ")}` });
+  }
 
   const evaluation = await db.mocaAiEvaluation.create({
     data: {
@@ -177,26 +195,33 @@ export async function reviewMocaAiEvaluationAction(form: FormData) {
   const result = (rationale.result && typeof rationale.result === "object" ? rationale.result : {}) as { maximumScore?: number; itemId?: string };
   const maximumScore = typeof result.maximumScore === "number" ? result.maximumScore : null;
 
-  let finalScore: number | null = null;
-  let status: string;
-  if (decision === "approve") {
-    const provided = scoreRaw === "" ? null : Number(scoreRaw);
-    finalScore = provided !== null && Number.isFinite(provided) ? provided : evaluation.suggestedScore;
-    if (finalScore === null) {
-      back(evaluation.sessionId, { error: "برای تأیید، نمره‌ی متخصص را وارد کنید؛ پیشنهاد AI وجود ندارد." });
-    }
-    if (!Number.isInteger(finalScore) || finalScore < 0 || (maximumScore !== null && finalScore > maximumScore)) {
-      back(evaluation.sessionId, { error: "نمره‌ی متخصص باید عدد صحیح در بازه‌ی مجاز قلم باشد." });
-    }
-    status = "APPROVED";
-  } else if (decision === "reject") {
-    status = "REJECTED";
-  } else {
+  if (maximumScore === null) {
+    back(evaluation.sessionId, { error: "سقف نمره‌ی این قلم مشخص نیست و بازبینی ممکن نیست." });
+  }
+  const decisionTyped = decision === "approve" || decision === "reject" || decision === "unresolved" ? decision : null;
+  if (!decisionTyped) {
     back(evaluation.sessionId, { error: "تصمیم بازبینی نامعتبر است." });
   }
+  const provided = scoreRaw === "" ? null : Number(scoreRaw);
+  const validated = validateReviewDecision({
+    decision: decisionTyped,
+    suggestedScore: evaluation.suggestedScore,
+    specialistScore: provided !== null && Number.isFinite(provided) ? provided : null,
+    maximumScore: maximumScore as number,
+    note,
+  });
+  if (!validated.ok) {
+    back(evaluation.sessionId, { error: validated.errors.join(" ") });
+  }
+  const finalScore = validated.finalScore;
+  const status = validated.status;
+  const deviation = form.get("deviation") === "on";
+  const deviationText = deviation
+    ?`protocol deviation on ${result.itemId ?? ""}: ${note || "flagged by specialist during AI review"}`.slice(0, 500)
+    : null;
 
   const previousSuggested = evaluation.suggestedScore;
-  await db.$transaction([
+  const ops: unknown[] = [
     db.mocaAiEvaluation.update({
       where: { id: evaluationId },
       data: { status, specialistScore: finalScore, reviewedById: user.id, reviewedAt: new Date() },
@@ -208,14 +233,30 @@ export async function reviewMocaAiEvaluationAction(form: FormData) {
         action: "AI_SCORE_REVIEW",
         fromStatus: session.status,
         toStatus: session.status,
-        note: `item=${result.itemId ?? ""} decision=${decision} suggested=${previousSuggested ?? "null"} specialist=${finalScore ?? "null"}${note ? ` note=${note}` : ""}`.slice(0, 900),
+        note: `item=${result.itemId ?? ""} decision=${decision} suggested=${previousSuggested ?? "null"} specialist=${finalScore ?? "null"}${note ? ` note=${note}` : ""}${deviationText ? ` deviation=${deviationText}` : ""}`.slice(0, 900),
       },
     }),
-  ]);
+  ];
+  if (deviationText) {
+    let existingDeviations: string[] = [];
+    try {
+      const parsed = JSON.parse(session.protocolDeviationsJson ?? "[]") as unknown;
+      if (Array.isArray(parsed)) existingDeviations = parsed.filter((entry): entry is string => typeof entry === "string");
+    } catch {
+      existingDeviations = [];
+    }
+    ops.push(
+      db.mocaSession.update({
+        where: { id: evaluation.sessionId },
+        data: { protocolDeviationsJson: JSON.stringify([...existingDeviations, deviationText]) },
+      }),
+    );
+  }
+  await db.$transaction(ops as never);
   await audit(user.id, "moca.ai.review", {
     targetType: "MocaAiEvaluation",
     targetId: evaluationId,
-    meta: { sessionId: evaluation.sessionId, itemId: result.itemId ?? null, decision, previousSuggestedScore: previousSuggested, specialistScore: finalScore, note: note || null },
+    meta: { sessionId: evaluation.sessionId, itemId: result.itemId ?? null, decision, previousSuggestedScore: previousSuggested, specialistScore: finalScore, deviation: deviationText, note: note || null },
   });
   revalidatePath("/speech/moca/review");
   back(evaluation.sessionId, { ok: "بازبینی ثبت شد." });
@@ -236,7 +277,7 @@ export async function finalizeMocaResultAction(form: FormData) {
   const parsedCheck = validateMocaScoringConfig(parsedScoring as never);
   if (parsedCheck.ok) scoringConfig = parsedCheck.value;
 
-  const [items, responses, evaluations] = await Promise.all([
+  const [items, responses, evaluationsApproved, evaluationsLatest] = await Promise.all([
     db.mocaAssessmentItem.findMany({
       where: { versionId: session.versionId, maxScore: { gt: 0 } },
       orderBy: { order: "asc" },
@@ -248,39 +289,49 @@ export async function finalizeMocaResultAction(form: FormData) {
       orderBy: { reviewedAt: "desc" },
       select: { responseId: true, specialistScore: true, rationaleJson: true },
     }),
+    db.mocaAiEvaluation.findMany({
+      where: { sessionId },
+      orderBy: { createdAt: "desc" },
+      select: { responseId: true, suggestedScore: true, rationaleJson: true },
+    }),
   ]);
 
   const responseByItem = new Map(responses.map((response) => [response.itemKey, response]));
-  const approvedByItem = new Map<string, number>();
-  for (const evaluation of evaluations) {
-    if (evaluation.specialistScore === null) continue;
+  const itemKeyOf = (evaluation: { responseId: string | null; rationaleJson: string }) => {
     const response = evaluation.responseId ? responses.find((candidate) => candidate.id === evaluation.responseId) : undefined;
-    const itemKey = response?.itemKey ?? (parseJsonObject(evaluation.rationaleJson).result as { itemId?: string } | undefined)?.itemId;
+    return response?.itemKey ?? (parseJsonObject(evaluation.rationaleJson).result as { itemId?: string } | undefined)?.itemId;
+  };
+  const approvedByItem = new Map<string, number>();
+  for (const evaluation of evaluationsApproved) {
+    if (evaluation.specialistScore === null) continue;
+    const itemKey = itemKeyOf(evaluation);
     if (itemKey && !approvedByItem.has(itemKey)) approvedByItem.set(itemKey, evaluation.specialistScore);
   }
+  const suggestedByItem = new Map<string, number>();
+  for (const evaluation of evaluationsLatest) {
+    if (evaluation.suggestedScore === null) continue;
+    const itemKey = itemKeyOf(evaluation);
+    if (itemKey && !suggestedByItem.has(itemKey)) suggestedByItem.set(itemKey, evaluation.suggestedScore);
+  }
 
-  const aggregated = aggregateApprovedScores(
-    items.map((item) => ({
+  const standard = buildStandardScoringResult({
+    items: items.map((item) => ({
       itemKey: item.key,
       domain: item.domain as AiEvaluationResult["domain"],
       maxScore: item.maxScore,
       score: approvedByItem.get(item.key) ?? responseByItem.get(item.key)?.score ?? null,
+      aiSuggestedScore: suggestedByItem.get(item.key) ?? null,
     })),
-  );
-
-  const computed = computeMocaResult({
-    domains: Object.fromEntries(
-      Object.entries(aggregated.domains).map(([domain, value]) => [domain, { score: value.score, missingCount: value.missingCount }]),
-    ) as never,
     educationYears: session.educationYears,
     config: scoringConfig,
   });
-  if (!computed.ok) {
-    back(sessionId, { error: `محاسبه‌ی نهایی ممکن نیست: ${computed.errors.join(" ")}` });
+  if ("errors" in standard) {
+    back(sessionId, { error: `محاسبه‌ی نهایی ممکن نیست: ${standard.errors.join(" ")}` });
   }
+  const computed = { value: standard };
   if (computed.value.rawTotalScore === null) {
     back(sessionId, {
-      error: `نتیجه ناقص است؛ قلم‌های بدون نمره‌ی تأییدشده: ${aggregated.missingItems.join("، ") || "—"}`,
+      error: `نتیجه ناقص است؛ قلم‌های بدون نمره‌ی تأییدشده: ${standard.unresolvedItems.join("، ") || "—"}`,
     });
   }
 
@@ -309,6 +360,9 @@ export async function finalizeMocaResultAction(form: FormData) {
         adjustedTotalScore: computed.value.adjustedTotalScore as number,
         scoringVersion: scoringConfig.version,
         contentVersion: session.version.contentVersion,
+        aiSuggestedTotal: standard.aiSuggestedTotal,
+        specialistApprovedTotal: standard.specialistApprovedTotal,
+        scoringStatus: standard.scoringStatus,
         finalizedById: user.id,
         finalizedAt: new Date(),
       },
@@ -320,7 +374,7 @@ export async function finalizeMocaResultAction(form: FormData) {
         rawTotalScore: computed.value.rawTotalScore,
         educationAdjustment: computed.value.educationAdjustment,
         adjustedTotalScore: computed.value.adjustedTotalScore,
-        completionStatus: computed.value.completionStatus,
+        completionStatus: "COMPLETE",
         completedAt: session.completedAt ?? new Date(),
       },
     });
@@ -343,8 +397,72 @@ export async function finalizeMocaResultAction(form: FormData) {
       rawTotalScore: computed.value.rawTotalScore,
       educationAdjustment: computed.value.educationAdjustment,
       adjustedTotalScore: computed.value.adjustedTotalScore,
+      aiSuggestedTotal: standard.aiSuggestedTotal,
+      specialistApprovedTotal: standard.specialistApprovedTotal,
+      scoringStatus: standard.scoringStatus,
     },
   });
   revalidatePath("/speech/moca/review");
   back(sessionId, { ok: "نتیجه‌ی نهایی با تأیید متخصص ثبت شد." });
+}
+
+/** اصلاح رونویسی توسط متخصص: متن اصلی حفظ و نسخه‌ی اصلاح‌شده کنار آن ثبت می‌شود. */
+export async function correctMocaTranscriptAction(form: FormData) {
+  const responseId = trimmed(form, "responseId", 80);
+  const correctedText = trimmed(form, "correctedText", 4000);
+  const response = await db.mocaResponse.findUnique({
+    where: { id: responseId },
+    include: { session: { select: { id: true, patientId: true, specialistId: true } } },
+  });
+  if (!response) redirect("/speech/moca/review?error=" + encodeURIComponent("پاسخ یافت نشد."));
+  const session = await loadSessionForReview(response.sessionId);
+  if (!session) back(response.sessionId, { error: "جلسه یافت نشد." });
+  const user = await requireReviewer(session);
+  if (!correctedText) back(response.sessionId, { error: "متن اصلاح‌شده خالی است." });
+
+  const raw = parseJsonObject(response.rawResponseJson);
+  await db.mocaResponse.update({
+    where: { id: responseId },
+    data: {
+      rawResponseJson: JSON.stringify({
+        ...raw,
+        specialistTranscript: correctedText,
+        transcriptCorrectedBy: user.id,
+        transcriptCorrectedAt: new Date().toISOString(),
+      }),
+    },
+  });
+  await db.mocaReviewLog.create({
+    data: {
+      sessionId: response.sessionId,
+      actorId: user.id,
+      action: "TRANSCRIPT_CORRECT",
+      fromStatus: session.status,
+      toStatus: session.status,
+      note: `item=${response.itemKey}`.slice(0, 200),
+    },
+  });
+  await audit(user.id, "moca.transcript.correct", {
+    targetType: "MocaResponse",
+    targetId: responseId,
+    meta: { sessionId: response.sessionId, itemKey: response.itemKey },
+  });
+  revalidatePath("/speech/moca/review");
+  back(response.sessionId, { ok: "رونویسی اصلاح‌شده ثبت شد؛ متن اصلی حفظ شده است." });
+}
+
+/** ذخیره‌ی یادداشت/تفسیر بالینی متخصص روی جلسه (در گزارش نمایش داده می‌شود). */
+export async function saveMocaClinicalNoteAction(form: FormData) {
+  const sessionId = trimmed(form, "sessionId", 80);
+  const note = trimmed(form, "clinicalNotes", 5000);
+  const session = await loadSessionForReview(sessionId);
+  if (!session) redirect("/speech/moca/review?error=" + encodeURIComponent("جلسه یافت نشد."));
+  const user = await requireReviewer(session);
+  await db.mocaSession.update({ where: { id: sessionId }, data: { clinicalNotes: note } });
+  await db.mocaReviewLog.create({
+    data: { sessionId, actorId: user.id, action: "CLINICAL_NOTE", fromStatus: session.status, toStatus: session.status, note: note.slice(0, 200) },
+  });
+  await audit(user.id, "moca.note.save", { targetType: "MocaSession", targetId: sessionId, meta: { length: note.length } });
+  revalidatePath("/speech/moca/review");
+  back(sessionId, { ok: "یادداشت بالینی ذخیره شد." });
 }

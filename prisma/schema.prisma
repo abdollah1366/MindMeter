@@ -1620,6 +1620,12 @@ model MocaFinalResult {
   rawTotalScore       Int
   educationAdjustment Int
   adjustedTotalScore  Int
+  /// جمع پیشنهادهای AI (فقط وقتی همه‌ی اقلام پیشنهاد دارند) — جدا از نمره‌ی استاندارد
+  aiSuggestedTotal    Int?
+  /// جمع نمرات تأییدشده‌ی متخصص (برابر خام وقتی کامل است)
+  specialistApprovedTotal Int?
+  /// complete | incomplete-unresolved
+  scoringStatus       String   @default("complete")
   scoringVersion      String
   contentVersion      String
   finalizedById       String?

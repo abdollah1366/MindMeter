@@ -17,7 +17,13 @@ export type MocaRubricItemRule =
   | { kind: "keyword-match"; keywords: string[] }
   | { kind: "numeric-sequence" }
   | { kind: "unique-count-threshold"; threshold: number }
-  | { kind: "orientation"; orientationKind: OrientationKind };
+  | { kind: "orientation"; orientationKind: OrientationKind }
+  /** نام‌گذاری: فقط تطابق دقیق با یکی از پاسخ‌های پذیرفته‌شده (شباهت معنایی کافی نیست). */
+  | { kind: "exact-match" }
+  /** تکرار جمله: بازتولید دقیق طبق قاعده‌ی نسخه (تشابه معنایی جایگزین نیست). */
+  | { kind: "exact-repetition" }
+  /** تفریق زنجیره‌ای (مثل ۷تا از ۱۰۰): start از روبریک مجاز می‌آید. */
+  | { kind: "serial-subtraction"; start: number; step: number };
 
 export type MocaRubricItem = {
   maxScore: number;
@@ -25,6 +31,18 @@ export type MocaRubricItem = {
   /** اهداف حافظه/توالی عددی (فقط در نسخه‌ی مجاز پر می‌شود؛ نمایشی خالی است). */
   expectedTokens?: string[];
   expectedNumeric?: number[];
+  /** پاسخ‌های پذیرفته‌شده‌ی نام‌گذاری پس از نرمال‌سازی (نسخه‌ی مجاز). */
+  acceptedAnswers?: string[];
+  /** قواعد روانی کلامی نسخه‌محور: استثناهای نام خاص و واژه‌های نامعتبر. */
+  properNouns?: string[];
+  invalidCandidates?: string[];
+  /** خوشه‌های معنایی نمایشی برای شاخص‌های آزمایشی روانی (هرگز نمره‌ی استاندارد). */
+  clusters?: { label: string; keywords: string[] }[];
+  /** گروه‌های انتزاع مجاز و مثال‌های عینی برای طبقه‌بندی شواهد (نسخه‌ی مجاز). */
+  abstractionKeywords?: string[][];
+  concreteExamples?: string[];
+  /** نقاط مسیر اتصال نقطه (فقط تعریف هندسی؛ توالی موردانتظار در expectedTokens می‌آید). */
+  trailPoints?: { id: string; x: number; y: number }[];
 };
 
 export type MocaRubric = {
@@ -42,7 +60,18 @@ export const DEMO_MOKA_RUBRIC: MocaRubric = {
   rubricVersion: DEMO_RUBRIC_VERSION,
   items: {
     // دیداری‌ـ‌فضایی/اجرایی — نمایشی: بدون هدف روبریک، پیشنهاد ساخته نمی‌شود.
-    "trail-making-b": none(1),
+    // نقاط مسیر فقط مختصات هندسی نمایشی‌اند (توالی موردانتظار در نسخه‌ی مجاز).
+    "trail-making-b": {
+      maxScore: 1,
+      rule: { kind: "none" },
+      trailPoints: [
+        { id: "point-1", x: 0.12, y: 0.78 },
+        { id: "point-2", x: 0.3, y: 0.3 },
+        { id: "point-3", x: 0.55, y: 0.65 },
+        { id: "point-4", x: 0.72, y: 0.25 },
+        { id: "point-5", x: 0.88, y: 0.7 },
+      ],
+    },
     "cube-copy": none(1),
     "clock-drawing": none(3),
     // نام‌گذاری — نمایشی بدون کلیدواژه‌ی مجاز

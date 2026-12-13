@@ -1,5 +1,10 @@
 # MoCA — Phase 4: AI-Assisted Scoring and Multimodal Analysis
 
+> **Renumbering note (2026-12):** a new 5-phase series superseded this numbering. The current
+> **Phase 4 (AI-assisted multimodal analysis and standard scoring engine)** is documented in
+> [`phase-4-multimodal.md`](./phase-4-multimodal.md); the content below is kept as the record
+> of the previous series' Phase 4 implementation.
+
 **Scope:** modular AI evaluation pipeline (drawing/spatial/stroke, speech, fluency, memory
 matching, semantic & orientation evaluation), rubric-bound suggestions, a specialist review
 interface with full audit trail, and strict separation of standard vs. AI-suggested vs.
