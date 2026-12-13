@@ -114,6 +114,42 @@ export async function saveApplicantAudio(opts: { file: File; maxMb?: number }) {
   }
 }
 
+/**
+ * ذخیره‌ی امن ضبط صوتی جلسه‌ی MoCA.
+ * مالک فایل بیمار (صاحب داده) است؛ scopeId شناسه‌ی جلسه است تا /api/files
+ * دسترسی متخصص تعیین‌شده و مدیر را از روی جلسه بررسی کند.
+ */
+export async function saveMocaAudio(opts: { ownerId: string; sessionId: string; file: File; maxMb?: number }) {
+  const { file } = opts;
+  const maxMb = opts.maxMb ?? 25;
+  if (!file || typeof file === "string" || file.size === 0) return { error: "فایل صوتی انتخاب یا ضبط نشده است." } as const;
+  if (file.size > maxMb * 1024 * 1024) return { error: `حجم فایل صوتی باید کمتر از ${maxMb} مگابایت باشد.` } as const;
+  const input = Buffer.from(await file.arrayBuffer());
+  const type = sniffAudio(input);
+  if (!type) return { error: "فقط فایل صوتی WebM، MP4/M4A، OGG، WAV یا MP3 پذیرفته می‌شود." } as const;
+
+  await mkdir(UPLOAD_DIR, { recursive: true });
+  const storedAs = `${Date.now().toString(36)}-${randomBytes(12).toString("hex")}.${type.ext}`;
+  await writeFile(path.join(UPLOAD_DIR, storedAs), input);
+  try {
+    const upload = await db.upload.create({
+      data: {
+        ownerId: opts.ownerId,
+        kind: "MOCA_AUDIO",
+        scopeId: opts.sessionId,
+        name: `moca-recording.${type.ext}`,
+        mime: type.mime,
+        size: input.length,
+        storedAs,
+      },
+    });
+    return { upload } as const;
+  } catch (error) {
+    await unlink(path.join(UPLOAD_DIR, storedAs)).catch(() => {});
+    throw error;
+  }
+}
+
 export async function deleteUpload(id: string) {
   const u = await db.upload.delete({ where: { id } }).catch(() => null);
   if (u) await unlink(path.join(UPLOAD_DIR, u.storedAs)).catch(() => {});

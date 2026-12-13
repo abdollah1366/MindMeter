@@ -123,6 +123,14 @@ export default async function MocaPage() {
                 ورود به محیط نمایشی
               </Link>
             )}
+            {mode.key === "RESEARCH_DEMO" && mode.gate.allowed && (
+              <Link
+                href="/speech/moca/verbal"
+                className="mt-3 inline-block min-h-12 rounded-xl border border-slate-300 px-4 py-3 text-base font-bold text-slate-700 hover:bg-slate-50"
+              >
+                موتور کلامی نمایشی
+              </Link>
+            )}
           </div>
         ))}
       </section>

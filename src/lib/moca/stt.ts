@@ -1,0 +1,84 @@
+/**
+ * رابط مستقل از ارائه‌دهنده برای ضبط‌به‌متن فارسی (فاز ۳).
+ *
+ * این فایل فقط قرارداد و ارزیابی کیفیت است؛ پیاده‌سازی‌های واقعی در
+ * stt.server.ts (سرور) هستند و هرگز از مرورگر صدا را به ارائه‌دهنده‌ی خارجی
+ * نمی‌فرستند مگر با پیکربندی صریح سرور و گردش رضایت تأییدشده.
+ * فایل صوتی اصلی همیشه حفظ می‌شود؛ رونویسی روی آن نوشته نمی‌شود.
+ */
+
+import { technicalFlag, type MocaTechnicalFlag } from "./failures";
+import { normalizePersianText } from "./normalize-fa";
+
+export const MOCHA_STT_LANGUAGE = "fa-IR" as const;
+
+export type MocaTranscriptionWord = {
+  text: string;
+  startMs: number;
+  endMs: number;
+  /** ۰ تا ۱؛ در صورت نبود پشتیبانی ارائه‌دهنده null است. */
+  confidence: number | null;
+};
+
+export type MocaTranscriptionResult = {
+  /** متن خام رونویسی — بدون تغییر حفظ می‌شود. */
+  text: string;
+  words: MocaTranscriptionWord[];
+  /** اطمینان کلی ۰ تا ۱ یا null اگر ارائه‌دهنده برنگرداند. */
+  confidence: number | null;
+  provider: string;
+  model: string | null;
+  durationMs: number;
+  language: typeof MOCHA_STT_LANGUAGE;
+};
+
+export type MocaSttRequest = {
+  audio: Blob | ArrayBuffer;
+  mimeType: string;
+  language: typeof MOCHA_STT_LANGUAGE;
+};
+
+export interface MocaSttProvider {
+  readonly id: string;
+  transcribe(request: MocaSttRequest): Promise<MocaTranscriptionResult>;
+}
+
+export const MOCHA_LOW_CONFIDENCE_THRESHOLD = 0.6;
+
+export type MocaTranscriptionAssessment = {
+  lowConfidence: boolean;
+  emptyTranscript: boolean;
+  flags: MocaTechnicalFlag[];
+};
+
+/**
+ * ارزیابی کیفیت رونویسی: اعتماد پایین فقط پرچم فنی می‌سازد.
+ * این تابع هرگز نتیجه‌ی شناختی استنتاج نمی‌کند.
+ */
+export function assessTranscription(
+  result: MocaTranscriptionResult,
+  itemKey: string | null,
+  threshold: number = MOCHA_LOW_CONFIDENCE_THRESHOLD,
+): MocaTranscriptionAssessment {
+  const lowConfidence = result.confidence !== null && result.confidence < threshold;
+  const emptyTranscript = result.text.trim().length === 0;
+  const flags: MocaTechnicalFlag[] = [];
+  if (lowConfidence) flags.push(technicalFlag("low-transcription-confidence", itemKey));
+  return { lowConfidence, emptyTranscript, flags };
+}
+
+export type MocaNormalizedWord = MocaTranscriptionWord & { normalizedText: string };
+
+export type MocaNormalizedTranscription = MocaTranscriptionResult & {
+  normalizedText: string;
+  normalizedWords: MocaNormalizedWord[];
+};
+
+/** نسخه‌ی نرمال‌شده‌ی رونویسی در کنار متن و واژه‌های خام (با دست‌نخورده ماندن آن‌ها). */
+export function normalizeTranscription(result: MocaTranscriptionResult): MocaNormalizedTranscription {
+  return {
+    ...result,
+    normalizedText: normalizePersianText(result.text),
+    normalizedWords: result.words.map((word) => ({ ...word, normalizedText: normalizePersianText(word.text) })),
+  };
+}

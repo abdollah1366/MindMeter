@@ -63,6 +63,8 @@ export const AUDIT_LABEL: Record<string, string> = {
   "moca.session.transition": "تغییر وضعیت جلسه‌ی MoCA",
   "moca.result.finalize": "نهایی‌سازی نتیجه‌ی MoCA",
   "moca.review": "بازبینی جلسه‌ی MoCA",
+  "moca.recording.upload": "ثبت ضبط صوتی جلسه‌ی MoCA",
+  "moca.file.view": "مشاهده‌ی فایل جلسه‌ی MoCA",
   "research.run.start": "شروع اجرای آزمون پژوهش",
   "research.run.complete": "تکمیل اجرای آزمون پژوهش",
   "research.run.abandon": "رها شدن اجرای آزمون پژوهش",

@@ -64,6 +64,39 @@ import {
   mocaFlowStepIndex,
   nextMocaFlowStep,
 } from "../src/lib/moca/flow";
+import {
+  applyControlledVariants,
+  normalizeForComparison,
+  normalizePersianText,
+  normalizePersianTranscript,
+  tokenizePersian,
+} from "../src/lib/moca/normalize-fa";
+import { analyzeAudioLevels, DEFAULT_AUDIO_QUALITY_CONFIG } from "../src/lib/moca/audio-quality";
+import { technicalFlag } from "../src/lib/moca/failures";
+import {
+  DEFAULT_MOCHA_INSTRUCTION_POLICY,
+  applyPlaybackEvent,
+  createPlaybackLog,
+  demoInstructionClipFor,
+  remainingReplays,
+  validateInstructionClip,
+  type MocaPlaybackEvent,
+} from "../src/lib/moca/instructions";
+import {
+  DEMO_VERBAL_TASKS,
+  validateMocaVerbalPlan,
+  validateMocaVerbalResponse,
+  type MocaVerbalResponseRecord,
+} from "../src/lib/moca/verbal-tasks";
+import {
+  createVerbalController,
+  transitionVerbalController,
+} from "../src/lib/moca/controller";
+import {
+  assessTranscription,
+  normalizeTranscription,
+  type MocaTranscriptionResult,
+} from "../src/lib/moca/stt";
 
 const config = DEFAULT_MOCHA_SCORING_CONFIG;
 
@@ -511,5 +544,326 @@ describe("فاز ۲: جریان اجرا و سازگاری دستگاه", () => 
     assert.equal(small.ready, true);
     assert.ok(small.warningCount >= 1);
     assert.ok(small.items.some((item) => item.key === "screen" && item.status === "fail"));
+  });
+});
+
+describe("فاز ۳: نرمال‌سازی متن فارسی", () => {
+  it("نویسه‌های عربی، اعراب، کشیدن، نیم‌فاصله و ارقام نرمال می‌شوند", () => {
+    assert.equal(normalizePersianText("كتابٌ ۱۲۳"), "کتاب 123");
+    assert.equal(normalizePersianText("يــك ٤٥"), "یک 45");
+    assert.equal(normalizePersianText("می‌خواهم  بروم"), "می خواهم بروم");
+    assert.equal(normalizePersianText("  سلام   دنیا  "), "سلام دنیا");
+    assert.equal(normalizePersianText("ةىؤ"), "هیو");
+  });
+
+  it("متن اصلی در کنار نسخه‌ی نرمال حفظ می‌شود", () => {
+    const result = normalizePersianTranscript("كتابٌ");
+    assert.equal(result.original, "كتابٌ");
+    assert.equal(result.normalized, "کتاب");
+  });
+
+  it("گونه‌های املایی فقط با نقشه‌ی کنترل‌شده‌ی پروتکل اعمال می‌شوند", () => {
+    assert.equal(normalizeForComparison("می‌خواهم AbC"), "می خواهم abc");
+    assert.equal(applyControlledVariants("رنگ ابی است", { ابی: "آبی" }), "رنگ آبی است");
+    assert.deepEqual(tokenizePersian("سلام دنیا"), ["سلام", "دنیا"]);
+  });
+});
+
+describe("فاز ۳: تحلیل کیفیت صدا و تشخیص گفتار", () => {
+  it("گفتار واضح به‌عنوان good و پرچم‌دارنشده تشخیص داده می‌شود", () => {
+    const samples = Array.from({ length: 20 }, (_, i) => ({ tMs: i * 100, rms: 0.3 }));
+    const report = analyzeAudioLevels(samples);
+    assert.equal(report.quality, "good");
+    assert.equal(report.voiceDetected, true);
+    assert.deepEqual(report.flags, []);
+    assert.ok(report.speechMs >= 1900);
+  });
+
+  it("سکوت کامل silent و بدون گفتار است (نه نقص شناختی)", () => {
+    const samples = Array.from({ length: 20 }, (_, i) => ({ tMs: i * 100, rms: 0.005 }));
+    const report = analyzeAudioLevels(samples);
+    assert.equal(report.quality, "silent");
+    assert.equal(report.voiceDetected, false);
+    assert.ok(report.flags.includes("no-speech-detected"));
+    assert.ok(report.flags.includes("mostly-silence"));
+    assert.equal(report.longestSilenceMs, 2000);
+  });
+
+  it("نویز شدید excessive-noise پرچم می‌خورد", () => {
+    const samples = Array.from({ length: 10 }, (_, i) => ({ tMs: i * 100, rms: 0.95 }));
+    const report = analyzeAudioLevels(samples);
+    assert.equal(report.quality, "noisy");
+    assert.ok(report.flags.includes("excessive-noise"));
+  });
+
+  it("نمونه‌ی خالی گزارش سکوت امن می‌دهد و آستانه‌های سفارشی اعمال می‌شوند", () => {
+    assert.deepEqual(analyzeAudioLevels([]).flags, ["no-speech-detected"]);
+    const report = analyzeAudioLevels([{ tMs: 0, rms: 0.05 }, { tMs: 100, rms: 0.05 }], {
+      ...DEFAULT_AUDIO_QUALITY_CONFIG,
+      voiceThresholdRms: 0.04,
+      minSpeechMs: 100,
+    });
+    assert.equal(report.voiceDetected, true);
+  });
+});
+
+describe("فاز ۳: سیاست دستور صوتی و دفتر پخش", () => {
+  const policy = DEFAULT_MOCHA_INSTRUCTION_POLICY;
+  const ev = (type: MocaPlaybackEvent["type"], actor: MocaPlaybackEvent["actor"] = "patient"): MocaPlaybackEvent => ({
+    type,
+    instructionId: "instr-1",
+    atMs: 1000,
+    actor,
+  });
+
+  it("سقف تکرار نسخه قطعی است: پس از ۱+maxReplays پخش رد می‌شود", () => {
+    let log = createPlaybackLog("instr-1");
+    let result = applyPlaybackEvent(log, ev("play-started"), policy);
+    assert.equal(result.accepted, true);
+    log = result.log;
+    result = applyPlaybackEvent(log, ev("replay-requested"), policy);
+    assert.equal(result.accepted, true);
+    log = applyPlaybackEvent(log, ev("play-started"), policy).log;
+    assert.equal(log.plays, 2);
+    assert.equal(remainingReplays(log, policy), 0);
+    result = applyPlaybackEvent(log, ev("replay-requested"), policy);
+    assert.equal(result.accepted, false);
+    result = applyPlaybackEvent(log, ev("play-started"), policy);
+    assert.equal(result.accepted, false);
+  });
+
+  it("رد کردن دستور برای بیمار مجاز نیست مگر سیاست اجازه دهد", () => {
+    const log = createPlaybackLog("instr-1");
+    assert.equal(applyPlaybackEvent(log, ev("play-skipped", "patient"), policy).accepted, false);
+    assert.equal(applyPlaybackEvent(log, ev("play-skipped", "specialist"), policy).accepted, true);
+    const permissive = { ...policy, allowSkipByPatient: true };
+    assert.equal(applyPlaybackEvent(log, ev("play-skipped", "patient"), permissive).accepted, true);
+  });
+
+  it("رویداد دستور دیگر رد می‌شود و خرابی پخش ثبت می‌شود", () => {
+    const log = createPlaybackLog("instr-1");
+    const wrong = applyPlaybackEvent(log, { ...ev("play-started"), instructionId: "other" }, policy);
+    assert.equal(wrong.accepted, false);
+    const failed = applyPlaybackEvent(log, ev("play-failed", "system"), policy);
+    assert.equal(failed.accepted, true);
+    assert.equal(failed.log.failed, true);
+  });
+
+  it("اعتبارسنجی کلیپ: tts بدون تأیید و ضبط‌شده بدون مسیر امن رد می‌شود", () => {
+    const clip = demoInstructionClipFor("naming-1");
+    assert.equal(validateInstructionClip(clip).ok, true);
+    assert.equal(validateInstructionClip({ ...clip, ttsApproved: false }).ok, false);
+    assert.equal(validateInstructionClip({ ...clip, kind: "prerecorded", path: "/etc/passwd.mp3" }).ok, false);
+    assert.equal(
+      validateInstructionClip({ ...clip, kind: "prerecorded", path: "/moca-assets/demo/instr.mp3", textFa: null }).ok,
+      true,
+    );
+    assert.equal(validateInstructionClip({ ...clip, kind: "text-only", path: "/x.mp3" }).ok, false);
+  });
+});
+
+describe("فاز ۳: برنامه‌ی تکالیف و زمان‌بندی حافظه", () => {
+  it("برنامه‌ی نمایشی معتبر است: ثبت قبل از یادآوری و فعالیت مداخله‌گر کافی", () => {
+    assert.equal(validateMocaVerbalPlan(DEMO_VERBAL_TASKS).ok, true);
+    const registration = DEMO_VERBAL_TASKS.findIndex((t) => t.phase === "registration");
+    const delayed = DEMO_VERBAL_TASKS.findIndex((t) => t.phase === "delayed-recall");
+    assert.ok(registration >= 0 && delayed > registration + 3);
+  });
+
+  it("برنامه‌ی نادرست رد می‌شود: یادآوری بدون مداخله یا با متن هدف", () => {
+    const squeezed = DEMO_VERBAL_TASKS.filter(
+      (task) => task.phase !== "intervening" || task.itemKey.startsWith("naming"),
+    );
+    // حذف تقریباً همه‌ی مداخله‌گرها فاصله را زیر حداقل می‌کند
+    assert.equal(validateMocaVerbalPlan(squeezed.filter((t) => !t.itemKey.startsWith("naming-2") && t.itemKey !== "naming-3")).ok, false);
+    const withTarget = DEMO_VERBAL_TASKS.map((task) =>
+      task.itemKey === "delayed-recall-word-1" ? ({ ...task, stimulusText: "واژه" } as never) : task,
+    );
+    assert.equal(validateMocaVerbalPlan(withTarget).ok, false);
+  });
+
+  it("اعتبارسنجی پاسخ کلامی: سرنخ فقط در یادآوری و پاسخ صوتی نیازمند مدت است", () => {
+    const base: MocaVerbalResponseRecord = {
+      itemKey: "naming-1",
+      domain: "naming",
+      mode: "text",
+      transcriptOriginal: "گربه",
+      transcriptNormalized: "گربه",
+      recordingUploadId: null,
+      durationMs: null,
+      missing: false,
+      cueLevel: null,
+      qualityFlags: [],
+    };
+    assert.equal(validateMocaVerbalResponse(base).ok, true);
+    assert.equal(validateMocaVerbalResponse({ ...base, cueLevel: "category" }).ok, false);
+    assert.equal(
+      validateMocaVerbalResponse({
+        ...base,
+        itemKey: "delayed-recall-word-1",
+        domain: "delayedRecall",
+        cueLevel: "spontaneous",
+      }).ok,
+      true,
+    );
+    assert.equal(
+      validateMocaVerbalResponse({ ...base, mode: "audio", transcriptOriginal: null, durationMs: null }).ok,
+      false,
+    );
+    assert.equal(validateMocaVerbalResponse({ ...base, qualityFlags: ["bogus-flag"] }).ok, false);
+  });
+});
+
+describe("فاز ۳: کنترلر قطعی اجرا", () => {
+  const tasks = DEMO_VERBAL_TASKS;
+  const textRecord = (itemKey: string, domain: MocaVerbalResponseRecord["domain"]): MocaVerbalResponseRecord => ({
+    itemKey,
+    domain,
+    mode: "text",
+    transcriptOriginal: "نمونه",
+    transcriptNormalized: "نمونه",
+    recordingUploadId: null,
+    durationMs: null,
+    missing: false,
+    cueLevel: domain === "delayedRecall" ? "spontaneous" : null,
+    qualityFlags: [],
+  });
+
+  it("ترتیب اجباری است: پاسخ قبل از دستور و عبور زودهنگام رد می‌شود", () => {
+    let state = createVerbalController(tasks);
+    const first = tasks[0];
+    assert.equal(
+      transitionVerbalController(state, { type: "RESPONSE_RECORDED", itemKey: first.itemKey, response: textRecord(first.itemKey, first.domain), actor: "patient" }, tasks).accepted,
+      false,
+    );
+    assert.equal(transitionVerbalController(state, { type: "ADVANCE", actor: "patient" }, tasks).accepted, false);
+    state = transitionVerbalController(state, { type: "INSTRUCTION_COMPLETED", itemKey: first.itemKey }, tasks).state;
+    assert.equal(state.phase, "awaiting-response");
+    const done = transitionVerbalController(
+      state,
+      { type: "RESPONSE_RECORDED", itemKey: first.itemKey, response: textRecord(first.itemKey, first.domain), actor: "patient" },
+      tasks,
+    );
+    assert.equal(done.accepted, true);
+    assert.equal(done.state.phase, "completed-task");
+    const advanced = transitionVerbalController(done.state, { type: "ADVANCE", actor: "patient" }, tasks);
+    assert.equal(advanced.accepted, true);
+    assert.equal(advanced.state.taskIndex, 1);
+    assert.equal(advanced.state.phase, "awaiting-instruction");
+  });
+
+  it("قلم ناهمخوان و رویداد ناشناخته رد می‌شوند — مدل زبانی راهی برای تغییر مسیر ندارد", () => {
+    const state = createVerbalController(tasks);
+    const unknown = { type: "CHANGE_QUESTION", itemKey: "naming-1" } as never;
+    assert.equal(transitionVerbalController(state, unknown, tasks).accepted, false);
+    assert.equal(
+      transitionVerbalController(state, { type: "INSTRUCTION_COMPLETED", itemKey: "naming-2" }, tasks).accepted,
+      false,
+    );
+  });
+
+  it("خرابی فنی قلم را پرچم می‌زند و عبور منوط به تأیید متخصص است", () => {
+    let state = createVerbalController(tasks);
+    const first = tasks[0];
+    state = transitionVerbalController(state, { type: "INSTRUCTION_COMPLETED", itemKey: first.itemKey }, tasks).state;
+    const flagged = transitionVerbalController(
+      state,
+      { type: "TECHNICAL_FAILURE", itemKey: first.itemKey, flag: technicalFlag("microphone-unavailable", first.itemKey) },
+      tasks,
+    );
+    assert.equal(flagged.accepted, true);
+    assert.equal(flagged.state.phase, "flagged-review");
+    assert.equal(transitionVerbalController(flagged.state, { type: "ADVANCE", actor: "patient" }, tasks).accepted, false);
+    assert.equal(
+      transitionVerbalController(
+        flagged.state,
+        { type: "REVIEW_ACKNOWLEDGED", itemKey: first.itemKey, actor: "patient" as never },
+        tasks,
+      ).accepted,
+      false,
+    );
+    const acked = transitionVerbalController(
+      flagged.state,
+      { type: "REVIEW_ACKNOWLEDGED", itemKey: first.itemKey, actor: "specialist" },
+      tasks,
+    );
+    assert.equal(acked.accepted, true);
+    assert.equal(acked.state.phase, "awaiting-response");
+    assert.equal(acked.state.flags.length, 1);
+    assert.equal(acked.state.flags[0].cognitiveInterpretation, null);
+  });
+
+  it("سرنخ یادآوری: فقط پس از خودانگیخته و جدا از آن ثبت می‌شود", () => {
+    const delayedTasks = DEMO_VERBAL_TASKS.filter((task) => task.domain === "delayedRecall");
+    const task = delayedTasks[0];
+    let state = createVerbalController(DEMO_VERBAL_TASKS);
+    // پیمایش مستقیم تا قلم یادآوری با جهش شاخص (برای تست واحد): حالت دستی می‌سازیم
+    state = { ...state, taskIndex: DEMO_VERBAL_TASKS.indexOf(task), phase: "awaiting-response" };
+    const promptedEarly = transitionVerbalController(
+      state,
+      {
+        type: "RESPONSE_RECORDED",
+        itemKey: task.itemKey,
+        response: { ...textRecord(task.itemKey, "delayedRecall"), cueLevel: "category" },
+        actor: "patient",
+      },
+      DEMO_VERBAL_TASKS,
+    );
+    assert.equal(promptedEarly.accepted, false);
+    const spontaneous = transitionVerbalController(
+      state,
+      { type: "RESPONSE_RECORDED", itemKey: task.itemKey, response: textRecord(task.itemKey, "delayedRecall"), actor: "patient" },
+      DEMO_VERBAL_TASKS,
+    );
+    assert.equal(spontaneous.accepted, true);
+    const prompted = transitionVerbalController(
+      spontaneous.state,
+      {
+        type: "RESPONSE_RECORDED",
+        itemKey: task.itemKey,
+        response: { ...textRecord(task.itemKey, "delayedRecall"), cueLevel: "category" },
+        actor: "patient",
+      },
+      DEMO_VERBAL_TASKS,
+    );
+    assert.equal(prompted.accepted, true);
+    assert.equal(prompted.state.responses.length, 2);
+    assert.equal(prompted.state.responses[0].cueLevel, "spontaneous");
+    assert.equal(prompted.state.responses[1].cueLevel, "category");
+  });
+});
+
+describe("فاز ۳: ارزیابی رونویسی و نرمال‌سازی آن", () => {
+  const baseResult: MocaTranscriptionResult = {
+    text: "كتابٌ ۱۲٣",
+    words: [
+      { text: "كتابٌ", startMs: 0, endMs: 400, confidence: 0.9 },
+      { text: "۱۲٣", startMs: 500, endMs: 900, confidence: 0.4 },
+    ],
+    confidence: 0.65,
+    provider: "local-whisper",
+    model: "small",
+    durationMs: 1200,
+    language: "fa-IR",
+  };
+
+  it("اعتماد پایین فقط پرچم فنی می‌سازد، هرگز پرچم شناختی", () => {
+    const low: MocaTranscriptionResult = { ...baseResult, confidence: 0.3 };
+    const assessed = assessTranscription(low, "naming-1");
+    assert.equal(assessed.lowConfidence, true);
+    assert.equal(assessed.flags[0].kind, "low-transcription-confidence");
+    assert.equal(assessed.flags[0].cognitiveInterpretation, null);
+    assert.equal(assessTranscription(baseResult, null).lowConfidence, false);
+    assert.equal(assessTranscription({ ...baseResult, confidence: null }, null).lowConfidence, false);
+  });
+
+  it("نرمال‌سازی رونویسی متن و واژه‌های خام را حفظ و نسخه‌ی نرمال جدا می‌دهد", () => {
+    const normalized = normalizeTranscription(baseResult);
+    assert.equal(normalized.text, "كتابٌ ۱۲٣");
+    assert.equal(normalized.normalizedText, "کتاب 123");
+    assert.equal(normalized.words[0].text, "كتابٌ");
+    assert.equal(normalized.normalizedWords[0].normalizedText, "کتاب");
+    assert.equal(normalized.normalizedWords[1].normalizedText, "123");
+    assert.equal(normalized.normalizedWords[1].confidence, 0.4);
   });
 });

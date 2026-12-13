@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
 import { readUploadFile } from "@/lib/uploads";
 import { audit } from "@/lib/audit";
+import { canAccessMocaSession } from "@/lib/moca/access";
 
 /**
  * دریافت فایل با بررسی مجوز:
@@ -10,13 +11,29 @@ import { audit } from "@/lib/audit";
  * - DOCUMENT: صاحب فایل و ادمین
  * - CHAT: دو طرف همان ویزیت
  * - APPLICANT_AUDIO: فقط ادمین (متقاضی همکاری به آن دسترسی ندارد)
+ * - MOCA_AUDIO / MOCA_DRAWING: بیمار صاحب جلسه، متخصص تعیین‌شده یا ادمین (از روی جلسه)
  */
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const u = await db.upload.findUnique({ where: { id } });
   if (!u) return new NextResponse("Not found", { status: 404 });
 
-  if (u.kind === "APPLICANT_AUDIO") {
+  if (u.kind === "MOCA_AUDIO" || u.kind === "MOCA_DRAWING") {
+    const user = await getCurrentUser();
+    if (!user) return new NextResponse("Not found", { status: 404 });
+    let ok = user.role === "ADMIN" || user.id === u.ownerId;
+    if (!ok && u.scopeId) {
+      const session = await db.mocaSession.findUnique({
+        where: { id: u.scopeId },
+        select: { patientId: true, specialistId: true },
+      });
+      ok = Boolean(session && canAccessMocaSession({ userId: user.id, role: user.role }, session));
+    }
+    if (!ok) return new NextResponse("Not found", { status: 404 });
+    if (user.id !== u.ownerId) {
+      await audit(user.id, "moca.file.view", { targetType: "Upload", targetId: u.id, meta: { kind: u.kind } });
+    }
+  } else if (u.kind === "APPLICANT_AUDIO") {
     const user = await getCurrentUser();
     if (!user || user.role !== "ADMIN") return new NextResponse("Not found", { status: 404 });
     await audit(user.id, "application.audio.view", { targetType: "Upload", targetId: u.id });
