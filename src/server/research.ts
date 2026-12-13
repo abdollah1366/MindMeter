@@ -18,6 +18,7 @@ import {
   type ResearchTaskKey,
 } from "@/lib/research-types";
 import { generateResearchPlan } from "@/lib/research-plan";
+import { TRAINING_PROGRAM_CODE, TRAINING_SESSIONS_TOTAL, validateTrainingMetrics } from "@/lib/research-training";
 import { abandonResearchRun, recomputeResearchRun } from "@/lib/research-run";
 
 function back(path: string, params: Record<string, string> = {}): never {
@@ -369,8 +370,118 @@ export async function assignTrainingHook(form: FormData) {
   });
   revalidatePath(`/research/panel/studies/${participant.studyId}`);
   back(`/research/panel/studies/${participant.studyId}`, {
-    ok: "اتصال برنامه‌ی تمرین ثبت شد؛ اجرای تمرین در این نسخه پیاده‌سازی نشده است.",
+    ok: "اتصال تمرین ثبت شد.",
   });
+}
+
+/** ثبت برنامه‌ی کامل توانبخشی شناختی: ۱۲ جلسه‌ی متوالی (هر جلسه یک تخصیص TRAINING). */
+export async function assignTrainingProgram(form: FormData) {
+  const participantId = trimmed(form, "participantId", 60);
+  const participant = await db.researchParticipant.findUnique({ where: { id: participantId } });
+  if (!participant) back("/research/panel", { error: "شرکت‌کننده یافت نشد." });
+  const { user } = await requireStudyManager(participant.studyId);
+  let created = 0;
+  for (let sessionNo = 1; sessionNo <= TRAINING_SESSIONS_TOTAL; sessionNo++) {
+    const existing = await db.researchAssignment.findFirst({
+      where: { participantId, kind: "TRAINING", programCode: TRAINING_PROGRAM_CODE, sessionNo },
+      select: { id: true },
+    });
+    if (!existing) {
+      await db.researchAssignment.create({
+        data: {
+          studyId: participant.studyId,
+          participantId,
+          kind: "TRAINING",
+          taskKey: TRAINING_PROGRAM_CODE,
+          programCode: TRAINING_PROGRAM_CODE,
+          sessionNo,
+          order: sessionNo,
+          status: "ASSIGNED",
+        },
+      });
+      created++;
+    }
+  }
+  await audit(user.id, "research.training.assign", {
+    targetType: "ResearchParticipant",
+    targetId: participantId,
+    meta: { programCode: TRAINING_PROGRAM_CODE, sessions: TRAINING_SESSIONS_TOTAL, created },
+  });
+  revalidatePath(`/research/panel/studies/${participant.studyId}`);
+  back(`/research/panel/studies/${participant.studyId}`, {
+    ok: `برنامه‌ی تمرین شناختی ثبت شد؛ ${created} جلسه‌ی جدید افزوده شد (مجموع ${TRAINING_SESSIONS_TOTAL} جلسه).`,
+  });
+}
+
+export async function startTrainingSession(form: FormData) {
+  const assignmentId = trimmed(form, "assignmentId", 60);
+  const user = await requireUser("/research");
+  const assignment = await db.researchAssignment.findUnique({
+    where: { id: assignmentId },
+    include: { participant: true },
+  });
+  if (!assignment || assignment.kind !== "TRAINING") {
+    redirect("/research?error=" + encodeURIComponent("جلسه‌ی تمرین یافت نشد."));
+  }
+  if (assignment.participant.userId !== user.id && user.role !== "ADMIN") {
+    redirect("/research?error=" + encodeURIComponent("این جلسه به حساب شما مربوط نیست."));
+  }
+  if (assignment.status === "COMPLETED") {
+    back("/research", { error: "این جلسه‌ی تمرین قبلاً تکمیل شده است." });
+  }
+  if (assignment.status !== "IN_PROGRESS") {
+    await db.researchAssignment.update({
+      where: { id: assignmentId },
+      data: { status: "IN_PROGRESS", startedAt: new Date(), completedAt: null, scoreMain: null },
+    });
+    await audit(user.id, "research.training.start", { targetType: "ResearchAssignment", targetId: assignmentId });
+  }
+  revalidatePath("/research");
+  redirect(`/research/training/${assignmentId}`);
+}
+
+export async function completeTrainingSession(form: FormData) {
+  const assignmentId = trimmed(form, "assignmentId", 60);
+  const user = await requireUser("/research");
+  const assignment = await db.researchAssignment.findUnique({
+    where: { id: assignmentId },
+    include: { participant: true },
+  });
+  if (!assignment || assignment.kind !== "TRAINING") {
+    redirect("/research?error=" + encodeURIComponent("جلسه‌ی تمرین یافت نشد."));
+  }
+  if (assignment.participant.userId !== user.id && user.role !== "ADMIN") {
+    redirect("/research?error=" + encodeURIComponent("این جلسه به حساب شما مربوط نیست."));
+  }
+  if (assignment.status !== "IN_PROGRESS") {
+    back("/research", { error: "این جلسه در حال اجرا نیست و قابل تکمیل نیست." });
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed(form, "metricsJson", 60_000));
+  } catch {
+    back("/research", { error: "داده‌ی نتیجه‌ی تمرین معتبر نیست." });
+  }
+  const validation = validateTrainingMetrics(parsed);
+  if (!validation.ok) {
+    back("/research", { error: "داده‌ی نتیجه‌ی تمرین با ساختار مورد انتظار همخوان نیست." });
+  }
+  await db.researchAssignment.update({
+    where: { id: assignmentId },
+    data: {
+      status: "COMPLETED",
+      scoreMain: validation.score,
+      metricsJson: JSON.stringify(validation.metrics),
+      completedAt: new Date(),
+    },
+  });
+  await audit(user.id, "research.training.complete", {
+    targetType: "ResearchAssignment",
+    targetId: assignmentId,
+    meta: { score: validation.score },
+  });
+  revalidatePath("/research");
+  back("/research", { ok: "جلسه‌ی تمرین شناختی تکمیل و ثبت شد. آفرین!" });
 }
 
 export async function startResearchRun(form: FormData) {

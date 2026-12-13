@@ -177,18 +177,22 @@ export default async function ResearchSessionPage({
       </div>
 
       {training.length > 0 && (
-        <section className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-5">
-          <h2 className="font-extrabold text-slate-700">فعالیت‌های تمرینی آینده</h2>
+        <section className="rounded-2xl border border-brand-100 bg-brand-50/50 p-5">
+          <h2 className="font-extrabold text-slate-800">جلسات تمرین شناختی</h2>
           <p className="mt-1 text-sm text-slate-600">
-            این فعالیت‌ها در مدل تخصیص ثبت شده‌اند اما اجرای تمرین درمانی در نسخه‌ی فعلی پیاده‌سازی نشده است و نمره‌ی ارزیابی به آن وابسته نیست.
+            تمرین‌های شناختی بین ارزیابی پیش‌آزمون و پس‌آزمون انجام می‌شوند و در صفحه‌ی اصلی پژوهش قابل اجرا هستند؛ نمره‌ی ارزیابی فقط از آزمون‌های رسمی CPT/VS/SST محاسبه می‌شود.
           </p>
           <ul className="mt-3 list-inside list-disc text-sm text-slate-700">
             {training.map((assignment) => (
               <li key={assignment.id}>
-                {assignment.programCode ?? assignment.taskKey} — جلسه {toPersianDigits(assignment.sessionNo ?? 0)}
+                {assignment.programCode ?? assignment.taskKey} — جلسه {toPersianDigits(assignment.sessionNo ?? 0)} —{" "}
+                {assignment.status === "COMPLETED" ? "تکمیل‌شده" : assignment.status === "IN_PROGRESS" ? "در حال اجرا" : assignment.status}
               </li>
             ))}
           </ul>
+          <Link href="/research" className="mt-3 inline-block rounded-xl bg-brand-600 px-4 py-2 text-sm font-bold text-white">
+            رفتن به جلسات تمرین
+          </Link>
         </section>
       )}
 

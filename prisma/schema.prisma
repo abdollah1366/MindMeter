@@ -1280,8 +1280,12 @@ model ResearchAssignment {
   sessionNo     Int?
   /// ASSIGNED | IN_PROGRESS | COMPLETED | INCOMPLETE
   status        String              @default("ASSIGNED")
-  createdAt     DateTime            @default(now())
+  startedAt     DateTime?
   completedAt   DateTime?
+  /// نتیجه‌ی جلسه‌ی تمرین (برای ارزیابی از ResearchRun استفاده می‌شود)
+  scoreMain     Float?
+  metricsJson   String              @default("{}")
+  createdAt     DateTime            @default(now())
 
   runs ResearchRun[]
 

@@ -20,6 +20,7 @@ import {
   layoutForLevel,
 } from "../src/lib/research-plan";
 import {
+  aPrime,
   inverseNormalCdf,
   nearestRankPercentile,
   scoreCpt,
@@ -37,6 +38,15 @@ import {
   SUMMARY_HEADERS,
 } from "../src/lib/research-export";
 import { sanitizeClientEvent, sanitizeEventBatch } from "../src/lib/research-events";
+import {
+  TRAINING_EXERCISES,
+  makeDigitSequence,
+  makeGoNoGoTrials,
+  makeNBackStimuli,
+  makeStroopTrials,
+  makeSwitchTrials,
+  validateTrainingMetrics,
+} from "../src/lib/research-training";
 
 const config = normalizeProtocolConfig(DEFAULT_RESEARCH_PROTOCOL);
 
@@ -433,5 +443,72 @@ describe("نمره‌دهی یکپارچه", () => {
     assert.equal(scoreResearchRun("cpt", [], config, cptPlan).qualityStatus, "INVALID");
     assert.equal(scoreResearchRun("vs", [], config, vsPlan).qualityStatus, "INVALID");
     assert.equal(scoreResearchRun("sst", [], config, sstPlan).qualityStatus, "INVALID");
+  });
+});
+
+describe("شاخص A′ و برنامه‌ی تمرین شناختی", () => {
+  it("A′ برای تشخیص بی‌نقص ۱، تصادفی ۰٫۵ و بینابینی بین این دو است", () => {
+    assert.equal(aPrime(1, 0), 1);
+    assert.ok(Math.abs((aPrime(0.5, 0.5) as number) - 0.5) < 1e-9);
+    assert.ok(Math.abs((aPrime(0.9, 0.1) as number) - 0.9444444444444445) < 1e-9);
+    assert.ok((aPrime(0.2, 0.8) as number) < 0.5);
+    assert.equal(aPrime(Number.NaN, 0.5), null);
+  });
+
+  it("شاخص A′ در نمره‌ی CPT گزارش می‌شود", () => {
+    const events: ResearchRawEvent[] = [];
+    let sequence = 1;
+    for (let i = 0; i < 18; i++) events.push(cptEvent(sequence++, true, true));
+    events.push(cptEvent(sequence++, true, false));
+    events.push(cptEvent(sequence++, true, false));
+    for (let i = 0; i < 10; i++) events.push(cptEvent(sequence++, false, true));
+    for (let i = 0; i < 90; i++) events.push(cptEvent(sequence++, false, false));
+    const score = scoreCpt(events, config.tasks.cpt);
+    assert.equal(score.qualityStatus, "OK");
+    assert.ok(typeof score.metrics.aPrime === "number");
+    assert.ok((score.metrics.aPrime as number) > 0.85 && (score.metrics.aPrime as number) < 0.98);
+  });
+
+  it("سازنده‌های توالی تمرین قطعی‌اند و قاعده‌های هر تمرین را رعایت می‌کنند", () => {
+    const nb = makeNBackStimuli(2, 40, "nb-test");
+    assert.deepEqual(nb, makeNBackStimuli(2, 40, "nb-test"));
+    for (let i = 2; i < nb.length; i++) {
+      assert.equal(nb[i].isMatch, nb[i].cell === nb[i - 2].cell);
+    }
+    assert.ok(nb.some((trial) => trial.isMatch));
+    assert.ok(makeStroopTrials(30, "st", 0.8).every((trial) => trial.congruent === (trial.word.key === trial.ink.key)));
+    assert.equal(makeGoNoGoTrials(100, "gng", 0.2).filter((trial) => trial.stimulus === "nogo").length, 20);
+    const sw = makeSwitchTrials(48, "sw-test");
+    assert.equal(sw[0].rule, "color");
+    assert.equal(sw[12].rule, "shape");
+    assert.equal(sw[24].rule, "color");
+    assert.ok(sw.every((trial) => trial.correctKey === (trial.rule === "color" ? trial.color : trial.shape)));
+    assert.equal(makeDigitSequence(5, "ds").length, 5);
+    assert.deepEqual(makeDigitSequence(5, "ds"), makeDigitSequence(5, "ds"));
+  });
+
+  it("هر ۶ تمرین پروپوزال در سه بلوک تعریف شده‌اند", () => {
+    assert.equal(TRAINING_EXERCISES.length, 6);
+    assert.deepEqual(
+      [...new Set(TRAINING_EXERCISES.map((item) => item.block))].sort(),
+      [1, 2, 3],
+    );
+  });
+
+  it("اعتبارسنجی نتیجه‌ی تمرین، تمرین ناشناخته و تعداد نامعتبر را رد می‌کند", () => {
+    const ok = validateTrainingMetrics({
+      "attention-sustained": { trials: 36, correct: 30, meanRtMs: 520, levelReached: 2 },
+      "inhibition-gonogo": { trials: 40, correct: 40 },
+      durationMs: 900000,
+    });
+    assert.equal(ok.ok, true);
+    if (ok.ok) {
+      assert.ok(Math.abs(ok.score - ((30 / 36 + 1) / 2) * 100) < 0.01);
+      assert.equal(ok.metrics["attention-sustained"]?.levelReached, 2);
+    }
+    assert.equal(validateTrainingMetrics({ "unknown-ex": { trials: 1, correct: 1 } }).ok, false);
+    assert.equal(validateTrainingMetrics({ "wm-nback": { trials: 5, correct: 9 } }).ok, false);
+    assert.equal(validateTrainingMetrics({}).ok, false);
+    assert.equal(validateTrainingMetrics(null).ok, false);
   });
 });

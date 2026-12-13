@@ -22,6 +22,7 @@ import {
   addResearchMember,
   assignResearchTasks,
   assignTrainingHook,
+  assignTrainingProgram,
   createResearchParticipant,
   createResearchSession,
   saveResearchProtocol,
@@ -77,7 +78,7 @@ export default async function ResearchStudyPage({
               },
             },
           },
-          assignments: { where: { kind: "TRAINING" }, orderBy: { createdAt: "desc" } },
+          assignments: { where: { kind: "TRAINING" }, orderBy: [{ sessionNo: "asc" }, { createdAt: "asc" }] },
         },
         orderBy: { createdAt: "asc" },
       },
@@ -303,16 +304,44 @@ export default async function ResearchStudyPage({
                   </form>
                   <form action={assignTrainingHook} className="flex gap-2 md:col-span-2">
                     <input type="hidden" name="participantId" value={participant.id} />
-                    <input name="programCode" placeholder="کد برنامه‌ی تمرین آینده" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                    <input name="programCode" placeholder="کد برنامه‌ی تمرین سفارشی" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
                     <input type="number" name="sessionNo" min={1} defaultValue={1} className="w-24 rounded-xl border border-slate-300 px-3 py-2 text-sm" />
                     <button type="submit" className="whitespace-nowrap rounded-xl border border-slate-300 px-3 py-2 text-xs">اتصال تمرین</button>
+                  </form>
+                  <form action={assignTrainingProgram} className="flex items-center gap-2 md:col-span-2">
+                    <input type="hidden" name="participantId" value={participant.id} />
+                    <button type="submit" className="rounded-xl bg-brand-600 px-3 py-2 text-xs font-bold text-white hover:bg-brand-700">
+                      ثبت برنامه‌ی ۱۲ جلسه‌ای تمرین شناختی
+                    </button>
+                    <span className="text-[11px] text-slate-500">برای هر دو گروه یکسان است (۱۲ جلسه، ۳ جلسه در هفته).</span>
                   </form>
                 </div>
               )}
 
               {participant.assignments.length > 0 && (
                 <div className="mt-2 rounded-xl bg-slate-50 p-2 text-xs text-slate-600">
-                  اتصال‌های تمرین آینده: {participant.assignments.map((item) => `${item.programCode ?? item.taskKey} (جلسه ${toPersianDigits(item.sessionNo ?? 0)})`).join("، ")}
+                  <span className="font-bold text-slate-700">
+                    تمرین شناختی: {toPersianDigits(participant.assignments.filter((item) => item.status === "COMPLETED").length)} از {toPersianDigits(participant.assignments.length)} جلسه تکمیل شده
+                  </span>
+                  <span className="mt-1 flex flex-wrap gap-1">
+                    {participant.assignments.map((item) => (
+                      <span
+                        key={item.id}
+                        className={`rounded-full px-1.5 py-0.5 ${
+                          item.status === "COMPLETED"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : item.status === "IN_PROGRESS"
+                              ? "bg-amber-100 text-amber-800"
+                              : item.status === "INCOMPLETE"
+                                ? "bg-rose-100 text-rose-700"
+                                : "bg-white ring-1 ring-slate-200"
+                        }`}
+                      >
+                        {item.programCode ?? item.taskKey} ـ جلسه {toPersianDigits(item.sessionNo ?? 0)}
+                        {item.status === "COMPLETED" && item.scoreMain != null ? ` ـ ${toPersianDigits(Math.round(item.scoreMain * 10) / 10)}٪` : ""}
+                      </span>
+                    ))}
+                  </span>
                 </div>
               )}
 

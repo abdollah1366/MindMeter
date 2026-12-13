@@ -379,6 +379,50 @@ async function main() {
         });
       }
     }
+
+    // برنامه‌ی تمرین شناختی: ۱۲ جلسه برای هر شرکت‌کننده (بین PRE و POST)
+    for (let sessionNo = 1; sessionNo <= 12; sessionNo++) {
+      let training = await db.researchAssignment.findFirst({
+        where: { participantId: participant.id, kind: "TRAINING", programCode: "REHAB12", sessionNo },
+      });
+      if (!training) {
+        training = await db.researchAssignment.create({
+          data: {
+            studyId: study.id,
+            participantId: participant.id,
+            kind: "TRAINING",
+            taskKey: "REHAB12",
+            programCode: "REHAB12",
+            sessionNo,
+            order: sessionNo,
+            status: "ASSIGNED",
+          },
+        });
+      }
+      // برای دو شرکت‌کننده‌ی اول، چهار جلسه‌ی نخست تکمیل‌شده‌ی مصنوعی ثبت می‌شود.
+      if (withRuns && index < 2 && sessionNo <= 4 && training.status !== "COMPLETED") {
+        const metrics = {
+          "attention-sustained": { trials: 36, correct: 30 + sessionNo, accuracy: (30 + sessionNo) / 36, meanRtMs: 520, levelReached: 1 },
+          "attention-selective": { trials: 24, correct: 19 + sessionNo, accuracy: (19 + sessionNo) / 24, meanRtMs: 640, levelReached: 1 },
+          "wm-nback": { trials: 20, correct: 15 + sessionNo, accuracy: (15 + sessionNo) / 20, meanRtMs: null, levelReached: 1 },
+          "wm-digit-span": { trials: 8, correct: 4 + sessionNo, accuracy: (4 + sessionNo) / 8, meanRtMs: null, levelReached: 4 },
+          "inhibition-gonogo": { trials: 40, correct: 34 + sessionNo, accuracy: (34 + sessionNo) / 40, meanRtMs: 410, levelReached: 1 },
+          "flexibility-switch": { trials: 48, correct: 36 + sessionNo, accuracy: (36 + sessionNo) / 48, meanRtMs: 780, levelReached: 1 },
+          durationMs: 1500000,
+        };
+        const score = Math.round(Object.values(metrics).filter((v) => typeof v === "object").reduce((sum, v) => sum + (v as { accuracy: number }).accuracy, 0) / 6 * 10000) / 100;
+        await db.researchAssignment.update({
+          where: { id: training.id },
+          data: {
+            status: "COMPLETED",
+            scoreMain: score,
+            metricsJson: JSON.stringify(metrics),
+            startedAt: utcDaysAgo(28 - sessionNo * 2),
+            completedAt: new Date(Date.now() - (28 - sessionNo * 2) * 86400_000),
+          },
+        });
+      }
+    }
   }
 
   console.log("✅ داده‌ی نمایشی پژوهش آماده شد.");

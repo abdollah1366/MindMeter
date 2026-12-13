@@ -128,6 +128,21 @@ function quality(reasons: string[], warnings: string[]): { status: ResearchQuali
   return { status: "OK", reason: "" };
 }
 
+/** شاخص حساسیت ناپارامتریک A′ (گیلر): بین ۰٫۵ (تصادفی) و ۱ (بی‌نقص). */
+export function aPrime(hitRate: number, faRate: number): number | null {
+  if (!Number.isFinite(hitRate) || !Number.isFinite(faRate)) return null;
+  const h = Math.min(1, Math.max(0, hitRate));
+  const f = Math.min(1, Math.max(0, faRate));
+  if (h >= f) {
+    const denom = 4 * h * (1 - f);
+    if (denom === 0) return h === 1 && f === 0 ? 1 : 0.5;
+    return 0.5 + ((h - f) * (1 + h - f)) / denom;
+  }
+  const denom = 4 * f * (1 - h);
+  if (denom === 0) return 0.5;
+  return 0.5 - ((f - h) * (1 + f - h)) / denom;
+}
+
 export function scoreCpt(events: ResearchRawEvent[], config: CptConfig): ResearchScore {
   const all = formal(events, "TRIAL");
   const valid = all.filter((event) => !excluded(event, config));
@@ -168,11 +183,14 @@ export function scoreCpt(events: ResearchRawEvent[], config: CptConfig): Researc
   if (removed > 0 && !reasons.length) warnings.push(`${removed} کوشش به دلیل پرچم کیفیت از نمره کنار گذاشته شد`);
 
   let dPrime: number | null = null;
+  let aValue: number | null = null;
   if (!reasons.length) {
-    // اصلاح log-linear برای نرخ‌های صفر/یک
+    // اصلاح log-linear برای نرخ‌های صفر/یک؛ A′ شاخص اصلی RVP طبق پروپوزال است
     const h = (hits + 0.5) / (validTargets + 1);
     const f = (falseAlarms + 0.5) / (validNonTargets + 1);
     dPrime = round(inverseNormalCdf(h) - inverseNormalCdf(f));
+    const a = aPrime(h, f);
+    aValue = a == null ? null : round(a);
   }
 
   const q = quality(reasons, warnings);
@@ -185,6 +203,7 @@ export function scoreCpt(events: ResearchRawEvent[], config: CptConfig): Researc
     validNonTargets,
     omissionRate: validTargets ? round(misses / validTargets) : null,
     falseAlarmRate: validNonTargets ? round(falseAlarms / validNonTargets) : null,
+    aPrime: aValue,
     medianHitRtMs: median(hitRts) == null ? null : round(median(hitRts) as number),
     excludedEvents: removed,
     totalTrials: all.length,
