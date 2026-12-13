@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="تصویر تمرینی رنگی شامل شکل‌های هندسی">
+  <title>تصویر تمرینی رنگی — فقط برای تمرین لمس و نقاشی</title>
+  <rect width="800" height="450" fill="#fef9c3"/>
+  <circle cx="150" cy="130" r="75" fill="#ef4444"/>
+  <rect x="300" y="55" width="150" height="150" rx="18" fill="#3b82f6"/>
+  <polygon points="600,60 645,150 740,150 665,205 695,295 600,240 505,295 535,205 460,150 555,150" fill="#facc15" stroke="#b45309" stroke-width="6"/>
+  <polygon points="140,300 260,300 200,410" fill="#22c55e"/>
+  <rect x="330" y="285" width="170" height="110" rx="55" fill="#a855f7"/>
+  <circle cx="650" cy="340" r="55" fill="#ec4899"/>
+  <circle cx="650" cy="340" r="28" fill="#ffffff"/>
+</svg>

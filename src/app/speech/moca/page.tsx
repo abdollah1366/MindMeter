@@ -115,6 +115,14 @@ export default async function MocaPage() {
               {mode.gate.allowed ? "مجاز" : "غیرفعال"}
             </p>
             <p className="mt-2 text-xs leading-5 text-slate-500">{mode.gate.reason}</p>
+            {mode.key === "RESEARCH_DEMO" && mode.gate.allowed && (
+              <Link
+                href="/speech/moca/demo"
+                className="mt-3 inline-block min-h-12 rounded-xl bg-brand-600 px-4 py-3 text-base font-bold text-white hover:bg-brand-700"
+              >
+                ورود به محیط نمایشی
+              </Link>
+            )}
           </div>
         ))}
       </section>

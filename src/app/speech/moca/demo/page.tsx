@@ -1,0 +1,46 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { db } from "@/lib/db";
+import MocaAssessmentFlow from "@/components/moca/MocaAssessmentFlow";
+
+export const metadata: Metadata = {
+  title: "محیط نمایشی ارزیابی شناختی مونترال (موکا)",
+  description: "محیط نمایشی فاز ۲ آزمون MoCA: رابط کاربری، بررسی دستگاه و موتور محرک دیجیتال. فاقد اعتبار بالینی.",
+  robots: { index: false, follow: false },
+};
+
+export default async function MocaDemoPage() {
+  const assessment = await db.speechAssessment.findUnique({
+    where: { slug: "moca" },
+    select: { published: true, status: true },
+  });
+  if (!assessment?.published || (assessment.status !== "IN_DEVELOPMENT" && assessment.status !== "AVAILABLE")) {
+    notFound();
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-5">
+      <nav aria-label="مسیر" className="flex flex-wrap gap-2 text-sm text-slate-500">
+        <Link href="/speech" className="hover:text-brand-600">
+          ارزیابی گفتار و زبان
+        </Link>
+        <span aria-hidden>/</span>
+        <Link href="/speech/moca" className="hover:text-brand-600">
+          ارزیابی شناختی مونترال (موکا)
+        </Link>
+        <span aria-hidden>/</span>
+        <span className="text-slate-700">محیط نمایشی</span>
+      </nav>
+
+      <header className="rounded-3xl bg-gradient-to-bl from-brand-600 via-brand-700 to-calm-700 px-6 py-6 text-white">
+        <h1 className="text-2xl font-extrabold">محیط نمایشی ارزیابی شناختی مونترال</h1>
+        <p className="mt-1 text-sm leading-7 text-brand-100/90">
+          رابط کاربری و موتور محرک دیجیتال (فاز ۲) — محرک‌ها ساختگی‌اند، چیزی ذخیره نمی‌شود و نتیجه‌ی بالینی ندارد.
+        </p>
+      </header>
+
+      <MocaAssessmentFlow />
+    </div>
+  );
+}

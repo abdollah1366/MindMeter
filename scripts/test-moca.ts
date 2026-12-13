@@ -41,6 +41,29 @@ import {
   canAdministerMocaAsSpecialist,
   canReviewMocaSession,
 } from "../src/lib/moca/access";
+import {
+  DEMO_STIMULUS_ASSETS,
+  PRACTICE_ILLUSTRATION_ASSET,
+  canPromoteStimulusToClinical,
+  isClinicallyUsableStimulus,
+  mocaStimulusId,
+  validateStimulusAsset,
+  type MocaStimulusAsset,
+} from "../src/lib/moca/assets";
+import {
+  computeDrawingStats,
+  normalizeDrawingPoint,
+  validateMocaDrawingCapture,
+  type MocaStroke,
+} from "../src/lib/moca/drawing";
+import {
+  INITIAL_MOCHA_FLOW_STATE,
+  MOCHA_FLOW_STEPS,
+  canAdvanceMocaFlow,
+  evaluateMocaDevice,
+  mocaFlowStepIndex,
+  nextMocaFlowStep,
+} from "../src/lib/moca/flow";
 
 const config = DEFAULT_MOCHA_SCORING_CONFIG;
 
@@ -290,5 +313,203 @@ describe("کنترل دسترسی", () => {
     assert.equal(canAdministerMocaAsSpecialist({ userId: "spec-1", role: "PSYCHOLOGIST", isApprovedSpecialist: false }), false);
     assert.equal(canAdministerMocaAsSpecialist({ userId: "patient-1", role: "PATIENT" }), false);
     assert.equal(canAdministerMocaAsSpecialist({ userId: "admin-1", role: "ADMIN" }), true);
+  });
+});
+
+describe("فاز ۲: دارایی‌های محرک و ایمنی محتوا", () => {
+  const authorizedImage: MocaStimulusAsset = {
+    stimulusId: "moca-fa-1.0.0-clock",
+    assessmentVersion: "fa-1.0.0",
+    itemKey: "clock-drawing",
+    kind: "image-png",
+    path: "/moca-assets/clinical/clock.png",
+    displayWidth: 1200,
+    displayHeight: 900,
+    licenseStatus: "AUTHORIZED",
+    approvedForClinicalUse: true,
+    area: "clinical",
+    contentHash: "a".repeat(64),
+    generated: false,
+    altTextFa: "محرک مجاز",
+  };
+
+  it("همه‌ی دارایی‌های نمایشی فاز ۱ معتبر و غیرقابل استفاده‌ی بالینی‌اند", () => {
+    assert.equal(DEMO_STIMULUS_ASSETS.length, 29);
+    for (const asset of DEMO_STIMULUS_ASSETS) {
+      assert.equal(validateStimulusAsset(asset).ok, true, asset.stimulusId);
+      assert.equal(isClinicallyUsableStimulus(asset), false);
+      assert.equal(asset.path, null);
+    }
+    assert.equal(mocaStimulusId("fa-demo-1.0.0", "naming-1"), "moca-fa-demo-1.0.0-naming-1");
+  });
+
+  it("دارایی مجاز بالینی با مسیر و هش درست عبور می‌کند", () => {
+    assert.equal(validateStimulusAsset(authorizedImage).ok, true);
+    assert.equal(isClinicallyUsableStimulus(authorizedImage), true);
+    assert.equal(canPromoteStimulusToClinical(authorizedImage, "LIC-1").allowed, true);
+  });
+
+  it("تصویر تولیدشده هرگز بالینی نمی‌شود (ضد استفاده‌ی تصادفی سرمایه‌ای)", () => {
+    const generated: MocaStimulusAsset = { ...authorizedImage, generated: true };
+    assert.equal(validateStimulusAsset(generated).ok, false);
+    assert.equal(isClinicallyUsableStimulus(generated), false);
+    const gate = canPromoteStimulusToClinical(generated, "LIC-1");
+    assert.equal(gate.allowed, false);
+    assert.match(gate.reason, /تولیدشده/);
+  });
+
+  it("مسیر خارج از پوشه‌ی ناحیه، دور زدن با .. و پسوند ناهمخوان رد می‌شود", () => {
+    assert.equal(validateStimulusAsset({ ...authorizedImage, path: "/moca-assets/demo/clock.png" }).ok, false);
+    assert.equal(validateStimulusAsset({ ...authorizedImage, path: "/moca-assets/clinical/../demo/clock.png" }).ok, false);
+    assert.equal(validateStimulusAsset({ ...authorizedImage, path: "/moca-assets/clinical/clock.webp" }).ok, false);
+    assert.equal(validateStimulusAsset({ ...authorizedImage, contentHash: "xyz" }).ok, false);
+    assert.equal(validateStimulusAsset({ ...authorizedImage, displayWidth: 0 }).ok, false);
+  });
+
+  it("محتوای نمایشی در پوشه‌ی clinical یا با تأیید بالینی رد می‌شود", () => {
+    const demo = DEMO_STIMULUS_ASSETS[0];
+    assert.equal(validateStimulusAsset({ ...demo, area: "clinical" }).ok, false);
+    assert.equal(validateStimulusAsset({ ...demo, approvedForClinicalUse: true }).ok, false);
+    // تصویر تمرینی رنگی: معتبر است ولی بالینی نیست
+    assert.equal(validateStimulusAsset(PRACTICE_ILLUSTRATION_ASSET).ok, true);
+    assert.equal(isClinicallyUsableStimulus(PRACTICE_ILLUSTRATION_ASSET), false);
+    assert.equal(canPromoteStimulusToClinical(PRACTICE_ILLUSTRATION_ASSET, "LIC-1").allowed, false);
+  });
+
+  it("ارتقای بالینی بدون مجوز یا ارجاع مجوز رد می‌شود", () => {
+    const pending: MocaStimulusAsset = { ...authorizedImage, licenseStatus: "PENDING", approvedForClinicalUse: false };
+    assert.equal(canPromoteStimulusToClinical(pending, "LIC-1").allowed, false);
+    assert.equal(canPromoteStimulusToClinical(authorizedImage, null).allowed, false);
+    assert.equal(canPromoteStimulusToClinical(authorizedImage, "").allowed, false);
+  });
+});
+
+describe("فاز ۲: مدل نقاشی دیجیتال", () => {
+  it("نرمال‌سازی مختصات و فشار را کلمپ می‌کند", () => {
+    const point = normalizeDrawingPoint(150, 50, { left: 100, top: 50, width: 200, height: 100 }, 250, 0);
+    assert.deepEqual(point, { x: 0.25, y: 0, t: 250, pressure: 0.5 });
+    const beyond = normalizeDrawingPoint(1000, 50, { left: 0, top: 0, width: 200, height: 100 }, 10, 2);
+    assert.equal(beyond.x, 1.5);
+    assert.equal(beyond.pressure, 1);
+  });
+
+  it("آمار نقاشی: ضربه، برداشتن قلم، پاک‌کن و مدت جداگانه شمرده می‌شوند", () => {
+    const strokes: MocaStroke[] = [
+      { kind: "draw", points: [{ x: 0.1, y: 0.1, t: 0, pressure: 0.5 }, { x: 0.2, y: 0.2, t: 100, pressure: 0.6 }] },
+      { kind: "draw", points: [{ x: 0.3, y: 0.3, t: 300, pressure: 0.5 }] },
+      { kind: "erase", points: [{ x: 0.15, y: 0.15, t: 500, pressure: 0.5 }] },
+    ];
+    const stats = computeDrawingStats(strokes);
+    assert.equal(stats.drawStrokeCount, 2);
+    assert.equal(stats.penLiftCount, 2);
+    assert.equal(stats.erasureStrokeCount, 1);
+    assert.equal(stats.totalPoints, 4);
+    assert.equal(stats.durationMs, 500);
+    assert.equal(stats.averagePointsPerDrawStroke, 2);
+    assert.equal(computeDrawingStats([]).averagePointsPerDrawStroke, null);
+  });
+
+  it("اعتبارسنجی کپچر: زمان نزولی و مختصه‌ی خارج از بازه رد می‌شود", () => {
+    const ok = validateMocaDrawingCapture({
+      strokes: [{ kind: "draw", points: [{ x: 0.1, y: 0.2, t: 0, pressure: 0.7 }, { x: 0.3, y: 0.4, t: 120, pressure: 0.8 }] }],
+      widthPx: 800,
+      heightPx: 600,
+      durationMs: 120,
+      imagePngDataUrl: "data:image/png;base64,AAAA",
+    });
+    assert.equal(ok.ok, true);
+    assert.equal(
+      validateMocaDrawingCapture({
+        strokes: [{ kind: "draw", points: [{ x: 0.1, y: 0.2, t: 100, pressure: 0.5 }, { x: 0.2, y: 0.2, t: 50, pressure: 0.5 }] }],
+        widthPx: 800,
+        heightPx: 600,
+      }).ok,
+      false,
+    );
+    assert.equal(
+      validateMocaDrawingCapture({
+        strokes: [{ kind: "draw", points: [{ x: 2, y: 0.2, t: 0, pressure: 0.5 }] }],
+        widthPx: 800,
+        heightPx: 600,
+      }).ok,
+      false,
+    );
+  });
+});
+
+describe("فاز ۲: جریان اجرا و سازگاری دستگاه", () => {
+  it("ترتیب صفحه‌ها همان زنجیره‌ی استاندارد است", () => {
+    assert.deepEqual([...MOCHA_FLOW_STEPS], [
+      "welcome",
+      "consent",
+      "device-check",
+      "mic-check",
+      "speaker-check",
+      "practice",
+      "execution",
+      "completion",
+    ]);
+    assert.equal(nextMocaFlowStep("consent"), "device-check");
+    assert.equal(nextMocaFlowStep("completion"), null);
+    assert.equal(mocaFlowStepIndex("execution"), 6);
+  });
+
+  it("گارد هر صفحه عبور بدون شرط قبلی را می‌بندد", () => {
+    const state = { ...INITIAL_MOCHA_FLOW_STATE };
+    assert.equal(canAdvanceMocaFlow("welcome", state), true);
+    assert.equal(canAdvanceMocaFlow("consent", state), false);
+    assert.equal(canAdvanceMocaFlow("device-check", state), false);
+    assert.equal(canAdvanceMocaFlow("mic-check", state), false);
+    assert.equal(canAdvanceMocaFlow("speaker-check", state), false);
+    assert.equal(canAdvanceMocaFlow("practice", state), false);
+
+    state.consentGranted = true;
+    assert.equal(canAdvanceMocaFlow("consent", state), true);
+    state.deviceChecked = true;
+    state.micResult = "skip";
+    assert.equal(canAdvanceMocaFlow("mic-check", state), true);
+    state.speakerHeard = true;
+    state.practiceDone = true;
+    assert.equal(canAdvanceMocaFlow("practice", state), true);
+    assert.equal(canAdvanceMocaFlow("completion", state), false);
+  });
+
+  it("ارزیابی دستگاه: آماده، هشدار و نامناسب درست تشخیص داده می‌شود", () => {
+    const good = evaluateMocaDevice({
+      hasTouch: true,
+      hasFinePointer: true,
+      screenWidth: 1024,
+      screenHeight: 768,
+      hasWebAudio: true,
+      hasGetUserMedia: true,
+      hasCanvas: true,
+    });
+    assert.equal(good.ready, true);
+    assert.equal(good.failureCount, 0);
+
+    const noCanvas = evaluateMocaDevice({
+      hasTouch: true,
+      hasFinePointer: false,
+      screenWidth: 800,
+      screenHeight: 600,
+      hasWebAudio: true,
+      hasGetUserMedia: false,
+      hasCanvas: false,
+    });
+    assert.equal(noCanvas.ready, false);
+    assert.ok(noCanvas.failureCount >= 1);
+
+    const small = evaluateMocaDevice({
+      hasTouch: false,
+      hasFinePointer: true,
+      screenWidth: 320,
+      screenHeight: 480,
+      hasWebAudio: false,
+      hasGetUserMedia: true,
+      hasCanvas: true,
+    });
+    assert.equal(small.ready, true);
+    assert.ok(small.warningCount >= 1);
+    assert.ok(small.items.some((item) => item.key === "screen" && item.status === "fail"));
   });
 });
