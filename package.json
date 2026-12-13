@@ -34,6 +34,8 @@
     "postinstall": "prisma generate",
     "db:seed": "tsx prisma/seed.ts",
     "seed:research": "tsx scripts/seed-research.ts",
+    "test:moca": "node --import tsx --test scripts/test-moca.ts",
+    "seed:moca": "tsx scripts/seed-moca.ts",
     "speech:activate": "tsx scripts/activate-speech.ts",
     "vapid": "web-push generate-vapid-keys"
   },

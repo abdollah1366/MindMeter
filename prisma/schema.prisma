@@ -60,6 +60,16 @@ model User {
   clinicianRuns ClinicianTestRun[]
   /// نتایج ارزیابیهای گفتار و زبان (فقط داده عددی، بدون فایل صوتی)
   speechResults SpeechResult[]
+  /// جلسه‌های MoCA که این کاربر بیمار آن‌هاست
+  mocaSessionsAsPatient    MocaSession[]       @relation("MocaPatient")
+  /// جلسه‌های MoCA که این کاربر متخصص/مجری آن‌هاست
+  mocaSessionsAsSpecialist MocaSession[]       @relation("MocaSpecialist")
+  /// رویدادهای بازبینی ثبت‌شده توسط این کاربر
+  mocaReviewLogs           MocaReviewLog[]     @relation("MocaReviewActor")
+  /// ارزیابی‌های هوش مصنوعی بازبینی‌شده توسط این کاربر
+  mocaAiReviews            MocaAiEvaluation[]  @relation("MocaAiReviewer")
+  /// نتایج نهایی MoCA نهایی‌شده توسط این کاربر
+  mocaFinalizedResults     MocaFinalResult[]   @relation("MocaFinalizer")
   /// اعتبار حساب کاربر (تومان) برای استفاده در خرید تستها و دورهها
   creditBalance Int @default(0)
   /// امتیاز باشگاه مایندمتر (بازی روزانه و رویدادها)؛ جدا از اعتبار تومانی
@@ -737,6 +747,10 @@ model Upload {
 
   /// فایل صوتی متقاضی همکاری (یک‌به‌یک)
   jobApplication JobApplication?
+  /// ضبط صوتی MoCA متصل به این فایل
+  mocaAudio   MocaAudioRecording?
+  /// تصویر نقاشی MoCA متصل به این فایل
+  mocaDrawing MocaDrawingRecord?
 
   @@index([ownerId, kind])
   @@index([kind, createdAt])
@@ -1369,5 +1383,250 @@ model ResearchEvent {
 
   @@unique([runId, clientEventId])
   @@index([runId, blockIndex, sequence])
+}
+
+/// نسخه‌ی محتوای ارزیابی MoCA (مانیفست نسخه‌دار + وضعیت مجوز).
+/// محتوای نمایشی DEMO_ONLY است و اجرای بالینی تا AUTHORIZED شدن غیرفعال می‌ماند.
+model MocaAssessmentVersion {
+  id                     String   @id @default(cuid())
+  contentVersion         String   @unique
+  language               String   @default("fa-IR")
+  /// DEMO_ONLY | PENDING | AUTHORIZED | REVOKED
+  licenseStatus          String   @default("DEMO_ONLY")
+  licenseReference       String?
+  approvedForClinicalUse Boolean  @default(false)
+  approvedForResearchUse Boolean  @default(false)
+  /// MocaContentManifest به صورت JSON (قلم‌ها، ترتیب اجرا، سقف‌ها)
+  manifestJson           String
+  /// MocaScoringConfig به صورت JSON (قواعد نسخه‌محور نمره‌دهی و اصلاح تحصیلات)
+  scoringJson            String
+  isActive               Boolean  @default(false)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  sessions MocaSession[]
+  items    MocaAssessmentItem[]
+  stimuli  MocaStimulus[]
+
+  @@index([licenseStatus, isActive])
+}
+
+/// قلم آزمون در یک نسخه‌ی محتوا؛ stimulusRef فقط در نسخه‌ی مجاز پر می‌شود.
+model MocaAssessmentItem {
+  id           String                @id @default(cuid())
+  versionId    String
+  version      MocaAssessmentVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  key          String
+  /// visuospatialExecutive | naming | registration | attention | language | abstraction | delayedRecall | orientation
+  domain       String
+  order        Int
+  maxScore     Int
+  /// scored | registration | drawing
+  kind         String                @default("scored")
+  stimulusRef  String?
+  instructionRef String?
+  createdAt    DateTime              @default(now())
+
+  responses MocaResponse[]
+
+  @@unique([versionId, key])
+  @@index([versionId, order])
+}
+
+/// محرک قلم (متن/صوت/تصویر/راهنمای نقاشی) در نسخه‌ی دارای مجوز؛ در نمایشی محتوا خالی است.
+model MocaStimulus {
+  id           String                @id @default(cuid())
+  versionId    String
+  version      MocaAssessmentVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  itemKey      String?
+  domain       String
+  /// TEXT | AUDIO | IMAGE | DRAWING_PROMPT
+  kind         String                @default("TEXT")
+  contentRef   String?
+  textFa       String                @default("")
+  altText      String                @default("")
+  licenseStatus String               @default("DEMO_ONLY")
+  createdAt    DateTime              @default(now())
+
+  @@index([versionId, domain])
+}
+
+/// جلسه‌ی اجرای MoCA برای یک بیمار با یک متخصص (وضعیت‌ها در ماشین حالت فاز ۱ تعریف می‌شوند).
+model MocaSession {
+  id                 String   @id @default(cuid())
+  patientId          String
+  patient            User     @relation("MocaPatient", fields: [patientId], references: [id], onDelete: Cascade)
+  specialistId       String?
+  specialist         User?    @relation("MocaSpecialist", fields: [specialistId], references: [id], onDelete: SetNull)
+  versionId          String
+  version            MocaAssessmentVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  /// اسنپ‌شات هنگام ایجاد جلسه
+  age                Int?
+  educationYears     Int?
+  language           String   @default("fa-IR")
+  /// SPECIALIST | AI_SUPERVISED | RESEARCH_DEMO
+  administrationMode String
+  /// PENDING | GRANTED | DECLINED | WITHDRAWN
+  consentStatus      String   @default("PENDING")
+  consentAt          DateTime?
+  /// CREATED و بقیه‌ی وضعیت‌های ماشین حالت MoCA
+  status             String   @default("CREATED")
+  startedAt          DateTime?
+  completedAt        DateTime?
+  /// تلاش‌های یادگیری ثبت فوری: { "trials": [[...], [...]] } — جدا از پاسخ‌های نمره‌دار
+  registrationJson   String   @default("{}")
+  rawTotalScore      Int?
+  educationAdjustment Int     @default(0)
+  adjustedTotalScore Int?
+  /// COMPLETE | INCOMPLETE
+  completionStatus   String   @default("INCOMPLETE")
+  interruptionFlagged Boolean @default(false)
+  technicalInterruptionsJson String @default("[]")
+  protocolDeviationsJson     String @default("[]")
+  clinicalNotes      String   @default("")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  responses      MocaResponse[]
+  domainScores   MocaDomainScore[]
+  finalResult    MocaFinalResult?
+  aiEvaluations  MocaAiEvaluation[]
+  reviewLogs     MocaReviewLog[]
+  audioRecordings MocaAudioRecording[]
+  drawingRecords MocaDrawingRecord[]
+
+  @@index([patientId, createdAt])
+  @@index([specialistId, status])
+  @@index([status, createdAt])
+}
+
+/// پاسخ خام هر قلم در یک جلسه؛ missing با پاسخ غلط متفاوت است و score آن null می‌ماند.
+model MocaResponse {
+  id            String            @id @default(cuid())
+  sessionId     String
+  session       MocaSession       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  itemId        String?
+  item          MocaAssessmentItem? @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  itemKey       String
+  domain        String
+  rawResponseJson String          @default("{}")
+  missing       Boolean           @default(false)
+  score         Int?
+  cueAssisted   Boolean           @default(false)
+  /// none | category | multipleChoice
+  cueLevel      String?
+  responseTimeMs Int?
+  createdAt     DateTime          @default(now())
+
+  audioRecordings MocaAudioRecording[]
+  aiEvaluations   MocaAiEvaluation[]
+
+  @@unique([sessionId, itemKey])
+  @@index([sessionId, domain])
+}
+
+/// ضبط صوتی یک پاسخ؛ فایل در جدول Upload نگه داشته می‌شود (دسترسی از /api/files).
+model MocaAudioRecording {
+  id              String       @id @default(cuid())
+  sessionId       String
+  session         MocaSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  responseId      String?
+  response        MocaResponse? @relation(fields: [responseId], references: [id], onDelete: SetNull)
+  uploadId        String?      @unique
+  upload          Upload?      @relation(fields: [uploadId], references: [id], onDelete: SetNull)
+  itemKey         String?
+  durationMs      Int?
+  mime            String?
+  consentVerified Boolean      @default(false)
+  createdAt       DateTime     @default(now())
+
+  @@index([sessionId, createdAt])
+}
+
+/// رکورد نقاشی یک قلم (trail/cube/clock): خطوط خام + تصویر رندرشده‌ی اختیاری در Upload.
+model MocaDrawingRecord {
+  id            String      @id @default(cuid())
+  sessionId     String
+  session       MocaSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  itemKey       String
+  strokesJson   String      @default("[]")
+  imageUploadId String?     @unique
+  imageUpload   Upload?     @relation(fields: [imageUploadId], references: [id], onDelete: SetNull)
+  createdAt     DateTime    @default(now())
+
+  @@index([sessionId, itemKey])
+}
+
+/// پیشنهاد نمره‌ی هوش مصنوعی برای یک پاسخ/حوزه؛ فقط با تأیید متخصص اثر دارد.
+/// در فاز ۱ هیچ فراخوانی خارجی هوش مصنوعی انجام نمی‌شود (provider پیش‌فرض none).
+model MocaAiEvaluation {
+  id              String       @id @default(cuid())
+  sessionId       String
+  session         MocaSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  responseId      String?
+  response        MocaResponse? @relation(fields: [responseId], references: [id], onDelete: SetNull)
+  domain          String?
+  suggestedScore  Float?
+  confidence      Float?
+  provider        String       @default("none")
+  model           String?
+  /// PENDING | APPROVED | REJECTED | SUPERSEDED
+  status          String       @default("PENDING")
+  specialistScore Float?
+  reviewedById    String?
+  reviewedBy      User?        @relation("MocaAiReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt      DateTime?
+  rationaleJson   String       @default("{}")
+  createdAt       DateTime     @default(now())
+
+  @@index([sessionId, status])
+}
+
+/// نمره‌ی ذخیره‌شده‌ی هر حوزه در یک جلسه (score=null یعنی حوزه ناقص است).
+model MocaDomainScore {
+  id               String      @id @default(cuid())
+  sessionId        String
+  session          MocaSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  domain           String
+  score            Int?
+  maxScore         Int
+  missingCount     Int         @default(0)
+  cueAssistedCount Int         @default(0)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  @@unique([sessionId, domain])
+}
+
+/// نتیجه‌ی نهایی پس از بازبینی متخصص: مجموع خام و تعدیل‌شده جدا نگه داشته می‌شوند.
+model MocaFinalResult {
+  id                  String      @id @default(cuid())
+  sessionId           String      @unique
+  session             MocaSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  rawTotalScore       Int
+  educationAdjustment Int
+  adjustedTotalScore  Int
+  scoringVersion      String
+  contentVersion      String
+  finalizedById       String?
+  finalizedBy         User?       @relation("MocaFinalizer", fields: [finalizedById], references: [id], onDelete: SetNull)
+  finalizedAt         DateTime
+  createdAt           DateTime    @default(now())
+}
+
+/// دفتر بازبینی: گذار وضعیت‌ها و اقدامات متخصص/سیستم (ممیزی بالینی جلسه).
+model MocaReviewLog {
+  id         String      @id @default(cuid())
+  sessionId  String
+  session    MocaSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  actorId    String
+  actor      User        @relation("MocaReviewActor", fields: [actorId], references: [id], onDelete: Cascade)
+  action     String
+  fromStatus String?
+  toStatus   String?
+  note       String      @default("")
+  createdAt  DateTime    @default(now())
+
+  @@index([sessionId, createdAt])
 }
 

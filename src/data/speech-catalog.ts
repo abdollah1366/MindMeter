@@ -465,4 +465,33 @@ export const speechAssessments: SpeechAssessmentSeed[] = [
     implementationKey: "clinical-swallowing",
     implementationPath: "/speech/clinical-swallowing",
   },
+  {
+    slug: "moca",
+    title: "ارزیابی شناختی مونترال (موکا)",
+    titleEn: "Montreal Cognitive Assessment (MoCA)",
+    description:
+      "آزمون غربالگری شناختی چندحوزه‌ای (دیداری‌ـ‌فضایی/اجرایی، نام‌گذاری، توجه، زبان، انتزاع، یادآوری با تأخیر و جهت‌یابی) با مجموع ۳۰ نمره. فاز ۱: چارچوب نمره‌دهی و معماری؛ اجرای بالینی پس از ورود محتوای مجاز فارسی فعال می‌شود.",
+    assessmentType: "SCREENING_TOOL",
+    method: "غربالگری شناختی چندحوزه‌ای؛ اجرای متخصص یا تحت نظارت هوش مصنوعی (پس از فعال‌سازی محتوای مجاز).",
+    status: "IN_DEVELOPMENT",
+    published: true,
+    order: 3,
+    categorySlug: "language",
+    requiresRightsReview: true,
+    rightsNote:
+      "آزمون MoCA دارای حقوق نشر است؛ ترجمه، انطباق و استفاده‌ی بالینی/پژوهشی منوط به اخذ مجوز و ورود نسخه‌ی مجاز فارسی است. محتوای نمایشی فاز ۱ غیربالینی است.",
+    implementationKey: "moca",
+    implementationPath: "/speech/moca",
+    metadata: JSON.stringify({
+      phase: 1,
+      contentVersion: "fa-demo-1.0.0",
+      licenseStatus: "DEMO_ONLY",
+      approvedForClinicalUse: false,
+      approvedForResearchUse: true,
+      maxScore: 30,
+      classification: "Multidomain Cognitive Screening Assessment",
+      language: "fa-IR",
+      estimatedMinutes: "10-15",
+    }),
+  },
 ];
