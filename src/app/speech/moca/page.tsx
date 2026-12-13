@@ -48,21 +48,65 @@ export default async function MocaPage() {
         <span className="text-slate-700">ارزیابی شناختی مونترال (موکا)</span>
       </nav>
 
-      <header className="rounded-3xl bg-gradient-to-bl from-brand-600 via-brand-700 to-calm-700 px-6 py-8 text-white sm:px-10">
-        <div className="flex flex-wrap gap-2 text-xs">
-          <span className="rounded-full bg-white/15 px-3 py-1">غربالگری شناختی چندحوزه‌ای</span>
-          <span className="rounded-full bg-white/15 px-3 py-1">مجموع {toPersianDigits(MOCHA_TOTAL_MAX_SCORE)} نمره</span>
-          <span className="rounded-full bg-white/15 px-3 py-1">{MOCHA_ESTIMATED_MINUTES}</span>
+      <header className="relative overflow-hidden rounded-3xl bg-gradient-to-bl from-brand-600 via-brand-700 to-calm-700 px-6 py-8 text-white sm:px-10">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/moca-assets/interface/moca-cover.svg"
+          alt="تصویر رنگی مغز برای صفحه‌ی معرفی ارزیابی شناختی مونترال"
+          className="pointer-events-none absolute -left-4 top-1/2 hidden w-56 -translate-y-1/2 rounded-3xl opacity-90 md:block lg:w-72"
+        />
+        <div className="relative md:me-64">
+          <div className="flex flex-wrap gap-2 text-xs">
+            <span className="rounded-full bg-white/15 px-3 py-1">غربالگری شناختی چندحوزه‌ای</span>
+            <span className="rounded-full bg-white/15 px-3 py-1">مجموع {toPersianDigits(MOCHA_TOTAL_MAX_SCORE)} نمره</span>
+            <span className="rounded-full bg-white/15 px-3 py-1">{MOCHA_ESTIMATED_MINUTES}</span>
+          </div>
+          <h1 className="mt-4 text-2xl font-extrabold leading-relaxed sm:text-3xl">ارزیابی شناختی مونترال (MoCA)</h1>
+          <p className="mt-1 text-xl font-bold text-brand-100">غربالگری هوشمند عملکردهای شناختی</p>
+          <p dir="ltr" className="mt-1 text-left text-sm text-brand-100/80">
+            Montreal Cognitive Assessment (MoCA) — {MOCHA_CLINICAL_CLASSIFICATION}
+          </p>
+          <p className="mt-3 max-w-3xl text-sm leading-7 text-brand-100/90">
+            آزمون غربالگری شناختی چندحوزه‌ای فارسی (fa-IR) با اجرای راست‌به‌چپ؛ شامل حوزه‌های دیداری‌ـ‌فضایی/اجرایی،
+            نام‌گذاری، توجه، زبان، انتزاع، یادآوری با تأخیر و جهت‌یابی، به‌علاوه‌ی ثبت فوریِ بدون نمره.
+          </p>
+          <Link
+            href="/speech/moca/demo"
+            className="mt-5 inline-block min-h-14 rounded-2xl bg-white px-6 py-3.5 text-lg font-extrabold text-brand-700 shadow hover:bg-brand-50"
+          >
+            شروع محیط نمایشی ارزیابی
+          </Link>
         </div>
-        <h1 className="mt-4 text-2xl font-extrabold leading-relaxed sm:text-3xl">ارزیابی شناختی مونترال (موکا)</h1>
-        <p dir="ltr" className="mt-1 text-left text-sm text-brand-100">
-          Montreal Cognitive Assessment (MoCA) — {MOCHA_CLINICAL_CLASSIFICATION}
-        </p>
-        <p className="mt-3 max-w-3xl text-sm leading-7 text-brand-100/90">
-          آزمون غربالگری شناختی چندحوزه‌ای فارسی (fa-IR) با اجرای راست‌به‌چپ؛ شامل حوزه‌های دیداری‌ـ‌فضایی/اجرایی،
-          نام‌گذاری، توجه، زبان، انتزاع، یادآوری با تأخیر و جهت‌یابی، به‌علاوه‌ی ثبت فوریِ بدون نمره.
-        </p>
       </header>
+
+      <section className="grid gap-3 md:grid-cols-2">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          <h2 className="font-extrabold">تجهیزات موردنیاز</h2>
+          <ul className="mt-2 list-inside list-disc space-y-1.5 text-base leading-8 text-slate-700">
+            <li>تبلت یا رایانه با صفحه‌ی لمسی یا موس</li>
+            <li>میکروفون و بلندگو برای دستورهای صوتی و پاسخ گفتاری</li>
+            <li>اتصال اینترنت پایدار برای ذخیره و همگام‌سازی امن پاسخ‌ها</li>
+            <li>محیط آرام و نور کافی</li>
+          </ul>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          <h2 className="font-extrabold">شرایط اجرا و نظارت متخصص</h2>
+          <ul className="mt-2 list-inside list-disc space-y-1.5 text-base leading-8 text-slate-700">
+            <li>اجرا تحت نظارت متخصص واجد شرایط انجام می‌شود؛ بدون کمک اطرافیان پاسخ ندهید.</li>
+            <li>در طول آزمون، درست یا غلط بودن پاسخ‌ها نمایش داده نمی‌شود.</li>
+            <li>می‌توانید هر زمان درخواست توقف کنید؛ ادامه در میانه‌ی یک تکلیف انجام نمی‌شود.</li>
+          </ul>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 md:col-span-2">
+          <h2 className="font-extrabold">حریم خصوصی و رضایت</h2>
+          <p className="mt-2 text-base leading-8 text-slate-700">
+            پیش از شروع، اهداف ارزیابی، نحوه‌ی نگهداری داده‌ها (پاسخ‌ها، ضبط‌های صوتی و نقاشی‌ها با کد پژوهشی و
+            بدون نام در تحلیل‌ها) و حق انصراف در هر زمان توضیح داده و رضایت شما ثبت می‌شود. فایل‌های صوتی فقط
+            برای متخصص تعیین‌شده و مدیر سیستم قابل دسترسی‌اند و در گزارش پژوهشی هرگز نام یا شناسه‌ی مستقیم شما
+            صادر نمی‌شود.
+          </p>
+        </div>
+      </section>
 
       <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm leading-7 text-amber-900">
         <p className="font-extrabold">نسخه‌ی نمایشی فاز ۱ — غیربالینی</p>

@@ -4,12 +4,32 @@ import { useRef, useState } from "react";
 import { toPersianDigits } from "@/lib/scoring";
 import type { MocaStimulusPoint } from "@/lib/moca/assets";
 
-export type MocaPointConnectionResult = { order: number[]; mistakes: number };
+export type MocaPointTap = {
+  pointId: string;
+  /** مختصات نسبی ضربه نسبت به کانتینر (۰ تا ۱). */
+  x: number;
+  y: number;
+  tMs: number;
+};
+
+export type MocaPointConnectionResult = {
+  /** اندیس نقاط به ترتیب انتخاب */
+  order: number[];
+  /** شناسه‌ی نقاط به ترتیب انتخاب */
+  pointIds: string[];
+  taps: MocaPointTap[];
+  /** انتخاب‌های اشتباه (اصلاح ضمنی) */
+  corrections: number;
+  /** سازگاری قبلی: همان corrections */
+  mistakes: number;
+  connectionSequence: number[];
+  completed: boolean;
+};
 
 /**
  * اتصال تعاملی نقاط (مشابه تکلیف اتصال نقطه‌ها) با مختصات نسبی دارایی.
- * ترتیب درست بخشی از خود تکلیف است؛ بازخورد فقط خنثی («نقطه‌ی بعدی») نمایش داده می‌شود
- * و پاسخ درست/غلط آزمونی در این لایه آشکار نمی‌شود.
+ * نقطه‌ی بعدی هرگز برجسته نمی‌شود و انتخاب اشتباه مانع ادامه نیست (مگر پروتکل
+ * نسخه خلافش را بگوید)؛ همه‌ی انتخاب‌ها با مختصات و زمان ثبت می‌شوند.
  */
 export default function MocaPointConnection({
   points,
@@ -22,8 +42,11 @@ export default function MocaPointConnection({
 }) {
   const [nextIndex, setNextIndex] = useState(0);
   const [wrongIndex, setWrongIndex] = useState<number | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const startedAtRef = useRef<number | null>(null);
   const mistakesRef = useRef(0);
   const sequenceRef = useRef<number[]>([]);
+  const tapsRef = useRef<MocaPointTap[]>([]);
   const done = nextIndex >= points.length;
 
   const reset = () => {
@@ -31,17 +54,37 @@ export default function MocaPointConnection({
     setWrongIndex(null);
     mistakesRef.current = 0;
     sequenceRef.current = [];
+    tapsRef.current = [];
+    startedAtRef.current = null;
   };
 
-  const choose = (index: number) => {
+  const choose = (index: number, clientX: number, clientY: number) => {
     if (disabled || done) return;
+    if (startedAtRef.current === null) startedAtRef.current = performance.now();
+    const rect = containerRef.current?.getBoundingClientRect();
+    const tap: MocaPointTap = {
+      pointId: points[index].label,
+      x: rect && rect.width > 0 ? Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)) : points[index].x,
+      y: rect && rect.height > 0 ? Math.min(1, Math.max(0, (clientY - rect.top) / rect.height)) : points[index].y,
+      tMs: Math.round(performance.now() - startedAtRef.current),
+    };
+    tapsRef.current = [...tapsRef.current, tap];
+
     if (index === nextIndex) {
       sequenceRef.current = [...sequenceRef.current, index];
       const next = nextIndex + 1;
       setNextIndex(next);
       setWrongIndex(null);
       if (next >= points.length) {
-        onComplete?.({ order: sequenceRef.current, mistakes: mistakesRef.current });
+        onComplete?.({
+          order: sequenceRef.current,
+          pointIds: sequenceRef.current.map((i) => points[i].label),
+          taps: tapsRef.current,
+          corrections: mistakesRef.current,
+          mistakes: mistakesRef.current,
+          connectionSequence: sequenceRef.current,
+          completed: true,
+        });
       }
     } else {
       mistakesRef.current += 1;
@@ -55,7 +98,11 @@ export default function MocaPointConnection({
       <p className="text-base text-slate-600">
         {done ? "همه‌ی نقاط وصل شدند." : `نقطه‌ی بعدی: ${toPersianDigits(nextIndex + 1)} از ${toPersianDigits(points.length)}`}
       </p>
-      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl border-2 border-slate-300 bg-white" dir="ltr">
+      <div
+        ref={containerRef}
+        className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl border-2 border-slate-300 bg-white"
+        dir="ltr"
+      >
         <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 75" preserveAspectRatio="none" aria-hidden>
           {sequenceRef.current.length > 1 &&
             sequenceRef.current.slice(1).map((pointIndex, i) => {
@@ -83,16 +130,14 @@ export default function MocaPointConnection({
               type="button"
               disabled={disabled || done}
               aria-label={`نقطه ${toPersianDigits(index + 1)}`}
-              onClick={() => choose(index)}
+              onPointerDown={(event) => choose(index, event.clientX, event.clientY)}
               style={{ left: `${point.x * 100}%`, top: `${point.y * 75}%` }}
               className={`absolute flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-[3px] text-lg font-extrabold transition ${
                 wrongIndex === index
                   ? "border-rose-500 bg-rose-100 text-rose-700"
                   : connected
                     ? "border-emerald-600 bg-emerald-500 text-white"
-                    : index === nextIndex
-                      ? "border-brand-600 bg-white text-brand-700"
-                      : "border-slate-400 bg-white text-slate-600"
+                    : "border-slate-400 bg-white text-slate-600"
               }`}
             >
               {toPersianDigits(index + 1)}

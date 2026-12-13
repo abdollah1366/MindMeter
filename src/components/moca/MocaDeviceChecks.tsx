@@ -48,6 +48,7 @@ export function MocaDeviceCheck({
         hasWebAudio,
         hasGetUserMedia,
         hasCanvas,
+        online: navigator.onLine,
       }),
     );
   }, []);
@@ -105,6 +106,7 @@ export function MocaMicCheck({
 }) {
   const [state, setState] = useState<"idle" | "testing" | "active" | "denied">("idle");
   const [level, setLevel] = useState(0);
+  const [noiseFloor, setNoiseFloor] = useState<number | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef(0);
 
@@ -121,6 +123,8 @@ export function MocaMicCheck({
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
+      setNoiseFloor(null);
+      const testStartedAt = performance.now();
       const AudioCtor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtor) {
         setState("active");
@@ -136,7 +140,12 @@ export function MocaMicCheck({
         analyser.getByteTimeDomainData(data);
         let sum = 0;
         for (const value of data) sum += (value - 128) ** 2;
-        setLevel(Math.min(1, Math.sqrt(sum / data.length) / 24));
+        const rms = Math.min(1, Math.sqrt(sum / data.length) / 24);
+        setLevel(rms);
+        // کف نویز: کمینه‌ی سطح پس از ۸۰۰ میلی‌ثانیه‌ی اول (زمانی که کاربر ساکت است).
+        if (performance.now() - testStartedAt > 800) {
+          setNoiseFloor((prev) => (prev === null ? rms : Math.min(prev, rms)));
+        }
         rafRef.current = requestAnimationFrame(tick);
       };
       tick();
@@ -165,6 +174,11 @@ export function MocaMicCheck({
         </button>
       )}
       {state === "testing" && <p className="text-base text-slate-600">در حال گرفتن اجازه‌ی دسترسی به میکروفون…</p>}
+      {state === "active" && noiseFloor !== null && noiseFloor >= 0.25 && (
+        <p className="rounded-xl bg-amber-50 p-3 text-base leading-7 text-amber-900">
+          صدای محیط نسبتاً زیاد است؛ در محیط آرام‌تر کیفیت ضبط بهتر می‌شود. هشدار است و مانع ادامه نیست.
+        </p>
+      )}
       {state === "active" && (
         <div className="flex flex-wrap justify-center gap-2">
           <button type="button" onClick={pass} className={primaryBtn}>

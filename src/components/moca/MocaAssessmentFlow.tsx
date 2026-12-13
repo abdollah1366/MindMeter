@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { toPersianDigits } from "@/lib/scoring";
-import { DEMO_STIMULUS_ASSETS, PRACTICE_ILLUSTRATION_ASSET } from "@/lib/moca/assets";
+import { DEMO_STIMULUS_ASSETS, PRACTICE_ILLUSTRATION_ASSET, PRACTICE_POINT_ASSET } from "@/lib/moca/assets";
 import {
   INITIAL_MOCHA_FLOW_STATE,
   MOCHA_FLOW_STEP_LABELS,
@@ -54,7 +54,7 @@ export default function MocaAssessmentFlow() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="moca-root space-y-5">
       <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-base leading-7 text-amber-900">
         <span className="font-extrabold">حالت نمایشی فاز ۲:</span> این محیط فقط برای نمایش رابط و موتور محرک است؛ محرک‌ها
         واقعی نیستند، داده‌ای ذخیره نمی‌شود و نتیجه‌ی بالینی ندارد.
@@ -169,6 +169,11 @@ export default function MocaAssessmentFlow() {
           <div className="space-y-5">
             <h2 className="text-2xl font-extrabold text-slate-900">تمرین لمس و نقاشی</h2>
             <MocaStimulusRenderer asset={PRACTICE_ILLUSTRATION_ASSET} />
+            <div className="space-y-2 rounded-2xl border border-slate-200 p-4">
+              <p className="text-lg font-bold text-slate-800">تمرین اتصال نقاط</p>
+              <p className="text-base leading-7 text-slate-600">نقاط را به ترتیب شماره وصل کنید؛ نقطه‌ی درست بعدی مشخص نمی‌شود.</p>
+              <MocaStimulusRenderer asset={PRACTICE_POINT_ASSET} />
+            </div>
             <div className="space-y-2 rounded-2xl border border-slate-200 p-4">
               <p className="text-lg font-bold text-slate-800">تمرین لمس</p>
               <button

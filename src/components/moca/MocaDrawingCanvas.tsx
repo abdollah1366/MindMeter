@@ -20,6 +20,7 @@ export default function MocaDrawingCanvas({
   instruction,
   allowErase = false,
   allowUndo = false,
+  allowClear = true,
   onCapture,
   onStrokesChange,
   heightClass = "h-72",
@@ -29,6 +30,8 @@ export default function MocaDrawingCanvas({
   instruction?: string;
   allowErase?: boolean;
   allowUndo?: boolean;
+  /** پاک‌کردن همه فقط وقتی مجاز است که پروتکل نسخه اجازه دهد (پیش‌فرض مجاز). */
+  allowClear?: boolean;
   onCapture?: (capture: MocaDrawingCapture) => void;
   onStrokesChange?: (strokes: MocaStroke[]) => void;
   heightClass?: string;
@@ -239,14 +242,16 @@ export default function MocaDrawingCanvas({
             برگشت یک حرکت
           </button>
         )}
-        <button
-          type="button"
-          onClick={clear}
-          disabled={!hasInk}
-          className="min-h-12 rounded-xl border border-slate-300 bg-white px-4 text-base font-bold text-slate-700 disabled:opacity-40"
-        >
-          پاک کردن همه
-        </button>
+        {allowClear && (
+          <button
+            type="button"
+            onClick={clear}
+            disabled={!hasInk}
+            className="min-h-12 rounded-xl border border-slate-300 bg-white px-4 text-base font-bold text-slate-700 disabled:opacity-40"
+          >
+            پاک کردن همه
+          </button>
+        )}
         <button
           type="button"
           onClick={capture}

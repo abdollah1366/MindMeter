@@ -1,0 +1,46 @@
+"use client";
+
+import MocaDrawingCanvas from "../MocaDrawingCanvas";
+import MocaPointConnection from "../MocaPointConnection";
+import MocaStimulusRenderer from "../MocaStimulusRenderer";
+import type { MocaDomainTaskProps } from "./task-types";
+
+/**
+ * A. دیداری‌ـ‌فضایی / اجرایی (نمایشی).
+ * در حالت نمایشی اصلاح نقاشی طبق پروتکل مجاز نیست (بدون پاک‌کن/برگشت/پاک‌همه)
+ * تا رفتار پروتکل‌محور از همین ابتدا در رابط دیده شود؛ تمرین در صفحه‌ی تمرین مجاز است.
+ */
+export default function VisuospatialTask({ asset, onComplete }: MocaDomainTaskProps) {
+  if (asset.kind === "drawing") {
+    return (
+      <MocaDrawingCanvas
+        instruction={asset.textFa}
+        allowErase={false}
+        allowUndo={false}
+        allowClear={false}
+        onCapture={(drawing) => onComplete({ answered: true, drawing })}
+      />
+    );
+  }
+  if (asset.kind === "point-connection") {
+    return (
+      <MocaPointConnection
+        points={asset.points ?? []}
+        onComplete={(result) => onComplete({ answered: true, pointOrder: result.order, pointConnection: result })}
+      />
+    );
+  }
+  return (
+    <div className="space-y-3">
+      <MocaStimulusRenderer asset={asset} />
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => onComplete({ answered: true })} className="min-h-14 flex-1 rounded-2xl bg-brand-600 px-6 text-lg font-bold text-white hover:bg-brand-700">
+          پاسخ دادم
+        </button>
+        <button type="button" onClick={() => onComplete({ answered: false })} className="min-h-14 flex-1 rounded-2xl border border-slate-300 bg-white px-6 text-lg font-bold text-slate-700 hover:bg-slate-50">
+          بدون پاسخ ادامه بده
+        </button>
+      </div>
+    </div>
+  );
+}

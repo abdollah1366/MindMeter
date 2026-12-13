@@ -43,11 +43,18 @@ import {
 } from "../src/lib/moca/access";
 import {
   DEMO_STIMULUS_ASSETS,
+  INTERFACE_COVER_ASSET,
   PRACTICE_ILLUSTRATION_ASSET,
-  canPromoteStimulusToClinical,
+  PRACTICE_POINT_ASSET,
+  collectStimulusPreloadUrls,
+  computeAssetContentHash,
+  defaultPermittedUsage,
   isClinicallyUsableStimulus,
-  mocaStimulusId,
+  toStimulusAssetJson,
   validateStimulusAsset,
+  verifyStimulusAssetHash,
+  canPromoteStimulusToClinical,
+  mocaStimulusId,
   type MocaStimulusAsset,
 } from "../src/lib/moca/assets";
 import {
@@ -1384,5 +1391,111 @@ describe("فاز ۵: نگه‌داری و خروجی پژوهشی ناشناس",
     assert.ok(bioCsv.includes("experimental-biomarker-not-a-score"));
     assert.ok(bioCsv.includes("drawingDurationMs"));
     assert.ok(!bioCsv.includes("patient-1") || bioCsv.includes("P-"));
+  });
+});
+
+describe("فاز ۲ دیجیتال: مانیفست دارایی و گیت‌های محتوا", () => {
+  const authorizedImage: MocaStimulusAsset = {
+    stimulusId: "moca-fa-1.0.0-clock",
+    assessmentVersion: "fa-1.0.0",
+    itemKey: "clock-drawing",
+    kind: "image-png",
+    path: "/moca-assets/authorized/clock.png",
+    displayWidth: 1200,
+    displayHeight: 900,
+    licenseStatus: "AUTHORIZED",
+    approvedForClinicalUse: true,
+    area: "authorized",
+    contentHash: "b".repeat(64),
+    generated: false,
+    altTextFa: "محرک مجاز",
+    backgroundColor: "#ffffff",
+    permittedUsage: ["clinical"],
+  };
+
+  it("ناحیه‌ی authorized هم‌ارز clinical است و دارایی DEMO در آن رد می‌شود", () => {
+    assert.equal(validateStimulusAsset(authorizedImage).ok, true);
+    assert.equal(isClinicallyUsableStimulus(authorizedImage), true);
+    assert.equal(validateStimulusAsset({ ...authorizedImage, licenseStatus: "DEMO_ONLY", approvedForClinicalUse: false }).ok, false);
+    assert.equal(validateStimulusAsset({ ...DEMO_STIMULUS_ASSETS[0], area: "authorized" }).ok, false);
+  });
+
+  it("permittedUsage=clinical بدون مجوز رد می‌شود و generated هرگز clinical نمی‌گیرد", () => {
+    assert.equal(validateStimulusAsset({ ...authorizedImage, licenseStatus: "DEMO_ONLY", approvedForClinicalUse: false }).ok, false);
+    assert.equal(validateStimulusAsset({ ...authorizedImage, generated: true }).ok, false);
+    assert.equal(validateStimulusAsset({ ...authorizedImage, backgroundColor: "white" }).ok, false);
+    assert.equal(validateStimulusAsset({ ...authorizedImage, permittedUsage: ["bogus" as never] }).ok, false);
+  });
+
+  it("JSON مانیفست فیلدهای مشخصات را دقیقاً دارد", () => {
+    const json = toStimulusAssetJson(authorizedImage);
+    assert.deepEqual(Object.keys(json).sort(), [
+      "asset_id",
+      "assessment_version",
+      "asset_type",
+      "background_color",
+      "clinical_approval",
+      "content_hash",
+      "display_height",
+      "display_width",
+      "file_path",
+      "license_status",
+      "permitted_usage",
+    ].sort());
+    assert.equal(json.clinical_approval, true);
+    assert.deepEqual(json.permitted_usage, ["clinical"]);
+    assert.deepEqual(defaultPermittedUsage(DEMO_STIMULUS_ASSETS[0]), ["demo"]);
+  });
+
+  it("هش SHA-256 با بردار آزمون شناخته‌شده تأیید می‌شود", async () => {
+    const data = new TextEncoder().encode("abc").buffer;
+    const hash = await computeAssetContentHash(data);
+    assert.equal(hash, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    const asset: MocaStimulusAsset = { ...authorizedImage, contentHash: hash };
+    assert.equal(await verifyStimulusAssetHash(asset, data), true);
+    assert.equal(await verifyStimulusAssetHash(asset, new TextEncoder().encode("abcd").buffer), false);
+    assert.equal(await verifyStimulusAssetHash({ ...asset, contentHash: null }, data), false);
+  });
+
+  it("پیش‌بارگذاری فقط مسیرهای تصویر/صوت یکتا را جمع می‌کند", () => {
+    const urls = collectStimulusPreloadUrls([
+      authorizedImage,
+      authorizedImage,
+      PRACTICE_ILLUSTRATION_ASSET,
+      PRACTICE_POINT_ASSET,
+      DEMO_STIMULUS_ASSETS[0],
+    ]);
+    assert.deepEqual(urls.sort(), ["/moca-assets/authorized/clock.png", "/moca-assets/practice/practice-shapes.svg"].sort());
+    assert.equal(validateStimulusAsset(INTERFACE_COVER_ASSET).ok, true);
+    assert.equal(validateStimulusAsset(PRACTICE_POINT_ASSET).ok, true);
+    assert.equal(isClinicallyUsableStimulus(INTERFACE_COVER_ASSET), false);
+  });
+
+  it("ارتقای دارایی تولیدشده برای کاربرد بالینی همیشه رد می‌شود", () => {
+    const gate = canPromoteStimulusToClinical({ ...authorizedImage, generated: true }, "LIC-9");
+    assert.equal(gate.allowed, false);
+  });
+});
+
+describe("فاز ۲ دیجیتال: بررسی شبکه در سازگاری دستگاه", () => {
+  const base = {
+    hasTouch: true,
+    hasFinePointer: true,
+    screenWidth: 1024,
+    screenHeight: 768,
+    hasWebAudio: true,
+    hasGetUserMedia: true,
+    hasCanvas: true,
+  };
+
+  it("آنلاین = pass و از دسترس‌پذیری آماده نمی‌کاهد؛ آفلاین = هشدار زرد", () => {
+    const online = evaluateMocaDevice({ ...base, online: true });
+    assert.equal(online.items.find((item) => item.key === "network")?.status, "pass");
+    assert.equal(online.ready, true);
+    const offline = evaluateMocaDevice({ ...base, online: false });
+    assert.equal(offline.items.find((item) => item.key === "network")?.status, "warn");
+    assert.equal(offline.ready, true);
+    const unspecified = evaluateMocaDevice(base);
+    assert.equal(unspecified.items.find((item) => item.key === "network")?.status, "pass");
   });
 });

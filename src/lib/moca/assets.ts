@@ -15,12 +15,16 @@ import { DEMO_MOKA_ITEMS, DEMO_MOKA_MANIFEST, type MocaLicenseStatus } from "./c
 
 export const MOCA_ASSET_DIRS = {
   clinical: "/moca-assets/clinical/",
+  /** نام جدید همان ناحیه‌ی بالینی طبق مشخصات فاز ۲ دیجیتال؛ clinical برای سازگاری قبلی می‌ماند. */
+  authorized: "/moca-assets/authorized/",
   demo: "/moca-assets/demo/",
   practice: "/moca-assets/practice/",
   interface: "/moca-assets/interface/",
 } as const;
 
 export type MocaAssetArea = keyof typeof MOCA_ASSET_DIRS;
+
+export type MocaAssetUsage = "clinical" | "demo" | "practice" | "interface";
 
 export type MocaStimulusKind =
   | "image-png"
@@ -54,6 +58,10 @@ export type MocaStimulusAsset = {
   textFa?: string;
   /** نقاط اتصال برای kind=point-connection (مختصات نسبی ۰ تا ۱). */
   points?: MocaStimulusPoint[];
+  /** رنگ پس‌زمینه‌ی نمایش (پیش‌فرض سفید)؛ برای محرک بالینی هرگز خودکار تغییر نمی‌کند. */
+  backgroundColor?: string;
+  /** کاربردهای مجاز؛ usage=clinical فقط با تأیید بالینی و مجوز AUTHORIZED ممکن است. */
+  permittedUsage?: MocaAssetUsage[];
 };
 
 const EXTENSIONS: Record<MocaStimulusKind, RegExp | null> = {
@@ -106,7 +114,24 @@ export function validateStimulusAsset(asset: MocaStimulusAsset): MocaAssetValida
   }
   if (asset.licenseStatus === "DEMO_ONLY") {
     if (asset.approvedForClinicalUse) errors.push("محتوای نمایشی (DEMO_ONLY) نمی‌تواند تأیید بالینی داشته باشد.");
-    if (asset.area === "clinical") errors.push("محتوای نمایشی نمی‌تواند در پوشه‌ی clinical قرار بگیرد.");
+    if (asset.area === "clinical" || asset.area === "authorized") {
+      errors.push("محتوای نمایشی نمی‌تواند در پوشه‌ی clinical/authorized قرار بگیرد.");
+    }
+  }
+  if (asset.backgroundColor !== undefined && !/^#[0-9a-fA-F]{6}$/.test(asset.backgroundColor)) {
+    errors.push("رنگ پس‌زمینه باید hex شش‌نویسه‌ای باشد.");
+  }
+  const permittedUsage = asset.permittedUsage ?? [];
+  for (const usage of permittedUsage) {
+    if (!["clinical", "demo", "practice", "interface"].includes(usage)) {
+      errors.push(`کاربرد مجاز ناشناخته است: ${usage}`);
+      break;
+    }
+  }
+  if (permittedUsage.includes("clinical")) {
+    if (!asset.approvedForClinicalUse) errors.push("کاربرد clinical نیازمند approvedForClinicalUse است.");
+    if (asset.licenseStatus !== "AUTHORIZED") errors.push("کاربرد clinical نیازمند مجوز AUTHORIZED است.");
+    if (asset.generated === true) errors.push("محتوای تولیدشده نمی‌تواند کاربرد clinical داشته باشد.");
   }
   if (asset.licenseStatus === "REVOKED" && asset.approvedForClinicalUse) {
     errors.push("مجوز لغوشده نمی‌تواند تأیید بالینی داشته باشد.");
@@ -170,6 +195,8 @@ export const DEMO_STIMULUS_ASSETS: MocaStimulusAsset[] = DEMO_MOKA_ITEMS.map((it
   contentHash: null,
   generated: false,
   altTextFa: `محرک نمایشی قلم ${item.key} — فاقد اعتبار بالینی`,
+  backgroundColor: "#ffffff",
+  permittedUsage: ["demo"],
   textFa:
     item.kind === "drawing"
       ? "محل نقاشی نمایشی (در نسخه‌ی مجاز، دستورالعمل رسمی جایگزین می‌شود)"
@@ -191,4 +218,98 @@ export const PRACTICE_ILLUSTRATION_ASSET: MocaStimulusAsset = {
   contentHash: null,
   generated: true,
   altTextFa: "تصویر تمرینی رنگی شامل شکل‌های هندسی برای آشنایی با لمس و نقاشی",
+  backgroundColor: "#ffffff",
+  permittedUsage: ["practice"],
 };
+
+/** تصویر رابط رنگی صفحه‌ی معرفی (فقط رابط؛ هرگز محرک بالینی نیست). */
+export const INTERFACE_COVER_ASSET: MocaStimulusAsset = {
+  stimulusId: "moca-interface-cover-v1",
+  assessmentVersion: DEMO_MOKA_MANIFEST.contentVersion,
+  itemKey: null,
+  kind: "image-svg",
+  path: "/moca-assets/interface/moca-cover.svg",
+  displayWidth: 1200,
+  displayHeight: 800,
+  licenseStatus: "DEMO_ONLY",
+  approvedForClinicalUse: false,
+  area: "interface",
+  contentHash: null,
+  generated: true,
+  altTextFa: "تصویر رنگی مغز برای صفحه‌ی معرفی ارزیابی شناختی مونترال",
+  backgroundColor: "#ffffff",
+  permittedUsage: ["interface"],
+};
+
+/** محرک تمرینی اتصال نقطه (فقط تمرین لمس؛ نمره‌ای ندارد). */
+export const PRACTICE_POINT_ASSET: MocaStimulusAsset = {
+  stimulusId: "moca-practice-points-v1",
+  assessmentVersion: DEMO_MOKA_MANIFEST.contentVersion,
+  itemKey: null,
+  kind: "point-connection",
+  path: null,
+  displayWidth: 1200,
+  displayHeight: 900,
+  licenseStatus: "DEMO_ONLY",
+  approvedForClinicalUse: false,
+  area: "practice",
+  contentHash: null,
+  generated: false,
+  altTextFa: "تمرین اتصال نقاط به ترتیب",
+  backgroundColor: "#ffffff",
+  permittedUsage: ["practice"],
+  points: [
+    { x: 0.12, y: 0.78, label: "point-1" },
+    { x: 0.3, y: 0.3, label: "point-2" },
+    { x: 0.55, y: 0.65, label: "point-3" },
+    { x: 0.72, y: 0.25, label: "point-4" },
+    { x: 0.88, y: 0.7, label: "point-5" },
+  ],
+};
+
+/** کاربرد پیش‌فرض بر اساس ناحیه، وقتی permittedUsage صریح ثبت نشده است. */
+export function defaultPermittedUsage(asset: MocaStimulusAsset): MocaAssetUsage[] {
+  if (asset.permittedUsage?.length) return asset.permittedUsage;
+  if (asset.area === "clinical" || asset.area === "authorized") {
+    return asset.approvedForClinicalUse ? ["clinical"] : ["demo"];
+  }
+  return [asset.area];
+}
+
+/** شکل JSON مانیفست دارایی طبق مشخصات (نام‌های snake_case). */
+export function toStimulusAssetJson(asset: MocaStimulusAsset) {
+  return {
+    asset_id: asset.stimulusId,
+    assessment_version: asset.assessmentVersion,
+    asset_type: asset.kind,
+    file_path: asset.path,
+    content_hash: asset.contentHash,
+    display_width: asset.displayWidth,
+    display_height: asset.displayHeight,
+    background_color: asset.backgroundColor ?? "#ffffff",
+    license_status: asset.licenseStatus,
+    clinical_approval: asset.approvedForClinicalUse,
+    permitted_usage: defaultPermittedUsage(asset),
+  };
+}
+
+/** هش SHA-256 بایت‌های فایل (hex کوچک) برای راستی‌آزمایی یکپارچگی محرک. */
+export async function computeAssetContentHash(data: ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** آیا بایت‌های دریافت‌شده با هش ثبت‌شده‌ی مانیفست یکی است؟ (بدون هش، بررسی ممکن نیست → false) */
+export async function verifyStimulusAssetHash(asset: MocaStimulusAsset, data: ArrayBuffer): Promise<boolean> {
+  if (!asset.contentHash) return false;
+  return (await computeAssetContentHash(data)) === asset.contentHash;
+}
+
+/** نشانی‌های قابل پیش‌بارگذاری (تصویر/صوت با مسیر) برای preload اجرای ارزیابی. */
+export function collectStimulusPreloadUrls(assets: readonly MocaStimulusAsset[]): string[] {
+  const urls = new Set<string>();
+  for (const asset of assets) {
+    if (asset.path && (asset.kind.startsWith("image-") || asset.kind === "audio")) urls.add(asset.path);
+  }
+  return [...urls];
+}

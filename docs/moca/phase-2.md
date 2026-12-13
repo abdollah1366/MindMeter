@@ -1,5 +1,10 @@
 # MoCA — Phase 2: Assessment UI and Digital Stimulus Engine
 
+> **Renumbering note (2026-12):** a new 5-phase series superseded the phase numbering of
+> this document. The current **Phase 2 (Digital assessment interface and stimulus engine)**
+> is documented in [`phase-2-digital-interface.md`](./phase-2-digital-interface.md); the
+> content below is kept as the record of the previous series' Phase 2 implementation.
+
 **Scope:** Persian RTL assessment interface + reusable digital stimulus/drawing engine.
 **Explicit non-goals (later phases):** session persistence, real stimuli, scoring display,
 AI processing, reporting. Everything in Phase 2 runs **locally in the browser in demo mode**:

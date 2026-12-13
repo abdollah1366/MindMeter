@@ -91,10 +91,12 @@ export type MocaDeviceSignals = {
   hasWebAudio: boolean;
   hasGetUserMedia: boolean;
   hasCanvas: boolean;
+  /** وضعیت اتصال شبکه؛ نبود مقدار به‌معنای آنلاین فرض‌شدن است. */
+  online?: boolean;
 };
 
 export type MocaDeviceCheckItem = {
-  key: "touch" | "pointer" | "screen" | "webAudio" | "microphoneApi" | "canvas";
+  key: "touch" | "pointer" | "screen" | "webAudio" | "microphoneApi" | "canvas" | "network";
   labelFa: string;
   status: "pass" | "warn" | "fail";
   detailFa: string;
@@ -136,6 +138,9 @@ export function evaluateMocaDevice(signals: MocaDeviceSignals): MocaDeviceReport
     signals.hasCanvas
       ? { key: "canvas", labelFa: "بوم نقاشی", status: "pass", detailFa: "Canvas برای ترسیم در دسترس است." }
       : { key: "canvas", labelFa: "بوم نقاشی", status: "fail", detailFa: "Canvas در دسترس نیست؛ اجرای نقاشی ممکن نیست." },
+    signals.online === false
+      ? { key: "network", labelFa: "اتصال شبکه", status: "warn", detailFa: "اتصال اینترنت قطع است؛ اجرای محلی ادامه می‌یابد ولی ذخیره/همگام‌سازی ممکن است انجام نشود." }
+      : { key: "network", labelFa: "اتصال شبکه", status: "pass", detailFa: "اتصال شبکه برقرار است." },
   ];
 
   const failureCount = items.filter((item) => item.status === "fail").length;

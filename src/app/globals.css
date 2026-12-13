@@ -182,3 +182,15 @@ body {
     padding: 0 !important;
   }
 }
+
+/* MoCA: احترام به تنظیم حرکت کاسته‌شده‌ی سیستم عامل (دسترس‌پذیری) */
+@media (prefers-reduced-motion: reduce) {
+  .moca-root *,
+  .moca-root *::before,
+  .moca-root *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

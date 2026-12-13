@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" role="img" aria-label="تصویر رنگی مغز برای صفحه معرفی ارزیابی شناختی مونترال">
+  <title>تصویر رابط صفحه معرفی موکا — فقط گرافیک رابط، بدون محتوای بالینی</title>
+  <rect width="1200" height="800" fill="#ffffff"/>
+  <!-- brain: overlapping colorful lobes -->
+  <g>
+    <circle cx="470" cy="330" r="150" fill="#f9a8d4"/>
+    <circle cx="600" cy="300" r="165" fill="#f472b6"/>
+    <circle cx="730" cy="330" r="150" fill="#f9a8d4"/>
+    <circle cx="540" cy="430" r="140" fill="#fbcfe8"/>
+    <circle cx="680" cy="430" r="140" fill="#fbcfe8"/>
+    <path d="M600 180 q30 120 0 240 q-30 120 0 240" fill="none" stroke="#be185d" stroke-width="10" stroke-linecap="round" opacity="0.55"/>
+    <circle cx="560" cy="360" r="16" fill="#111827"/>
+    <circle cx="660" cy="360" r="16" fill="#111827"/>
+    <path d="M560 430 q50 45 105 0" fill="none" stroke="#111827" stroke-width="12" stroke-linecap="round"/>
+    <circle cx="510" cy="410" r="26" fill="#fda4af" opacity="0.8"/>
+    <circle cx="715" cy="410" r="26" fill="#fda4af" opacity="0.8"/>
+  </g>
+  <!-- memory icon: lightbulb -->
+  <g transform="translate(215,205)">
+    <circle r="62" fill="#fde047" stroke="#ca8a04" stroke-width="8"/>
+    <rect x="-26" y="52" width="52" height="34" rx="10" fill="#94a3b8"/>
+    <path d="M0 -34 v26 M-24 -18 l18 18 M24 -18 l-18 18" stroke="#ca8a04" stroke-width="8" stroke-linecap="round"/>
+  </g>
+  <!-- clock icon -->
+  <g transform="translate(985,210)">
+    <circle r="68" fill="#ffffff" stroke="#2563eb" stroke-width="10"/>
+    <path d="M0 0 V-42 M0 0 H30" stroke="#2563eb" stroke-width="11" stroke-linecap="round"/>
+  </g>
+  <!-- speech bubble -->
+  <g transform="translate(230,560)">
+    <rect x="-95" y="-62" width="190" height="110" rx="34" fill="#38bdf8"/>
+    <polygon points="-40,44 10,44 -30,96" fill="#38bdf8"/>
+    <circle cx="-38" cy="-8" r="11" fill="#ffffff"/>
+    <circle cx="0" cy="-8" r="11" fill="#ffffff"/>
+    <circle cx="38" cy="-8" r="11" fill="#ffffff"/>
+  </g>
+  <!-- puzzle piece -->
+  <g transform="translate(975,560)">
+    <rect x="-70" y="-70" width="140" height="140" rx="24" fill="#4ade80"/>
+    <circle cx="0" cy="-70" r="30" fill="#4ade80"/>
+    <circle cx="0" cy="70" r="30" fill="#ffffff"/>
+    <circle cx="-70" cy="0" r="30" fill="#ffffff"/>
+    <circle cx="70" cy="0" r="30" fill="#4ade80"/>
+  </g>
+  <!-- ear / listening -->
+  <g transform="translate(600,655)">
+    <path d="M-52 -20 a52 52 0 1 1 52 78 a34 34 0 1 1 -34 -56" fill="none" stroke="#a855f7" stroke-width="14" stroke-linecap="round"/>
+  </g>
+</svg>

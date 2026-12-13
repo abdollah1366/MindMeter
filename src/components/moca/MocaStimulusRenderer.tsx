@@ -1,15 +1,16 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isClinicallyUsableStimulus, type MocaStimulusAsset } from "@/lib/moca/assets";
 import type { MocaDrawingCapture } from "@/lib/moca/drawing";
 import MocaDrawingCanvas from "./MocaDrawingCanvas";
-import MocaPointConnection from "./MocaPointConnection";
+import MocaPointConnection, { type MocaPointConnectionResult } from "./MocaPointConnection";
 
 export type MocaStimulusResponse = {
   answered: boolean;
   drawing?: MocaDrawingCapture;
   pointOrder?: number[];
+  pointConnection?: MocaPointConnectionResult;
 };
 
 /**
@@ -24,16 +25,30 @@ export default function MocaStimulusRenderer({
   onResponse,
   disabled = false,
   drawingInstruction,
+  displayDurationMs,
+  allowCorrection = true,
 }: {
   asset: MocaStimulusAsset;
   onResponse?: (response: MocaStimulusResponse) => void;
   disabled?: boolean;
   drawingInstruction?: string;
+  /** مدت نمایش کنترل‌شده‌ی تصویر (ms)؛ صفر/نامشخص یعنی نمایش دائمی تا عبور از قلم. */
+  displayDurationMs?: number;
+  /** اصلاح/پاک‌کردن نقاشی فقط وقتی پروتکل نسخه اجازه دهد. */
+  allowCorrection?: boolean;
 }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
+  const [expired, setExpired] = useState(false);
 
-  if (asset.area === "clinical" && !isClinicallyUsableStimulus(asset)) {
+  useEffect(() => {
+    setExpired(false);
+    if (!displayDurationMs || displayDurationMs <= 0) return;
+    const timer = window.setTimeout(() => setExpired(true), displayDurationMs);
+    return () => window.clearTimeout(timer);
+  }, [asset.stimulusId, displayDurationMs]);
+
+  if ((asset.area === "clinical" || asset.area === "authorized") && !isClinicallyUsableStimulus(asset)) {
     return (
       <div role="alert" className="rounded-2xl border border-rose-300 bg-rose-50 p-5 text-base leading-7 text-rose-800">
         این محرک برای استفاده‌ی بالینی تأیید نشده است و نمایش داده نمی‌شود.
@@ -45,15 +60,26 @@ export default function MocaStimulusRenderer({
     if (!asset.path) {
       return <p className="rounded-2xl bg-slate-50 p-5 text-base text-slate-500">فایل محرک در دسترس نیست.</p>;
     }
+    if (expired) {
+      return (
+        <div className="flex min-h-44 items-center justify-center rounded-2xl bg-slate-50 p-6 text-lg text-slate-500">
+          زمان نمایش محرک تمام شد.
+        </div>
+      );
+    }
     return (
       <figure className="space-y-2">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={asset.path}
-          alt={asset.altTextFa}
-          className="mx-auto max-h-[420px] w-auto max-w-full rounded-2xl border border-slate-200 bg-white object-contain"
-          style={{ maxWidth: asset.displayWidth }}
-        />
+        <div
+          className="mx-auto w-full max-w-3xl overflow-hidden rounded-2xl border border-slate-200"
+          style={{ aspectRatio: `${asset.displayWidth} / ${asset.displayHeight}`, backgroundColor: asset.backgroundColor ?? "#ffffff" }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={asset.path}
+            alt={asset.altTextFa}
+            className="h-full w-full object-contain"
+          />
+        </div>
         <figcaption className="text-center text-sm text-slate-500">{asset.altTextFa}</figcaption>
       </figure>
     );
@@ -96,8 +122,9 @@ export default function MocaStimulusRenderer({
     return (
       <MocaDrawingCanvas
         instruction={drawingInstruction ?? asset.textFa}
-        allowErase
-        allowUndo
+        allowErase={allowCorrection}
+        allowUndo={allowCorrection}
+        allowClear={allowCorrection}
         disabled={disabled}
         onCapture={(drawing) => onResponse?.({ answered: true, drawing })}
       />
@@ -112,7 +139,7 @@ export default function MocaStimulusRenderer({
       <MocaPointConnection
         points={asset.points}
         disabled={disabled}
-        onComplete={(result) => onResponse?.({ answered: true, pointOrder: result.order })}
+        onComplete={(result) => onResponse?.({ answered: true, pointOrder: result.order, pointConnection: result })}
       />
     );
   }
