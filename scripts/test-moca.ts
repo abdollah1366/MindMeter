@@ -134,6 +134,17 @@ import {
   buildMocaSummaryCsv,
   mocaResearchPseudonym,
 } from "../src/lib/moca/export";
+import {
+  createTaskRuntime,
+  transitionTaskRuntime,
+} from "../src/lib/moca/task-runtime";
+import { analyzeFluency } from "../src/lib/moca/fluency";
+import {
+  buildAuditoryToneSequence,
+  evaluateToneTaps,
+} from "../src/lib/moca/attention-audio";
+import { memoryTaskSchedule } from "../src/lib/moca/verbal-tasks";
+import { transcriptionJobKey } from "../src/lib/moca/stt";
 
 const config = DEFAULT_MOCHA_SCORING_CONFIG;
 
@@ -1497,5 +1508,117 @@ describe("فاز ۲ دیجیتال: بررسی شبکه در سازگاری دس
     assert.equal(offline.ready, true);
     const unspecified = evaluateMocaDevice(base);
     assert.equal(unspecified.items.find((item) => item.key === "network")?.status, "pass");
+  });
+});
+
+describe("فاز ۳ دیجیتال: نشانه‌گذاری، بریدگی صدا و کلید ایدمپوتنسی", () => {
+  it("نشانه‌گذاری از متن نرمال حذف و توکن‌ها پاک می‌مانند", () => {
+    assert.equal(normalizePersianText("سلام، دنیا! «خوب» هستی؟"), "سلام دنیا خوب هستی");
+    assert.equal(normalizePersianText("عدد ۱۲۳: آماده‌ای؟"), "عدد 123 آماده ای");
+  });
+
+  it("بریدگی (clipping) در اوج صدا پرچم می‌خورد", () => {
+    const samples = Array.from({ length: 10 }, (_, i) => ({ tMs: i * 100, rms: 0.995 }));
+    const report = analyzeAudioLevels(samples);
+    assert.ok(report.flags.includes("audio-clipping"));
+    assert.ok(report.flags.includes("excessive-noise"));
+  });
+
+  it("کلید کار رونویسی بر اساس پاسخ و هش صوت ساخته می‌شود", () => {
+    const key = transcriptionJobKey("resp-1", "a".repeat(64));
+    assert.equal(key, `moca-stt:resp-1:${"a".repeat(16)}`);
+    assert.notEqual(key, transcriptionJobKey("resp-2", "a".repeat(64)));
+  });
+});
+
+describe("فاز ۳ دیجیتال: ماشین زمان‌اجرا", () => {
+  it("مسیر استاندارد کامل تا TASK_COMPLETED طی می‌شود", () => {
+    let state = createTaskRuntime();
+    assert.equal(state, "WAITING");
+    state = transitionTaskRuntime(state, { type: "INSTRUCTION_PLAY_STARTED" }).state;
+    assert.equal(state, "PLAYING_INSTRUCTION");
+    state = transitionTaskRuntime(state, { type: "INSTRUCTION_PLAY_ENDED" }).state;
+    assert.equal(state, "WAITING_FOR_RESPONSE");
+    state = transitionTaskRuntime(state, { type: "RECORDING_STARTED" }).state;
+    assert.equal(state, "RECORDING");
+    state = transitionTaskRuntime(state, { type: "RECORDING_STOPPED" }).state;
+    assert.equal(state, "RESPONSE_CAPTURED");
+    state = transitionTaskRuntime(state, { type: "RESPONSE_SUBMITTED" }).state;
+    assert.equal(state, "PROCESSING");
+    state = transitionTaskRuntime(state, { type: "PROCESSING_COMPLETED" }).state;
+    assert.equal(state, "TASK_COMPLETED");
+    assert.equal(transitionTaskRuntime(state, { type: "RESET" }).state, "WAITING");
+  });
+
+  it("شروع ضبط قبل از پخش دستور و رویداد ناشناخته رد می‌شوند", () => {
+    const state = createTaskRuntime();
+    assert.equal(transitionTaskRuntime(state, { type: "RECORDING_STARTED" }).accepted, false);
+    assert.equal(transitionTaskRuntime(state, { type: "PROCESSING_COMPLETED" }).accepted, false);
+    assert.equal(transitionTaskRuntime(state, { type: "BOGUS_EVENT" } as never).accepted, false);
+  });
+
+  it("خرابی فنی به بازبینی می‌رود و تأیید متخصص اجرا را از سر می‌گیرد", () => {
+    let state = createTaskRuntime();
+    state = transitionTaskRuntime(state, { type: "INSTRUCTION_PLAY_STARTED" }).state;
+    state = transitionTaskRuntime(state, { type: "TECHNICAL_FAILURE" }).state;
+    assert.equal(state, "SPECIALIST_REVIEW_REQUIRED");
+    assert.equal(transitionTaskRuntime(state, { type: "RESET" }).state, "WAITING");
+    const acked = transitionTaskRuntime(state, { type: "SPECIALIST_ACKNOWLEDGED" });
+    assert.equal(acked.accepted, true);
+    assert.equal(acked.state, "WAITING");
+  });
+});
+
+describe("فاز ۳ دیجیتال: روانی کلامی و توجه شنیداری", () => {
+  it("روانی کلامی: نامزدها، تکراری‌ها، سکوت‌ها و تأخیر بدون طبقه‌بندی", () => {
+    const capture = analyzeFluency({
+      words: [
+        { text: "سیب", startMs: 800, endMs: 1200, confidence: 0.9 },
+        { text: "سیب", startMs: 1500, endMs: 1800, confidence: 0.9 },
+        { text: "کتاب", startMs: 2600, endMs: 3000, confidence: 0.8 },
+      ],
+      durationMs: 60000,
+      responseLatencyMs: 800,
+    });
+    assert.equal(capture.totalCandidateCount, 3);
+    assert.equal(capture.uniqueCandidateCount, 2);
+    assert.deepEqual(capture.repeatedCandidates, ["سیب"]);
+    assert.equal(capture.silenceIntervals.length, 1);
+    assert.equal(capture.silenceIntervals[0].endMs - capture.silenceIntervals[0].startMs, 800);
+    assert.equal(capture.responseLatencyMs, 800);
+    assert.equal(capture.totalSpeechMs, 1100);
+  });
+
+  it("روانی کلامی متنی (بدون زمان‌بندی) نامزدهای متنی می‌دهد", () => {
+    const capture = analyzeFluency({ transcriptOriginal: "سیب، کتاب! سیب" });
+    assert.equal(capture.totalCandidateCount, 3);
+    assert.equal(capture.uniqueCandidateCount, 2);
+    assert.equal(capture.candidates[0].startMs, null);
+  });
+
+  it("توالی تن قطعی است و ارزیابی ضربه‌ها hit/miss/false-alarm خام می‌دهد", () => {
+    const tones = buildAuditoryToneSequence("seed-fixed");
+    assert.deepEqual(tones, buildAuditoryToneSequence("seed-fixed"));
+    const targets = tones.filter((tone) => tone.isTarget);
+    assert.equal(targets.length, 5);
+    const taps = [
+      { atMs: targets[0].startMs + 100, source: "touch" as const },
+      { atMs: 10, source: "keyboard" as const },
+    ];
+    const result = evaluateToneTaps(tones, taps);
+    assert.equal(result.hits, 1);
+    assert.equal(result.misses, targets.length - 1);
+    assert.equal(result.falseAlarms, 1);
+  });
+});
+
+describe("فاز ۳ دیجیتال: زمان‌بندی حافظه", () => {
+  it("جدول زمان‌بندی از برنامه استخراج می‌شود و ترتیب را حفظ می‌کند", () => {
+    const schedule = memoryTaskSchedule(DEMO_VERBAL_TASKS);
+    assert.deepEqual(schedule.registrationItemKeys, ["registration-trial-1", "registration-trial-2", "registration-trial-3"]);
+    assert.equal(schedule.delayedRecallItemKeys.length, 5);
+    assert.ok(schedule.interveningCount >= 3);
+    assert.ok(schedule.interveningItemKeys.includes("serial-seven"));
+    assert.ok(schedule.interveningItemKeys.includes("verbal-fluency"));
   });
 });

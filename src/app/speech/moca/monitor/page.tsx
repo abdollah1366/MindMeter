@@ -37,6 +37,12 @@ export default async function MocaMonitorPage() {
     interruptionFlagged: false,
     startedAtLabel: "شروع نمایشی",
     patientCodeLabel: "DEMO-001",
+    currentTaskLabel: "فراخنای ارقام معکوس (نمایشی)",
+    microphoneStatusLabel: "متصل و فعال (نمایشی)",
+    audioQualityLabel: "خوب — نویز محیط کم",
+    recordingStatusLabel: "در حال ضبط قلم جاری",
+    transcriptionStatusLabel: "در انتظار ضبط (ناهمگن)",
+    technicalInterruptionsLabel: "۰ مورد",
   };
 
   return (

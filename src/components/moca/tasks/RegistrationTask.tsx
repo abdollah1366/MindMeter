@@ -34,7 +34,7 @@ export default function RegistrationTask({ sessionId, onComplete, onTechnicalFai
   const handleResponse = (record: MocaVerbalResponseRecord) => {
     const next = [...records, record];
     if (trialIndex + 1 >= TRIAL_KEYS.length) {
-      onComplete({ answered: next.some((r) => !r.missing), verbalRecords: next });
+      onComplete({ answered: next.some((r) => !r.missing), verbalRecords: next, skipNext: TRIAL_KEYS.length - 1 });
       return;
     }
     setRecords(next);
@@ -56,6 +56,7 @@ export default function RegistrationTask({ sessionId, onComplete, onTechnicalFai
         onInstructionCompleted={() => undefined}
         onResponse={handleResponse}
         onTechnicalFailure={(flag) => onTechnicalFailure?.(flag)}
+        requireReviewOnFailure={false}
       />
     </div>
   );

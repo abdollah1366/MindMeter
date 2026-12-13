@@ -75,10 +75,10 @@ export default function MocaExecutionScreen({
     setFlagNotice(null);
     setFlash(true);
     window.setTimeout(() => setFlash(false), 600);
-    if (index + 1 >= assets.length) {
+    if (index + 1 + (result.skipNext ?? 0) >= assets.length) {
       const all = resultsRef.current;
       onFinish({
-        totalItems: assets.length,
+        totalItems: all.length,
         answered: all.filter((r) => r.answered).length,
         missing: all.filter((r) => !r.answered).length,
         drawingCount: all.filter((r) => r.drawing).length,
@@ -87,7 +87,7 @@ export default function MocaExecutionScreen({
       });
       return;
     }
-    setIndex(index + 1);
+    setIndex(index + 1 + (result.skipNext ?? 0));
   };
 
   const handleTechnicalFailure = (flag: MocaTechnicalFlag) => {

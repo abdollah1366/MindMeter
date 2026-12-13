@@ -67,6 +67,7 @@ export default function DelayedRecallTask({ itemKey, sessionId, onComplete, onTe
         }
       }}
       onTechnicalFailure={(flag) => onTechnicalFailure?.(flag)}
+      requireReviewOnFailure={false}
     />
   );
 }

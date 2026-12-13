@@ -74,6 +74,7 @@ export const AUDIT_LABEL: Record<string, string> = {
   "moca.usability.create": "ثبت پاسخنامه‌ی قابلیت استفاده MoCA",
   "moca.export": "دریافت خروجی پژوهشی MoCA",
   "moca.report.view": "مشاهده‌ی گزارش جلسه‌ی MoCA",
+  "moca.transcription.run": "اجرای رونویسی پاسخ MoCA",
   "research.run.start": "شروع اجرای آزمون پژوهش",
   "research.run.complete": "تکمیل اجرای آزمون پژوهش",
   "research.run.abandon": "رها شدن اجرای آزمون پژوهش",

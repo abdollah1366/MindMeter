@@ -82,3 +82,8 @@ export function normalizeTranscription(result: MocaTranscriptionResult): MocaNor
     normalizedWords: result.words.map((word) => ({ ...word, normalizedText: normalizePersianText(word.text) })),
   };
 }
+
+/** کلید ایدمپوتنسی کار رونویسی: هر (پاسخ، هش صوت) حداکثر یک‌بار پردازش می‌شود. */
+export function transcriptionJobKey(responseId: string, audioHashHex: string): string {
+  return `moca-stt:${responseId}:${audioHashHex.slice(0, 16)}`;
+}

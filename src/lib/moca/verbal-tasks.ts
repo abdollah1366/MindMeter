@@ -159,6 +159,8 @@ export type MocaCueLevel = "spontaneous" | "category" | "multiple-choice";
 export type MocaVerbalResponseRecord = {
   itemKey: string;
   domain: MocaDomainKey;
+  /** شناسه‌ی جلسه در صورت اتصال به اجرای واقعی (در دمو اختیاری و محلی است). */
+  sessionId?: string | null;
   mode: "audio" | "text";
   /** رونویسی خام (از STT یا تایپ) — همیشه جدا از نسخه‌ی نرمال حفظ می‌شود. */
   transcriptOriginal: string | null;
@@ -197,4 +199,32 @@ export function validateMocaVerbalResponse(input: MocaVerbalResponseRecord): Moc
     errors.push("پاسخ متنی غیرغایب باید متن اصلی داشته باشد.");
   }
   return errors.length ? { ok: false, errors } : { ok: true, value: input };
+}
+
+/**
+ * زمان‌بندی حافظه‌ی استخراج‌شده از برنامه: تلاش‌های ثبت، فعالیت‌های مداخله‌گر
+ * بین ثبت و یادآوری، و قلم‌های یادآوری با تأخیر — برای نمایش و کنترلر.
+ */
+export type MocaMemorySchedule = {
+  registrationItemKeys: string[];
+  interveningItemKeys: string[];
+  delayedRecallItemKeys: string[];
+  interveningCount: number;
+};
+
+export function memoryTaskSchedule(tasks: readonly MocaVerbalTaskSpec[]): MocaMemorySchedule {
+  const registrationItemKeys = tasks.filter((task) => task.phase === "registration").map((task) => task.itemKey);
+  const delayedRecallItemKeys = tasks.filter((task) => task.phase === "delayed-recall").map((task) => task.itemKey);
+  const lastRegistration = [...tasks].map((task) => task.phase).lastIndexOf("registration");
+  const firstDelayed = tasks.findIndex((task) => task.phase === "delayed-recall");
+  const interveningItemKeys =
+    lastRegistration >= 0 && firstDelayed > lastRegistration
+      ? tasks.slice(lastRegistration + 1, firstDelayed).map((task) => task.itemKey)
+      : [];
+  return {
+    registrationItemKeys,
+    interveningItemKeys,
+    delayedRecallItemKeys,
+    interveningCount: interveningItemKeys.length,
+  };
 }

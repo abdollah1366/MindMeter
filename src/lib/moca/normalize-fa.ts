@@ -33,6 +33,8 @@ export function normalizePersianText(input: string): string {
   result = [...result].map((char) => ARABIC_TO_PERSIAN[char] ?? char).join("");
   result = result.replace(/[٠-٩]/g, (digit) => String(ARABIC_INDIC_DIGITS.indexOf(digit)));
   result = result.replace(/[۰-۹]/g, (digit) => String(PERSIAN_DIGITS.indexOf(digit)));
+  // نشانه‌گذاری: حذف می‌شود تا توکن‌ها پاک بمانند (معنای پاسخ تغییر نمی‌کند).
+  result = result.replace(/[،;:؟!«»"'()[\]{}<>.…]/g, " ");
   result = result.replace(/[‌‍]/g, " ");
   result = result.replace(/\s+/g, " ").trim();
   return result;

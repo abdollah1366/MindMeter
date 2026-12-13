@@ -1523,6 +1523,12 @@ model MocaResponse {
   cueAssisted   Boolean           @default(false)
   /// none | category | multipleChoice
   cueLevel      String?
+  /// وضعیت پردازش رونویسی: PENDING | PROCESSING | COMPLETED | FAILED
+  processingStatus String         @default("PENDING")
+  sttProvider   String?
+  sttModel      String?
+  /// نتیجه‌ی رونویسی: { words, segments, confidence, durationMs, error? } — متن اصلی در rawResponseJson می‌ماند
+  transcriptionJson String     @default("{}")
   responseTimeMs Int?
   createdAt     DateTime          @default(now())
 

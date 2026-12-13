@@ -22,7 +22,7 @@ export const DEFAULT_AUDIO_QUALITY_CONFIG: AudioQualityConfig = {
   excessiveNoiseRms: 0.85,
 };
 
-export type AudioQualityFlag = "no-speech-detected" | "excessive-noise" | "mostly-silence";
+export type AudioQualityFlag = "no-speech-detected" | "excessive-noise" | "mostly-silence" | "audio-clipping";
 
 export type AudioQualityReport = {
   durationMs: number;
@@ -95,6 +95,7 @@ export function analyzeAudioLevels(
   const flags: AudioQualityFlag[] = [];
   if (!voiceDetected) flags.push("no-speech-detected");
   if (peakRms >= config.excessiveNoiseRms) flags.push("excessive-noise");
+  if (peakRms >= 0.99) flags.push("audio-clipping");
   if (durationMs > 0 && silenceMs > durationMs * 0.8) flags.push("mostly-silence");
 
   const quality: AudioQualityReport["quality"] = flags.includes("excessive-noise")

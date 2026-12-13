@@ -9,6 +9,7 @@
 export const TECHNICAL_FAILURE_KINDS = [
   "microphone-unavailable",
   "excessive-noise",
+  "audio-clipping",
   "low-transcription-confidence",
   "connection-lost",
   "playback-failed",
@@ -30,6 +31,7 @@ export type MocaTechnicalFlag = {
 export const TECHNICAL_FAILURE_MESSAGES: Record<MocaTechnicalFailureKind, string> = {
   "microphone-unavailable": "میکروفون در دسترس نیست؛ این قلم نیازمند بررسی متخصص است و به‌عنوان پاسخ شناختی شمرده نمی‌شود.",
   "excessive-noise": "نویز محیط بیش از حد تشخیص داده شد؛ کیفیت ضبط برای قضاوت شناختی کافی نیست و قلم نیازمند بازبینی متخصص است.",
+  "audio-clipping": "صدای ضبط‌شده دچار بریدگی (clipping) است؛ قلم نیازمند بازبینی متخصص است و به‌عنوان پاسخ شناختی شمرده نمی‌شود.",
   "low-transcription-confidence": "اعتماد رونویسی خودکار پایین است؛ متن شنیده‌شده باید توسط متخصص بازبینی شود.",
   "connection-lost": "ارتباط در میانه‌ی ضبط قطع شد؛ قلم نیازمند بررسی متخصص است.",
   "playback-failed": "پخش دستور صوتی انجام نشد؛ قلم نیازمند بررسی متخصص است.",

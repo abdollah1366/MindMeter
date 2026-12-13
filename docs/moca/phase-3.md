@@ -1,5 +1,10 @@
 # MoCA — Phase 3: Intelligent Persian Verbal Administration Engine
 
+> **Renumbering note (2026-12):** a new 5-phase series superseded this numbering. The current
+> **Phase 3 (Intelligent Persian verbal assessment engine)** is documented in
+> [`phase-3-verbal-engine.md`](./phase-3-verbal-engine.md); the content below is kept as the
+> record of the previous series' Phase 3 implementation.
+
 **Scope:** modular Persian audio-instruction engine, microphone recording with audio-quality
 monitoring, provider-independent STT interface, deterministic Persian normalization, task-specific
 verbal response collection, a deterministic (non-LLM) assessment controller, memory-task

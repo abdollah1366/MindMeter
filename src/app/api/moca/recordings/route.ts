@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { saveMocaAudio } from "@/lib/uploads";
 import { audit } from "@/lib/audit";
 import { canAccessMocaSession } from "@/lib/moca/access";
+import { enqueueTranscriptionJob } from "@/lib/moca/stt-job.server";
 
 const MAX_BODY = 30 * 1024 * 1024;
 const ITEM_KEY = /^[a-z0-9-]{1,80}$/;
@@ -69,5 +70,11 @@ export async function POST(req: NextRequest) {
     targetId: sessionId,
     meta: { itemKey: itemKey || null, uploadId: saved.upload.id, recordingId: recording.id },
   });
+  // رونویسی ناهمگن فقط اگر پاسخ متناظر قبلاً ثبت شده باشد (ایدمپوتنت و بدون اثر بر زمان اجرا).
+  const linkedResponse = await db.mocaResponse.findUnique({
+    where: { sessionId_itemKey: { sessionId, itemKey } },
+    select: { id: true },
+  });
+  if (linkedResponse) enqueueTranscriptionJob(linkedResponse.id);
   return NextResponse.json({ ok: true, recordingId: recording.id, uploadId: saved.upload.id, mime: saved.upload.mime });
 }

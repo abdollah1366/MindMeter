@@ -29,6 +29,7 @@ export default function MocaRecorder({
   itemKey,
   maxDurationMs,
   onRecording,
+  onRecordingStarted,
   onTechnicalFailure,
   disabled = false,
 }: {
@@ -36,6 +37,7 @@ export default function MocaRecorder({
   itemKey: string;
   maxDurationMs?: number;
   onRecording: (outcome: MocaRecordingOutcome) => void;
+  onRecordingStarted?: () => void;
   onTechnicalFailure?: (kind: MocaTechnicalFailureKind) => void;
   disabled?: boolean;
 }) {
@@ -54,6 +56,7 @@ export default function MocaRecorder({
   const timerRef = useRef(0);
   const startedAtRef = useRef(0);
   const levelRef = useRef(0);
+  const intentionalStopRef = useRef(false);
 
   const cleanupStream = () => {
     cancelAnimationFrame(rafRef.current);
@@ -75,6 +78,16 @@ export default function MocaRecorder({
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
+      intentionalStopRef.current = false;
+      // قطع شدن فیزیکی میکروفون در میانه‌ی ضبط = خرابی فنی (هرگز پاسخ شناختی نیست)
+      for (const track of stream.getAudioTracks()) {
+        track.addEventListener("ended", () => {
+          if (intentionalStopRef.current) return;
+          recorderRef.current?.stop();
+          setState("error");
+          onTechnicalFailure?.("microphone-unavailable");
+        });
+      }
       const mimeType = MIME_CANDIDATES.find((candidate) => MediaRecorder.isTypeSupported(candidate));
       const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
       recorderRef.current = recorder;
@@ -125,6 +138,7 @@ export default function MocaRecorder({
 
       recorder.start(250);
       setState("recording");
+      onRecordingStarted?.();
     } catch {
       setState("denied");
       onTechnicalFailure?.("microphone-unavailable");
@@ -132,6 +146,7 @@ export default function MocaRecorder({
   };
 
   const finish = async () => {
+    intentionalStopRef.current = true;
     cleanupStream();
     const blob = new Blob(chunksRef.current, { type: recorderRef.current?.mimeType || "audio/webm" });
     const durationMs = Math.round(performance.now() - startedAtRef.current);
@@ -173,6 +188,7 @@ export default function MocaRecorder({
   };
 
   const stop = () => {
+    intentionalStopRef.current = true;
     if (recorderRef.current?.state === "recording") recorderRef.current.stop();
   };
 

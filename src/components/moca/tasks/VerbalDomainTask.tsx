@@ -32,6 +32,7 @@ export default function VerbalDomainTask({ itemKey, sessionId, onComplete, onTec
       onInstructionCompleted={() => undefined}
       onResponse={(record) => onComplete({ answered: !record.missing, verbalRecords: [record] })}
       onTechnicalFailure={(flag) => onTechnicalFailure?.(flag)}
+      requireReviewOnFailure={false}
     />
   );
 }

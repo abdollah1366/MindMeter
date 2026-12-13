@@ -23,12 +23,16 @@ export default function MocaInstructionPlayer({
   policy,
   onCompleted,
   onPlaybackFailed,
+  onPlayStarted,
+  onPlayEnded,
   disabled = false,
 }: {
   clip: MocaInstructionClip;
   policy: MocaInstructionPolicy;
   onCompleted: () => void;
   onPlaybackFailed?: () => void;
+  onPlayStarted?: () => void;
+  onPlayEnded?: () => void;
   disabled?: boolean;
 }) {
   const [log, setLog] = useState<MocaPlaybackLog>(() => createPlaybackLog(clip.instructionId));
@@ -74,6 +78,7 @@ export default function MocaInstructionPlayer({
   const markEnded = () => {
     setPlaying(false);
     setEnded(true);
+    onPlayEnded?.();
     const elapsed = firstStartRef.current === null ? clip.minPlayMs : performance.now() - firstStartRef.current;
     const wait = Math.max(0, clip.minPlayMs - elapsed);
     window.clearTimeout(proceedTimerRef.current);
@@ -85,6 +90,8 @@ export default function MocaInstructionPlayer({
     setPlaying(false);
     setMessage("پخش دستور انجام نشد؛ متن دستور نمایش داده می‌شود و قلم برای بررسی متخصص پرچم می‌خورد.");
     onPlaybackFailed?.();
+    // پس از خرابی پخش، متن دستور جایگزین می‌شود و ادامه (با پرچم فنی) ممکن می‌ماند.
+    markEnded();
   };
 
   const play = async () => {
@@ -99,6 +106,7 @@ export default function MocaInstructionPlayer({
     if (firstStartRef.current === null) firstStartRef.current = performance.now();
     setMessage(null);
     setPlaying(true);
+    onPlayStarted?.();
 
     try {
       if (clip.kind === "prerecorded" && clip.path) {

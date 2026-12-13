@@ -16,6 +16,13 @@ export type MocaMonitorSnapshot = {
   interruptionFlagged: boolean;
   startedAtLabel: string;
   patientCodeLabel: string;
+  /** فاز ۳ دیجیتال: وضعیت‌های زنده‌ی اجرا (از ماشین زمان‌اجرا/ضبط/رونویسی). */
+  currentTaskLabel?: string;
+  microphoneStatusLabel?: string;
+  audioQualityLabel?: string;
+  recordingStatusLabel?: string;
+  transcriptionStatusLabel?: string;
+  technicalInterruptionsLabel?: string;
 };
 
 const STATUS_LABELS: Record<MocaSessionStatus, string> = {
@@ -62,6 +69,7 @@ export default function MocaSpecialistMonitor({
   demo?: boolean;
 }) {
   const [status, setStatus] = useState<Status>(snapshot.status);
+  const [deviationNote, setDeviationNote] = useState("");
   const [log, setLog] = useState<LogEntry[]>([
     { at: snapshot.startedAtLabel, text: `وضعیت اولیه: ${STATUS_LABELS[snapshot.status]}` },
   ]);
@@ -130,6 +138,29 @@ export default function MocaSpecialistMonitor({
           </p>
         </div>
 
+        {(snapshot.currentTaskLabel || snapshot.microphoneStatusLabel || snapshot.recordingStatusLabel || snapshot.transcriptionStatusLabel) && (
+          <div className="mt-4 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            {snapshot.currentTaskLabel && (
+              <div className="rounded-xl bg-slate-50 p-3"><p className="text-slate-500">تکلیف جاری</p><p className="font-bold">{snapshot.currentTaskLabel}</p></div>
+            )}
+            {snapshot.microphoneStatusLabel && (
+              <div className="rounded-xl bg-slate-50 p-3"><p className="text-slate-500">میکروفون</p><p className="font-bold">{snapshot.microphoneStatusLabel}</p></div>
+            )}
+            {snapshot.audioQualityLabel && (
+              <div className="rounded-xl bg-slate-50 p-3"><p className="text-slate-500">کیفیت صدا</p><p className="font-bold">{snapshot.audioQualityLabel}</p></div>
+            )}
+            {snapshot.recordingStatusLabel && (
+              <div className="rounded-xl bg-slate-50 p-3"><p className="text-slate-500">ضبط</p><p className="font-bold">{snapshot.recordingStatusLabel}</p></div>
+            )}
+            {snapshot.transcriptionStatusLabel && (
+              <div className="rounded-xl bg-slate-50 p-3"><p className="text-slate-500">رونویسی</p><p className="font-bold">{snapshot.transcriptionStatusLabel}</p></div>
+            )}
+            {snapshot.technicalInterruptionsLabel && (
+              <div className="rounded-xl bg-amber-50 p-3"><p className="text-amber-700">وقفه‌های فنی</p><p className="font-bold text-amber-900">{snapshot.technicalInterruptionsLabel}</p></div>
+            )}
+          </div>
+        )}
+
         <ul className="mt-4 grid gap-2 sm:grid-cols-2">
           {MOCHA_SCORED_DOMAINS.map((domain) => {
             const tof = (snapshot.progressPercent / 100) * 7;
@@ -182,6 +213,29 @@ export default function MocaSpecialistMonitor({
         ) : (
           <p className="mt-2 text-base text-slate-500">این جلسه در وضعیت پایانی است و گذار دیگری ندارد.</p>
         )}
+        <form
+          className="mt-4 flex flex-wrap items-end gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const note = deviationNote.trim();
+            if (!note) return;
+            setLog((prev) => [{ at: "اکنون", text: `انحراف پروتکل ثبت شد: ${note}` }, ...prev]);
+            setDeviationNote("");
+          }}
+        >
+          <label className="min-w-56 flex-1 text-sm font-bold text-slate-700">
+            ثبت انحراف پروتکل / مداخله‌ی متخصص
+            <input
+              value={deviationNote}
+              onChange={(event) => setDeviationNote(event.target.value)}
+              placeholder="مثلاً: تکرار دستور توسط متخصص"
+              className="mt-1 min-h-12 w-full rounded-xl border border-slate-300 px-3 font-normal"
+            />
+          </label>
+          <button type="submit" className="min-h-12 rounded-xl border border-amber-300 bg-amber-50 px-4 font-bold text-amber-800 hover:bg-amber-100">
+            ثبت در دفتر جلسه
+          </button>
+        </form>
         <ul className="mt-4 space-y-1.5 border-t border-slate-100 pt-3 text-sm text-slate-600">
           {log.map((entry, i) => (
             <li key={`${entry.at}-${i}`}>
