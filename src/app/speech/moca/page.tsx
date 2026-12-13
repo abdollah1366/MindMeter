@@ -156,6 +156,18 @@ export default async function MocaPage() {
         >
           شروع ارزیابی (غیرفعال — در انتظار مجوز محتوا)
         </button>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Link href="/moca/history" className="inline-block rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">
+            سوابق و روند طولی من
+          </Link>
+          <Link href="/speech/moca/validation" className="inline-block rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50">
+            ابزار اعتبارسنجی بالینی
+          </Link>
+        </div>
+        <p className="mt-3 text-sm leading-7 text-slate-500">
+          این آزمون ابزار غربالگری است و تشخیص پزشکی محسوب نمی‌شود؛ شروع بالینی آن تا احراز مجوز محتوا،
+          اعتبارسنجی و بررسی امنیت (پرچم‌های انتشار) غیرفعال می‌ماند.
+        </p>
       </section>
     </div>
   );

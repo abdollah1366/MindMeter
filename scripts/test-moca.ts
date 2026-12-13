@@ -103,6 +103,30 @@ import { matchMemoryResponse, matchNumericSequence, matchOrientationAnswer } fro
 import { DEMO_MOKA_RUBRIC } from "../src/lib/moca/ai/rubric";
 import { aggregateApprovedScores, evaluateItem } from "../src/lib/moca/ai/pipeline";
 import { toAiEvaluationJson } from "../src/lib/moca/ai/types";
+import {
+  clinicalModeMissingRequirements,
+  resolveMocaFeatureFlags,
+} from "../src/lib/moca/feature-flags";
+import {
+  buildLongitudinalSeries,
+  domainChangeSummary,
+  type LongitudinalPointInput,
+} from "../src/lib/moca/longitudinal";
+import {
+  blandAltman,
+  classifyAtCutoff,
+  icc21,
+  pearson,
+  rocCurve,
+  susScore,
+} from "../src/lib/moca/validation-stats";
+import { findPurgeCandidates, resolveRetentionDays } from "../src/lib/moca/retention";
+import {
+  buildMocaBiomarkersCsv,
+  buildMocaItemsCsv,
+  buildMocaSummaryCsv,
+  mocaResearchPseudonym,
+} from "../src/lib/moca/export";
 
 const config = DEFAULT_MOCHA_SCORING_CONFIG;
 
@@ -1145,5 +1169,220 @@ describe("فاز ۴: تجمیع نمرات تأییدشده و نهایی‌سا
       assert.equal(computed.value.adjustedTotalScore, 28);
     }
     void DEMO_MOKA_RUBRIC;
+  });
+});
+
+describe("فاز ۵: پرچم‌های انتشار و گیت بالینی", () => {
+  it("پیش‌فرض: حالت بالینی خاموش و هر سه شرط ناقص‌اند", () => {
+    const flags = resolveMocaFeatureFlags({});
+    assert.equal(flags.clinicalModeEnabled, false);
+    assert.equal(flags.contentAuthorized, false);
+    assert.equal(flags.clinicalValidationComplete, false);
+    assert.equal(flags.securityReviewComplete, false);
+    assert.equal(flags.specialistWorkflowOperational, true);
+    assert.equal(clinicalModeMissingRequirements(flags).length, 3);
+  });
+
+  it("فقط با هر سه env روشن، حالت بالینی فعال می‌شود", () => {
+    const flags = resolveMocaFeatureFlags({
+      MOCA_CLINICAL_CONTENT_AUTHORIZED: "true",
+      MOCA_CLINICAL_VALIDATION_COMPLETE: "true",
+      MOCA_SECURITY_REVIEW_COMPLETE: "true",
+    });
+    assert.equal(flags.clinicalModeEnabled, true);
+    assert.deepEqual(clinicalModeMissingRequirements(flags), []);
+    const partial = resolveMocaFeatureFlags({
+      MOCA_CLINICAL_CONTENT_AUTHORIZED: "true",
+      MOCA_CLINICAL_VALIDATION_COMPLETE: "true",
+    });
+    assert.equal(partial.clinicalModeEnabled, false);
+    assert.equal(clinicalModeMissingRequirements(partial).length, 1);
+  });
+
+  it("پرچم‌های نمایشی/خروجی/گزارش پیش‌فرض روشن و با env خاموش‌شدنی‌اند", () => {
+    assert.equal(resolveMocaFeatureFlags({}).aiScoringEnabled, true);
+    assert.equal(resolveMocaFeatureFlags({}).researchExportEnabled, true);
+    assert.equal(resolveMocaFeatureFlags({ MOCA_RESEARCH_EXPORT_ENABLED: "false" }).researchExportEnabled, false);
+    assert.equal(resolveMocaFeatureFlags({ MOCA_PDF_REPORT_ENABLED: "false" }).pdfReportEnabled, false);
+  });
+});
+
+describe("فاز ۵: مقایسه‌ی طولی و پرچم‌های روش‌شناختی", () => {
+  const point = (overrides: Partial<LongitudinalPointInput>): LongitudinalPointInput => ({
+    sessionId: "s1",
+    completedAt: "2026-01-01T00:00:00.000Z",
+    contentVersion: "fa-demo-1.0.0",
+    administrationMode: "SPECIALIST",
+    rawTotal: 20,
+    educationAdjustment: 1,
+    adjustedTotal: 21,
+    domains: { attention: 4, naming: 3 },
+    ...overrides,
+  });
+
+  it("تغییر نسخه و شیوه پرچم می‌خورند؛ تکرار نزدیکِ هم‌نسخه اثر تمرین محتمل است", () => {
+    const series = buildLongitudinalSeries([
+      point({ sessionId: "s1", completedAt: "2026-01-01T00:00:00.000Z" }),
+      point({ sessionId: "s2", completedAt: "2026-03-01T00:00:00.000Z", adjustedTotal: 22, rawTotal: 21 }),
+      point({
+        sessionId: "s3",
+        completedAt: "2026-09-01T00:00:00.000Z",
+        contentVersion: "fa-2.0.0",
+        administrationMode: "AI_SUPERVISED",
+        adjustedTotal: 24,
+        rawTotal: 24,
+      }),
+    ]);
+    const kinds = series.flags.map((flag) => `${flag.sessionId}:${flag.kind}`).sort();
+    assert.deepEqual(kinds, ["s2:practice-effect-possible", "s3:mode-changed", "s3:version-changed"]);
+  });
+
+  it("تکرار دور (>۱۸۰ روز) پرچم تمرین نمی‌گیرد و خلاصه‌ی حوزه‌ها درست است", () => {
+    const series = buildLongitudinalSeries([
+      point({ sessionId: "s1", domains: { attention: 3, naming: 2 } }),
+      point({
+        sessionId: "s2",
+        completedAt: "2027-01-01T00:00:00.000Z",
+        domains: { attention: 5, naming: 2 },
+        adjustedTotal: 24,
+        rawTotal: 24,
+      }),
+    ]);
+    assert.equal(series.flags.length, 0);
+    const changes = domainChangeSummary(series);
+    const attention = changes.find((change) => change.domain === "attention");
+    assert.equal(attention?.delta, 2);
+    const naming = changes.find((change) => change.domain === "naming");
+    assert.equal(naming?.delta, 0);
+  });
+});
+
+describe("فاز ۵: آمار اعتبارسنجی (ICC، Bland–Altman، ROC، SUS)", () => {
+  it("ICC برای ارزیاب‌های یکسان ۱ است و برای داده‌ی بی‌ربط پایین می‌آید", () => {
+    assert.equal(icc21([[10, 10], [20, 20], [30, 30]]).icc, 1);
+    const noisy = icc21([[10, 25], [20, 5], [30, 28], [15, 12]]);
+    assert.ok(noisy.icc !== null && noisy.icc < 0.8);
+    assert.equal(icc21([[10, 12]]).icc, null);
+  });
+
+  it("Bland–Altman: بایاس و حدود توافق دقیق محاسبه می‌شوند", () => {
+    const ba = blandAltman([20, 22, 24], [21, 21, 25]);
+    assert.ok(ba);
+    assert.ok(Math.abs(ba.bias - -1 / 3) < 1e-9);
+    assert.ok(Math.abs(ba.sdDiff - Math.sqrt(4 / 3)) < 1e-9);
+    assert.ok(Math.abs(ba.upperLimit - (-1 / 3 + 1.96 * Math.sqrt(4 / 3))) < 1e-9);
+    assert.equal(ba.pairs.length, 3);
+  });
+
+  it("پیرسون کامل/صفر واریانس درست کار می‌کند", () => {
+    assert.equal(pearson([1, 2, 3], [2, 4, 6]), 1);
+    assert.equal(pearson([1, 1, 1], [2, 4, 6]), null);
+    assert.equal(pearson([1], [2]), null);
+  });
+
+  it("حساسیت/ویژگی در برش ۲۶ با شمارش دستی منطبق است", () => {
+    // مرجع کاغذی: [20,24,27,28] → مثبت‌ها (≤26): دو تای اول؛ دیجیتال: [22,27,25,29]
+    const metrics = classifyAtCutoff([20, 24, 27, 28], [22, 27, 25, 29], 26);
+    assert.deepEqual([metrics.tp, metrics.fn, metrics.fp, metrics.tn], [1, 1, 1, 1]);
+    assert.equal(metrics.sensitivity, 0.5);
+    assert.equal(metrics.specificity, 0.5);
+    assert.equal(metrics.accuracy, 0.5);
+  });
+
+  it("AUC: جداسازی کامل ۱ و ترکیب معلوم ۰٫۷۵", () => {
+    assert.equal(rocCurve([true, true, false, false], [0.9, 0.8, 0.4, 0.3]).auc, 1);
+    assert.equal(rocCurve([true, true, false, false], [0.9, 0.3, 0.8, 0.2]).auc, 0.75);
+    assert.equal(rocCurve([true], [0.9]).auc, null);
+  });
+
+  it("SUS: الگوی ایده‌آل ۱۰۰، خنثی ۵۰، نامعتبر null", () => {
+    assert.equal(susScore([5, 1, 5, 1, 5, 1, 5, 1, 5, 1]), 100);
+    assert.equal(susScore([3, 3, 3, 3, 3, 3, 3, 3, 3, 3]), 50);
+    assert.equal(susScore([1, 2, 3]), null);
+    assert.equal(susScore([6, 1, 1, 1, 1, 1, 1, 1, 1, 1]), null);
+  });
+});
+
+describe("فاز ۵: نگه‌داری و خروجی پژوهشی ناشناس", () => {
+  it("نامزدهای حذف: فقط منقضی و بدون نگه‌داری قانونی", () => {
+    const now = new Date("2026-12-13T00:00:00.000Z");
+    const sessions = new Map([
+      ["old", { completedAt: "2024-01-01T00:00:00.000Z", createdAt: "2024-01-01T00:00:00.000Z", retentionHold: false }],
+      ["held", { completedAt: "2024-01-01T00:00:00.000Z", createdAt: "2024-01-01T00:00:00.000Z", retentionHold: true }],
+      ["new", { completedAt: "2026-12-01T00:00:00.000Z", createdAt: "2026-12-01T00:00:00.000Z", retentionHold: false }],
+    ]);
+    const candidates = findPurgeCandidates(
+      [
+        { id: "r1", uploadId: "u1", sessionId: "old" },
+        { id: "r2", uploadId: "u2", sessionId: "held" },
+        { id: "r3", uploadId: "u3", sessionId: "new" },
+        { id: "r4", uploadId: "u4", sessionId: "missing-session" },
+      ],
+      sessions,
+      now,
+      365,
+    );
+    assert.deepEqual(candidates.map((candidate) => candidate.recordingId), ["r1"]);
+    assert.equal(resolveRetentionDays({ MOCA_RETENTION_DAYS: "90" }), 90);
+    assert.equal(resolveRetentionDays({}), 365);
+    assert.equal(resolveRetentionDays({ MOCA_RETENTION_DAYS: "3" }), 365);
+  });
+
+  it("شبه‌شناس پایدار است و خروجی خلاصه شناسه‌ی مستقیم بیمار ندارد", () => {
+    const a = mocaResearchPseudonym("patient-123", "salt-1");
+    const b = mocaResearchPseudonym("patient-123", "salt-1");
+    assert.equal(a, b);
+    assert.match(a, /^P-[a-f0-9]{12}$/);
+    assert.notEqual(a, mocaResearchPseudonym("patient-456", "salt-1"));
+    const csv = buildMocaSummaryCsv(
+      [
+        {
+          patientId: "patient-123",
+          contentVersion: "fa-demo-1.0.0",
+          administrationMode: "RESEARCH_DEMO",
+          status: "FINALIZED",
+          age: 60,
+          educationYears: 12,
+          startedAt: "2026-01-01T00:00:00.000Z",
+          completedAt: "2026-01-01T01:00:00.000Z",
+          rawTotalScore: 24,
+          educationAdjustment: 1,
+          adjustedTotalScore: 25,
+          interruptionFlagged: false,
+          domainScores: { attention: 5, naming: 3 },
+        },
+      ],
+      "salt-1",
+    );
+    assert.ok(csv.startsWith("\uFEFF"));
+    assert.ok(!csv.includes("patient-123"));
+    assert.ok(csv.includes(a));
+    assert.ok(csv.includes("domain_attention"));
+  });
+
+  it("خروجی‌ها فرمول‌محورِ مخرب را خنثی می‌کنند و بایومارکرها جدا صادر می‌شوند", () => {
+    const itemsCsv = buildMocaItemsCsv(
+      [
+        {
+          patientId: "p1",
+          itemKey: "naming-1",
+          domain: "naming",
+          maxScore: 1,
+          score: 1,
+          missing: false,
+          cueLevel: null,
+          qualityFlags: ["=cmd|1"],
+        },
+      ],
+      "salt-1",
+    );
+    assert.ok(itemsCsv.includes("'=cmd|1"));
+    const bioCsv = buildMocaBiomarkersCsv(
+      [{ patientId: "p1", itemKey: "clock-drawing", biomarker: "drawingDurationMs", value: 4200 }],
+      "salt-1",
+    );
+    assert.ok(bioCsv.includes("experimental-biomarker-not-a-score"));
+    assert.ok(bioCsv.includes("drawingDurationMs"));
+    assert.ok(!bioCsv.includes("patient-1") || bioCsv.includes("P-"));
   });
 });

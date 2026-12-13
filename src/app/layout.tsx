@@ -97,14 +97,19 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   if (user) quickLinks = [...quickLinks, { href: "/game", label: "بازی روزانه", icon: "🎮" }];
   // دسترسی‌های پژوهش فقط برای شرکت‌کنندگان یا اعضای مطالعه نمایش داده می‌شود.
   if (user) {
-    const [participation, membership] = await Promise.all([
+    const [participation, membership, mocaSession] = await Promise.all([
       db.researchParticipant.findFirst({ where: { userId: user.id }, select: { id: true } }),
       db.researchMember.findFirst({ where: { userId: user.id }, select: { id: true } }),
+      db.mocaSession.findFirst({
+        where: { OR: [{ patientId: user.id }, { specialistId: user.id }] },
+        select: { id: true },
+      }),
     ]);
     if (participation) quickLinks = [...quickLinks, { href: "/research", label: "ارزیابی پژوهش", icon: "🧠" }];
     if (membership || user.role === "ADMIN") {
       quickLinks = [...quickLinks, { href: "/research/panel", label: "پنل پژوهش", icon: "🔬" }];
     }
+    if (mocaSession) quickLinks = [...quickLinks, { href: "/moca/history", label: "سوابق موکا", icon: "📋" }];
   }
   return (
     <html lang="fa" dir="rtl">

@@ -70,6 +70,10 @@ model User {
   mocaAiReviews            MocaAiEvaluation[]  @relation("MocaAiReviewer")
   /// نتایج نهایی MoCA نهایی‌شده توسط این کاربر
   mocaFinalizedResults     MocaFinalResult[]   @relation("MocaFinalizer")
+  /// رکوردهای اعتبارسنجی بالینی ثبت‌شده توسط این کاربر
+  mocaValidationRecords    MocaValidationRecord[] @relation("MocaValidator")
+  /// پاسخ‌های قابلیت استفاده (SUS) ثبت‌شده توسط این کاربر
+  mocaUsabilityResponses   MocaUsabilityResponse[] @relation("MocaUsabilityUser")
   /// اعتبار حساب کاربر (تومان) برای استفاده در خرید تستها و دورهها
   creditBalance Int @default(0)
   /// امتیاز باشگاه مایندمتر (بازی روزانه و رویدادها)؛ جدا از اعتبار تومانی
@@ -1481,6 +1485,8 @@ model MocaSession {
   /// COMPLETE | INCOMPLETE
   completionStatus   String   @default("INCOMPLETE")
   interruptionFlagged Boolean @default(false)
+  /// نگه‌داشتن قانونی/پژوهشی: رکوردهای صوتی این جلسه مشمول پاک‌سازی دوره‌ای نمی‌شوند
+  retentionHold       Boolean  @default(false)
   technicalInterruptionsJson String @default("[]")
   protocolDeviationsJson     String @default("[]")
   clinicalNotes      String   @default("")
@@ -1494,6 +1500,8 @@ model MocaSession {
   reviewLogs     MocaReviewLog[]
   audioRecordings MocaAudioRecording[]
   drawingRecords MocaDrawingRecord[]
+  validationRecords MocaValidationRecord[]
+  usabilityResponses MocaUsabilityResponse[]
 
   @@index([patientId, createdAt])
   @@index([specialistId, status])
@@ -1628,5 +1636,43 @@ model MocaReviewLog {
   createdAt  DateTime    @default(now())
 
   @@index([sessionId, createdAt])
+}
+
+/// رکورد اعتبارسنجی بالینی: مقایسه‌ی کاغذی مجاز، دیجیتال متخصص‌اجرا و دیجیتال AI‌یار
+/// برای یک آزمودنی با کد ناشناس (بدون شناسه‌ی مستقیم بیمار در جدول تحلیل).
+model MocaValidationRecord {
+  id                  String   @id @default(cuid())
+  subjectCode         String
+  /// baseline | retest
+  timepoint           String   @default("baseline")
+  raterId             String
+  rater               User     @relation("MocaValidator", fields: [raterId], references: [id], onDelete: Cascade)
+  sessionId           String?
+  session             MocaSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  paperTotal          Int?
+  digitalTotal        Int?
+  aiAssistedTotal     Int?
+  paperDomainsJson    String   @default("{}")
+  digitalDomainsJson  String   @default("{}")
+  aiDomainsJson       String   @default("{}")
+  notes               String   @default("")
+  createdAt           DateTime @default(now())
+
+  @@index([subjectCode, createdAt])
+  @@index([raterId, createdAt])
+}
+
+/// پاسخنامه‌ی قابلیت استفاده (SUS ده‌سؤالی) پس از اجرای موکا.
+model MocaUsabilityResponse {
+  id         String       @id @default(cuid())
+  userId     String
+  user       User         @relation("MocaUsabilityUser", fields: [userId], references: [id], onDelete: Cascade)
+  sessionId  String?
+  session    MocaSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  answersJson String      @default("[]")
+  susScore   Float
+  createdAt  DateTime     @default(now())
+
+  @@index([userId, createdAt])
 }
 
