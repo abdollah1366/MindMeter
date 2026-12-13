@@ -65,6 +65,8 @@ export const AUDIT_LABEL: Record<string, string> = {
   "moca.review": "بازبینی جلسه‌ی MoCA",
   "moca.recording.upload": "ثبت ضبط صوتی جلسه‌ی MoCA",
   "moca.file.view": "مشاهده‌ی فایل جلسه‌ی MoCA",
+  "moca.ai.evaluate": "اجرای ارزیابی AI برای پاسخ MoCA",
+  "moca.ai.review": "بازبینی متخصص روی پیشنهاد AI در MoCA",
   "research.run.start": "شروع اجرای آزمون پژوهش",
   "research.run.complete": "تکمیل اجرای آزمون پژوهش",
   "research.run.abandon": "رها شدن اجرای آزمون پژوهش",

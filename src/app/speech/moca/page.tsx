@@ -131,6 +131,14 @@ export default async function MocaPage() {
                 موتور کلامی نمایشی
               </Link>
             )}
+            {mode.key === "RESEARCH_DEMO" && mode.gate.allowed && (
+              <Link
+                href="/speech/moca/ai-demo"
+                className="mt-3 inline-block min-h-12 rounded-xl border border-slate-300 px-4 py-3 text-base font-bold text-slate-700 hover:bg-slate-50"
+              >
+                خط لوله‌ی AI نمایشی
+              </Link>
+            )}
           </div>
         ))}
       </section>

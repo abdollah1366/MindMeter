@@ -97,6 +97,12 @@ import {
   normalizeTranscription,
   type MocaTranscriptionResult,
 } from "../src/lib/moca/stt";
+import { analyzeDrawing } from "../src/lib/moca/ai/features-drawing";
+import { analyzeSpeech } from "../src/lib/moca/ai/features-speech";
+import { matchMemoryResponse, matchNumericSequence, matchOrientationAnswer } from "../src/lib/moca/ai/matching";
+import { DEMO_MOKA_RUBRIC } from "../src/lib/moca/ai/rubric";
+import { aggregateApprovedScores, evaluateItem } from "../src/lib/moca/ai/pipeline";
+import { toAiEvaluationJson } from "../src/lib/moca/ai/types";
 
 const config = DEFAULT_MOCHA_SCORING_CONFIG;
 
@@ -865,5 +871,279 @@ describe("فاز ۳: ارزیابی رونویسی و نرمال‌سازی آن
     assert.equal(normalized.normalizedWords[0].normalizedText, "کتاب");
     assert.equal(normalized.normalizedWords[1].normalizedText, "123");
     assert.equal(normalized.normalizedWords[1].confidence, 0.4);
+  });
+});
+
+describe("فاز ۴: ویژگی‌های نقاشی", () => {
+  const strokes: MocaStroke[] = [
+    {
+      kind: "draw",
+      points: [
+        { x: 0.2, y: 0.2, t: 0, pressure: 0.6 },
+        { x: 0.8, y: 0.2, t: 200, pressure: 0.6 },
+        { x: 0.8, y: 0.8, t: 400, pressure: 0.6 },
+        { x: 0.2, y: 0.8, t: 600, pressure: 0.6 },
+        { x: 0.2, y: 0.2, t: 800, pressure: 0.6 },
+      ],
+    },
+    { kind: "erase", points: [{ x: 0.5, y: 0.5, t: 1500, pressure: 0.5 }] },
+    { kind: "draw", points: [{ x: 0.5, y: 0.5, t: 2000, pressure: 0.7 }, { x: 0.5, y: 0.3, t: 2200, pressure: 0.7 }] },
+  ];
+
+  it("تعداد ضربه، مکث، پاک‌کن و کادر محاطی درست استخراج می‌شوند", () => {
+    const features = analyzeDrawing(strokes);
+    assert.equal(features.drawStrokeCount, 2);
+    assert.equal(features.erasureCount, 1);
+    assert.equal(features.penLiftCount, 2);
+    assert.equal(features.pauseCount, 1);
+    assert.equal(features.pauseTotalMs, 1200);
+    assert.equal(features.boundingBox?.width, 0.6);
+    assert.equal(features.boundingBox?.height, 0.6);
+    assert.ok(features.totalPathLength > 2);
+    assert.deepEqual(features.structuralDeviations, []);
+  });
+
+  it("بسته‌بودن شکل و تقاطع خودی هندسی سنجیده می‌شود", () => {
+    const features = analyzeDrawing(strokes);
+    assert.equal(features.closureGap, 0);
+    assert.ok(features.convexHullArea > 0.3);
+    const crossing: MocaStroke[] = [
+      { kind: "draw", points: [{ x: 0.1, y: 0.1, t: 0, pressure: 0.5 }, { x: 0.9, y: 0.9, t: 100, pressure: 0.5 }] },
+      { kind: "draw", points: [{ x: 0.1, y: 0.9, t: 200, pressure: 0.5 }, { x: 0.9, y: 0.1, t: 300, pressure: 0.5 }] },
+    ];
+    assert.equal(analyzeDrawing(crossing).selfIntersections, 1);
+  });
+
+  it("نقاشی خالی و تک‌ضربه‌ای انحراف ساختاری می‌گیرند (بدون قضاوت بالینی)", () => {
+    assert.deepEqual(analyzeDrawing([]).structuralDeviations, ["empty-drawing"]);
+    const single = analyzeDrawing([strokes[0]]);
+    assert.ok(single.structuralDeviations.includes("single-stroke"));
+  });
+});
+
+describe("فاز ۴: ویژگی‌های گفتار و تطبیق", () => {
+  it("تکرار، واژه‌های یکتا و نامزدهای پاسخ استخراج می‌شوند", () => {
+    const features = analyzeSpeech({
+      transcriptNormalized: "سیب سیب کتاب مداد کتاب",
+      durationMs: 5000,
+      responseLatencyMs: 800,
+    });
+    assert.equal(features.totalWordCount, 5);
+    assert.equal(features.uniqueWordCount, 3);
+    assert.equal(features.adjacentRepetitionCount, 1);
+    assert.deepEqual(features.repeatedTokens, ["سیب", "کتاب"]);
+    assert.deepEqual(features.relevantCandidates, ["سیب", "کتاب", "مداد"]);
+    assert.equal(features.latencyMs, 800);
+  });
+
+  it("مکث‌های بین‌واژه‌ای از زمان‌بندی واژه‌ها محاسبه می‌شوند", () => {
+    const features = analyzeSpeech({
+      transcriptNormalized: "الف ب",
+      words: [
+        { text: "الف", startMs: 0, endMs: 300, confidence: 0.9 },
+        { text: "ب", startMs: 1200, endMs: 1500, confidence: 0.8 },
+      ],
+    });
+    assert.equal(features.pauseCount, 1);
+    assert.equal(features.pauseTotalMs, 900);
+    assert.equal(features.speechDurationMs, 600);
+    assert.ok(Math.abs((features.meanWordConfidence as number) - 0.85) < 1e-9);
+  });
+
+  it("تطبیق حافظه: درست/جاافتاده/اضافی و حفظ ترتیب", () => {
+    const match = matchMemoryResponse(["الف", "ب", "ج"], ["ج", "الف", "ب", "د"]);
+    assert.equal(match.correctCount, 3);
+    assert.deepEqual(match.missedTokens, []);
+    assert.deepEqual(match.extraTokens, ["د"]);
+    assert.equal(match.orderPreserved, false);
+    const partial = matchMemoryResponse(["الف", "ب", "ج"], ["ب"]);
+    assert.equal(partial.correctCount, 1);
+    assert.deepEqual(partial.missedTokens, ["الف", "ج"]);
+  });
+
+  it("توالی عددی دقیق/ناقص و جهت‌یابی زمانی با تاریخ ثابت سنجیده می‌شوند", () => {
+    assert.equal(matchNumericSequence([7, 4, 1], [7, 4, 1]).exact, true);
+    const wrong = matchNumericSequence([7, 4, 1], [7, 2, 1]);
+    assert.equal(wrong.exact, false);
+    assert.equal(wrong.firstMismatchIndex, 1);
+    assert.equal(wrong.correctPositions, 2);
+
+    const atDate = new Date(2026, 0, 15); // ۱۵ ژانویه ۲۰۲۶ ≈ ۲۵ دی ۱۴۰۴
+    const dayMatch = matchOrientationAnswer("date", ["25"], atDate);
+    assert.equal(dayMatch.matched, true);
+    const monthMatch = matchOrientationAnswer("month", ["دی"], atDate);
+    assert.equal(monthMatch.matched, true);
+    const yearMatch = matchOrientationAnswer("year", ["1404"], atDate);
+    assert.equal(yearMatch.matched, true);
+    const wrongDay = matchOrientationAnswer("date", ["3"], atDate);
+    assert.equal(wrongDay.matched, false);
+    assert.equal(matchOrientationAnswer("city", ["تبریز"], atDate, null).matched, null);
+  });
+});
+
+describe("فاز ۴: خط لوله‌ی پیشنهاد و جداسازی نمره‌ها", () => {
+  it("خروجی دقیقاً شکل JSON مشخصات را دارد و standardScore همیشه null است", () => {
+    const result = evaluateItem({
+      itemKey: "verbal-fluency",
+      domain: "language",
+      maximumScore: 1,
+      transcriptOriginal: "سیب کتاب مداد گل درخت خورشید ماه ستاره آب نان شیر پنیر موز",
+      audioDurationMs: 60000,
+    });
+    const json = toAiEvaluationJson(result);
+    assert.deepEqual(Object.keys(json).sort(), [
+      "biomarkers",
+      "confidence",
+      "domain",
+      "evidence",
+      "item_id",
+      "maximum_score",
+      "model_version",
+      "quality_flags",
+      "requires_specialist_review",
+      "rubric_version",
+      "suggested_score",
+    ].sort());
+    assert.equal(json.item_id, "verbal-fluency");
+    assert.equal(json.suggested_score, 1);
+    assert.equal(json.maximum_score, 1);
+    assert.equal(json.requires_specialist_review, true);
+    assert.equal(result.standardScore, null);
+    assert.ok((result.confidence as number) <= 0.95);
+    assert.ok(result.biomarkers.speechUniqueRatio !== undefined);
+  });
+
+  it("روانی کلامی زیر آستانه صفر می‌گیرد و پاسخ غایب پیشنهاد نمی‌سازد", () => {
+    const few = evaluateItem({
+      itemKey: "verbal-fluency",
+      domain: "language",
+      maximumScore: 1,
+      transcriptOriginal: "سیب کتاب",
+    });
+    assert.equal(few.suggestedScore, 0);
+    const missing = evaluateItem({
+      itemKey: "verbal-fluency",
+      domain: "language",
+      maximumScore: 1,
+      missing: true,
+    });
+    assert.equal(missing.suggestedScore, null);
+    assert.equal(missing.confidence, null);
+    assert.ok(missing.qualityFlags.includes("response-missing"));
+  });
+
+  it("قلم بدون هدف روبریک پیشنهاد نمی‌سازد و ثبت فوری همواره بدون پیشنهاد است", () => {
+    const naming = evaluateItem({
+      itemKey: "naming-1",
+      domain: "naming",
+      maximumScore: 1,
+      transcriptOriginal: "گربه",
+    });
+    assert.equal(naming.suggestedScore, null);
+    assert.ok(naming.evidence.some((entry) => entry.feature === "rubric-targets-missing"));
+    const registration = evaluateItem({
+      itemKey: "registration-trial-1",
+      domain: "registration",
+      maximumScore: 0,
+      transcriptOriginal: "الف ب",
+    });
+    assert.equal(registration.suggestedScore, null);
+  });
+
+  it("جهت‌یابی و یادآوری با روبریک سفارشی (اهداف واردشده) پیشنهاد می‌دهند", () => {
+    const customRubric = {
+      rubricVersion: "test-rubric-1",
+      items: {
+        "delayed-recall-word-1": { maxScore: 1, rule: { kind: "memory-match" as const }, expectedTokens: ["سیب"] },
+      },
+    };
+    const recalled = evaluateItem(
+      {
+        itemKey: "delayed-recall-word-1",
+        domain: "delayedRecall",
+        maximumScore: 1,
+        transcriptOriginal: "سیب",
+        cueLevel: "spontaneous",
+      },
+      customRubric,
+    );
+    assert.equal(recalled.suggestedScore, 1);
+    assert.equal(recalled.rubricVersion, "test-rubric-1");
+
+    const oriented = evaluateItem({
+      itemKey: "orientation-date",
+      domain: "orientation",
+      maximumScore: 1,
+      transcriptOriginal: "۲۵",
+      evaluatedAt: new Date(2026, 0, 15),
+    });
+    assert.equal(oriented.suggestedScore, 1);
+  });
+
+  it("اعتماد پایین رونویسی پیشنهاد را با پرچم فنی همراه می‌کند، نه با حذف آن", () => {
+    const result = evaluateItem({
+      itemKey: "verbal-fluency",
+      domain: "language",
+      maximumScore: 1,
+      transcriptOriginal: "سیب کتاب مداد گل درخت خورشید ماه ستاره آب نان شیر پنیر موز",
+      transcriptionConfidence: 0.3,
+    });
+    assert.equal(result.suggestedScore, 1);
+    assert.ok(result.qualityFlags.includes("low-transcription-confidence"));
+    assert.ok((result.confidence as number) < 0.7);
+  });
+
+  it("نشانگرهای آزمایشی جدا از پیشنهادند و نقاشی خالی پیشنهاد نمی‌سازد", () => {
+    const drawing = evaluateItem({
+      itemKey: "clock-drawing",
+      domain: "visuospatialExecutive",
+      maximumScore: 3,
+      drawingStrokes: [],
+    });
+    assert.equal(drawing.suggestedScore, null);
+    assert.ok(drawing.qualityFlags.includes("empty-drawing"));
+    assert.equal(drawing.biomarkers.drawingStrokeCount, 0);
+  });
+});
+
+describe("فاز ۴: تجمیع نمرات تأییدشده و نهایی‌سازی استاندارد", () => {
+  it("نمرات تأییدشده به حوزه تبدیل می‌شوند و غایب، حوزه را ناقص می‌کند", () => {
+    const aggregated = aggregateApprovedScores([
+      { itemKey: "naming-1", domain: "naming", maxScore: 1, score: 1 },
+      { itemKey: "naming-2", domain: "naming", maxScore: 1, score: 0 },
+      { itemKey: "naming-3", domain: "naming", maxScore: 1, score: null },
+      { itemKey: "verbal-fluency", domain: "language", maxScore: 1, score: 1 },
+    ]);
+    assert.equal(aggregated.domains.naming?.score, null);
+    assert.equal(aggregated.domains.naming?.missingCount, 1);
+    assert.equal(aggregated.domains.language?.score, 1);
+    assert.deepEqual(aggregated.missingItems, ["naming-3"]);
+  });
+
+  it("مسیر کامل: تأییدشده‌ها + موتور فاز ۱ = مجموع استاندارد با سقف ۳۰", () => {
+    const items = [
+      { itemKey: "visuospatialExecutive", domain: "visuospatialExecutive" as const, maxScore: 5, score: 4 },
+      { itemKey: "naming", domain: "naming" as const, maxScore: 3, score: 3 },
+      { itemKey: "attention", domain: "attention" as const, maxScore: 6, score: 5 },
+      { itemKey: "language", domain: "language" as const, maxScore: 3, score: 3 },
+      { itemKey: "abstraction", domain: "abstraction" as const, maxScore: 2, score: 2 },
+      { itemKey: "delayedRecall", domain: "delayedRecall" as const, maxScore: 5, score: 4 },
+      { itemKey: "orientation", domain: "orientation" as const, maxScore: 6, score: 6 },
+    ];
+    const aggregated = aggregateApprovedScores(items);
+    const computed = computeMocaResult({
+      domains: Object.fromEntries(
+        Object.entries(aggregated.domains).map(([domain, value]) => [domain, { score: value.score, missingCount: value.missingCount }]),
+      ) as never,
+      educationYears: 8,
+      config: DEFAULT_MOCHA_SCORING_CONFIG,
+    });
+    assert.equal(computed.ok, true);
+    if (computed.ok) {
+      assert.equal(computed.value.rawTotalScore, 27);
+      assert.equal(computed.value.educationAdjustment, 1);
+      assert.equal(computed.value.adjustedTotalScore, 28);
+    }
+    void DEMO_MOKA_RUBRIC;
   });
 });
