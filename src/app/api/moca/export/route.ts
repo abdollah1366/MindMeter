@@ -4,23 +4,29 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 import { resolveMocaFeatureFlags } from "@/lib/moca/feature-flags";
 import {
+  buildCsv,
+} from "@/lib/research-export";
+import {
   buildMocaBiomarkerRows,
-  buildMocaBiomarkersCsv,
+  buildMocaDictionaryCsv,
   buildMocaItemRows,
-  buildMocaItemsCsv,
   buildMocaSummaryRows,
-  buildMocaSummaryCsv,
+  buildMocaValidationRows,
   MOCA_BIOMARKER_HEADERS,
+  MOCA_DICTIONARY_HEADERS,
+  MOCA_DICTIONARY_ROWS,
   MOCA_ITEM_HEADERS,
   MOCA_SUMMARY_HEADERS,
+  MOCA_VALIDATION_HEADERS,
   type MocaResearchBiomarkerRow,
   type MocaResearchItemRow,
   type MocaResearchSessionRow,
+  type MocaValidationExportRow,
 } from "@/lib/moca/export";
 import { buildMocaXlsx } from "@/lib/moca/xlsx.server";
 
-const KINDS = ["summary", "items", "biomarkers"] as const;
-const FORMATS = ["csv", "xlsx"] as const;
+const KINDS = ["summary", "items", "biomarkers", "validation", "dictionary"] as const;
+const FORMATS = ["csv", "xlsx", "json"] as const;
 
 function parseObject(value: string | null | undefined): Record<string, unknown> {
   if (!value) return {};
@@ -97,7 +103,6 @@ export async function GET(req: NextRequest) {
     }));
     headers = [...MOCA_SUMMARY_HEADERS];
     rows = buildMocaSummaryRows(mapped, salt);
-    csv = format === "csv" ? buildMocaSummaryCsv(mapped, salt) : null;
   } else if (kind === "items") {
     const responses = await db.mocaResponse.findMany({
       orderBy: [{ sessionId: "asc" }, { itemKey: "asc" }],
@@ -123,8 +128,7 @@ export async function GET(req: NextRequest) {
     }));
     headers = [...MOCA_ITEM_HEADERS];
     rows = buildMocaItemRows(mapped, salt);
-    csv = format === "csv" ? buildMocaItemsCsv(mapped, salt) : null;
-  } else {
+  } else if (kind === "biomarkers") {
     const evaluations = await db.mocaAiEvaluation.findMany({
       orderBy: { createdAt: "desc" },
       select: {
@@ -156,8 +160,44 @@ export async function GET(req: NextRequest) {
     }
     headers = [...MOCA_BIOMARKER_HEADERS];
     rows = buildMocaBiomarkerRows(mapped, salt);
-    csv = format === "csv" ? buildMocaBiomarkersCsv(mapped, salt) : null;
+  } else if (kind === "validation") {
+    const records = await db.mocaValidationRecord.findMany({ orderBy: { createdAt: "asc" } });
+    const mapped: MocaValidationExportRow[] = records.map((record) => ({
+      subjectCode: record.subjectCode,
+      timepoint: record.timepoint,
+      contentVersion: record.contentVersion,
+      assessmentOrder: record.assessmentOrder,
+      intervalDays: record.intervalDays,
+      blinded: record.blinded,
+      observationStatus: record.observationStatus,
+      paperTotal: record.paperTotal,
+      digitalTotal: record.digitalTotal,
+      aiAssistedTotal: record.aiAssistedTotal,
+      inclusionCriteria: record.inclusionCriteria,
+      exclusionCriteria: record.exclusionCriteria,
+    }));
+    headers = [...MOCA_VALIDATION_HEADERS];
+    rows = buildMocaValidationRows(mapped);
+  } else {
+    headers = [...MOCA_DICTIONARY_HEADERS];
+    rows = MOCA_DICTIONARY_ROWS.map((row) => [...row]);
   }
+
+  // فیلدهای قابل پیکربندی (فقط summary): زیرمجموعه‌ی معتبر ستون‌ها به همان ترتیب درخواستی.
+  const fieldsRaw = req.nextUrl.searchParams.get("fields");
+  if (fieldsRaw && kind === "summary") {
+    const requested = fieldsRaw.split(",").map((field) => field.trim()).filter(Boolean);
+    const unknown = requested.filter((field) => !headers.includes(field));
+    if (unknown.length) {
+      return NextResponse.json({ ok: false, error: `unknown-fields: ${unknown.join(",")}` }, { status: 400 });
+    }
+    if (requested.length) {
+      const indexes = requested.map((field) => headers.indexOf(field));
+      headers = requested;
+      rows = rows.map((row) => indexes.map((index) => row[index] ?? null));
+    }
+  }
+  void csv;
 
   await audit(user.id, "moca.export", { meta: { kind, format, rows: rows.length } });
 
@@ -171,7 +211,22 @@ export async function GET(req: NextRequest) {
       },
     });
   }
-  return new NextResponse(csv ?? "", {
+  if (format === "json") {
+    const payload = {
+      kind,
+      exportedAt: new Date().toISOString(),
+      columns: headers,
+      rows: rows.map((row) => Object.fromEntries(headers.map((header, index) => [header, row[index] ?? null]))),
+    };
+    return NextResponse.json(payload, {
+      headers: {
+        "Content-Disposition": `attachment; filename="${filename}"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+  const csvBody = kind === "dictionary" ? buildMocaDictionaryCsv() : buildCsv(headers, rows);
+  return new NextResponse(csvBody, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${filename}"`,

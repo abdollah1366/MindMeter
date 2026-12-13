@@ -68,6 +68,14 @@ export async function createMocaValidationRecordAction(form: FormData) {
     back({ error: "دست‌کم یکی از نمره‌های کل را وارد کنید." });
   }
   const timepoint = trimmed(form, "timepoint", 20) === "retest" ? "retest" : "baseline";
+  const contentVersion = trimmed(form, "contentVersion", 80) || null;
+  const orderRaw = Number(trimmed(form, "assessmentOrder", 6));
+  const assessmentOrder = Number.isInteger(orderRaw) && orderRaw >= 1 && orderRaw <= 20 ? orderRaw : null;
+  const intervalRaw = Number(trimmed(form, "intervalDays", 8));
+  const intervalDays = Number.isInteger(intervalRaw) && intervalRaw >= 0 && intervalRaw <= 3650 ? intervalRaw : null;
+  const observationStatusRaw = trimmed(form, "observationStatus", 20);
+  const observationStatus =
+    observationStatusRaw === "missing" || observationStatusRaw === "excluded" ? observationStatusRaw : "included";
   await db.mocaValidationRecord.create({
     data: {
       subjectCode,
@@ -76,6 +84,13 @@ export async function createMocaValidationRecordAction(form: FormData) {
       paperTotal,
       digitalTotal,
       aiAssistedTotal,
+      contentVersion,
+      assessmentOrder,
+      intervalDays,
+      inclusionCriteria: trimmed(form, "inclusionCriteria", 1000),
+      exclusionCriteria: trimmed(form, "exclusionCriteria", 1000),
+      blinded: form.get("blinded") === "on",
+      observationStatus,
       paperDomainsJson: parseDomainsJson(form, "paperDomains"),
       digitalDomainsJson: parseDomainsJson(form, "digitalDomains"),
       aiDomainsJson: parseDomainsJson(form, "aiDomains"),

@@ -74,6 +74,12 @@ model User {
   mocaValidationRecords    MocaValidationRecord[] @relation("MocaValidator")
   /// پاسخ‌های قابلیت استفاده (SUS) ثبت‌شده توسط این کاربر
   mocaUsabilityResponses   MocaUsabilityResponse[] @relation("MocaUsabilityUser")
+  /// نسخه‌های گزارش ساخته‌شده توسط این کاربر
+  mocaReportRevisions      MocaReportRevision[] @relation("MocaReportCreator")
+  /// پیش‌نویس‌های تفسیر ساخته‌شده توسط این کاربر
+  mocaInterpretationDraftsCreated MocaInterpretationDraft[] @relation("MocaDraftCreator")
+  /// پیش‌نویس‌های تفسیر تأییدشده توسط این کاربر
+  mocaInterpretationDraftsApproved MocaInterpretationDraft[] @relation("MocaDraftApprover")
   /// اعتبار حساب کاربر (تومان) برای استفاده در خرید تستها و دورهها
   creditBalance Int @default(0)
   /// امتیاز باشگاه مایندمتر (بازی روزانه و رویدادها)؛ جدا از اعتبار تومانی
@@ -1490,12 +1496,16 @@ model MocaSession {
   technicalInterruptionsJson String @default("[]")
   protocolDeviationsJson     String @default("[]")
   clinicalNotes      String   @default("")
+  /// توصیه‌های پیگیری تأییدشده‌ی متخصص برای گزارش بیمارپسند
+  followUpNotes      String   @default("")
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
   responses      MocaResponse[]
   domainScores   MocaDomainScore[]
   finalResult    MocaFinalResult?
+  reportRevisions MocaReportRevision[]
+  interpretationDrafts MocaInterpretationDraft[]
   aiEvaluations  MocaAiEvaluation[]
   reviewLogs     MocaReviewLog[]
   audioRecordings MocaAudioRecording[]
@@ -1667,6 +1677,18 @@ model MocaValidationRecord {
   paperDomainsJson    String   @default("{}")
   digitalDomainsJson  String   @default("{}")
   aiDomainsJson       String   @default("{}")
+  /// نسخه‌ی محتوای هر سه شیوه (برای تحلیل زیرگروه و ناهمگونی نسخه‌ها)
+  contentVersion      String?
+  /// ترتیب اجرای شیوه‌ها در مطالعه (۱=اولین اجرا)
+  assessmentOrder     Int?
+  /// فاصله‌ی زمانی تا ارزیابی قبلی (روز)
+  intervalDays        Int?
+  inclusionCriteria   String   @default("")
+  exclusionCriteria   String   @default("")
+  /// امتیازدهی کور (ارزیاب از گروه/شیوه بی‌خبر)
+  blinded             Boolean  @default(false)
+  /// included | missing | excluded — فقط included وارد آمار می‌شود
+  observationStatus   String   @default("included")
   notes               String   @default("")
   createdAt           DateTime @default(now())
 
@@ -1686,5 +1708,42 @@ model MocaUsabilityResponse {
   createdAt  DateTime     @default(now())
 
   @@index([userId, createdAt])
+}
+
+/// نسخه‌ی گزارش جلسه — هر صدور شماره‌ی بازبینی جدا می‌گیرد و قبلی دست‌نخورده می‌ماند.
+model MocaReportRevision {
+  id          String      @id @default(cuid())
+  sessionId   String
+  session     MocaSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  revisionNo  Int
+  /// specialist | patient | research
+  reportType  String      @default("specialist")
+  createdById String
+  createdBy   User        @relation("MocaReportCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  /// اسنپ‌شات محتوای گزارش در لحظه‌ی صدور (جمع‌ها، حوزه‌ها، یادداشت‌ها)
+  snapshotJson String     @default("{}")
+  createdAt   DateTime    @default(now())
+
+  @@unique([sessionId, revisionNo])
+  @@index([sessionId, createdAt])
+}
+
+/// پیش‌نویس تفسیر کمکی — جدا از تفسیر بالینی تأییدشده؛ بدون تأیید متخصص در گزارش نمی‌آید.
+model MocaInterpretationDraft {
+  id          String      @id @default(cuid())
+  sessionId   String
+  session     MocaSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  status      String      @default("DRAFT")
+  /// خروجی ساخت‌یافته‌ی interpretation.ts (گزینه‌های پیش‌نویس)
+  contentJson String      @default("{}")
+  createdById String
+  createdBy   User        @relation("MocaDraftCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  approvedById String?
+  approvedBy  User?       @relation("MocaDraftApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt  DateTime?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([sessionId, status])
 }
 

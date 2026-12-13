@@ -6,7 +6,20 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { formatTehran } from "@/lib/tehran-time";
 import { toPersianDigits } from "@/lib/scoring";
 import { resolveRetentionDays } from "@/lib/moca/retention";
-import { blandAltman, classifyAtCutoff, icc21, pearson, rocCurve } from "@/lib/moca/validation-stats";
+import {
+  blandAltman,
+  classifyAtCutoff,
+  descriptiveStats,
+  icc21,
+  iccBootstrapCI,
+  meanAbsoluteError,
+  pearson,
+  pearsonWithCI,
+  rocCurve,
+  rootMeanSquareError,
+  spearman,
+  weightedKappaQuadratic,
+} from "@/lib/moca/validation-stats";
 import {
   createMocaUsabilityAction,
   createMocaValidationRecordAction,
@@ -65,7 +78,8 @@ export default async function MocaValidationPage({
     select: { susScore: true },
   });
 
-  const baseline = records.filter((record) => record.timepoint === "baseline");
+  const includedRecords = records.filter((record) => record.observationStatus === "included");
+  const baseline = includedRecords.filter((record) => record.timepoint === "baseline");
   const pdPairs = baseline.filter((record) => record.paperTotal !== null && record.digitalTotal !== null);
   const paPairs = baseline.filter((record) => record.paperTotal !== null && record.aiAssistedTotal !== null);
   const iccPaperDigital = icc21(pdPairs.map((record) => [record.paperTotal as number, record.digitalTotal as number]));
@@ -78,6 +92,15 @@ export default async function MocaValidationPage({
     pdPairs.map((record) => record.paperTotal as number),
     pdPairs.map((record) => record.digitalTotal as number),
   );
+  const digitalTotals = pdPairs.map((record) => record.digitalTotal as number);
+  const paperTotals = pdPairs.map((record) => record.paperTotal as number);
+  const descriptiveDigital = descriptiveStats(digitalTotals.filter((v) => Number.isFinite(v)));
+  const spearmanPD = spearman(paperTotals, digitalTotals);
+  const kappaPD = weightedKappaQuadratic(pdPairs.map((record) => ({ a: record.paperTotal as number, b: record.digitalTotal as number })));
+  const maePD = meanAbsoluteError(paperTotals, digitalTotals);
+  const rmsePD = rootMeanSquareError(paperTotals, digitalTotals);
+  const pearsonCI = pearsonWithCI(paperTotals, digitalTotals);
+  const iccCI = await iccBootstrapCI(pdPairs.map((record) => [record.paperTotal as number, record.digitalTotal as number]));
   const classification = classifyAtCutoff(
     pdPairs.map((record) => record.paperTotal as number),
     pdPairs.map((record) => record.digitalTotal as number),
@@ -89,7 +112,7 @@ export default async function MocaValidationPage({
   );
 
   const bySubject = new Map<string, { baseline?: number; retest?: number }>();
-  for (const record of records) {
+  for (const record of includedRecords) {
     if (record.digitalTotal === null) continue;
     const entry = bySubject.get(record.subjectCode) ?? {};
     if (record.timepoint === "retest") entry.retest = record.digitalTotal;
@@ -160,6 +183,33 @@ export default async function MocaValidationPage({
             <p className="text-slate-500">AUC در برابر مرجع کاغذی (برش {toPersianDigits(cutoff)})</p>
             <p className="text-xl font-extrabold">{fmt(roc.auc)}</p>
           </div>
+          <div className="rounded-xl bg-slate-50 p-3">
+            <p className="text-slate-500">اسپیرمن کاغذی–دیجیتال</p>
+            <p className="text-xl font-extrabold">{fmt(spearmanPD)}</p>
+          </div>
+          <div className="rounded-xl bg-slate-50 p-3">
+            <p className="text-slate-500">کاپای وزنی درجه‌دوم</p>
+            <p className="text-xl font-extrabold">{fmt(kappaPD)}</p>
+          </div>
+          <div className="rounded-xl bg-slate-50 p-3">
+            <p className="text-slate-500">MAE / RMSE (کاغذی–دیجیتال)</p>
+            <p className="text-xl font-extrabold">{maePD === null ? "—" : `${fmt(maePD)} / ${fmt(rmsePD)}`}</p>
+          </div>
+          <div className="rounded-xl bg-slate-50 p-3">
+            <p className="text-slate-500">میانگین دیجیتال ± انحراف معیار</p>
+            <p className="text-xl font-extrabold">{descriptiveDigital ? `${fmt(descriptiveDigital.mean, 1)} ± ${fmt(descriptiveDigital.sd, 1)}` : "—"}</p>
+            <p className="text-xs text-slate-500">
+              {descriptiveDigital ? `میانه ${fmt(descriptiveDigital.median, 1)} (IQR ${fmt(descriptiveDigital.iqr, 1)})` : ""}
+            </p>
+          </div>
+          <div className="rounded-xl bg-slate-50 p-3">
+            <p className="text-slate-500">فاصله اطمینان پیرسون (فیشر z)</p>
+            <p className="text-xl font-extrabold">{pearsonCI ? `${fmt(pearsonCI.lower)} تا ${fmt(pearsonCI.upper)}` : "—"}</p>
+          </div>
+          <div className="rounded-xl bg-slate-50 p-3">
+            <p className="text-slate-500">فاصله اطمینان بوت‌استرپ ICC</p>
+            <p className="text-xl font-extrabold">{iccCI ? `${fmt(iccCI.lower)} تا ${fmt(iccCI.upper)}` : "—"}</p>
+          </div>
         </div>
 
         <form method="get" className="mt-4 flex flex-wrap items-end gap-2">
@@ -197,6 +247,19 @@ export default async function MocaValidationPage({
           <label className="text-sm">حوزه‌های کاغذی (JSON، اختیاری)<input name="paperDomains" dir="ltr" className={inputCls} placeholder='{"attention":5}' /></label>
           <label className="text-sm">حوزه‌های دیجیتال (JSON، اختیاری)<input name="digitalDomains" dir="ltr" className={inputCls} placeholder='{"attention":5}' /></label>
           <label className="text-sm">حوزه‌های AI (JSON، اختیاری)<input name="aiDomains" dir="ltr" className={inputCls} placeholder='{"attention":5}' /></label>
+          <label className="text-sm">نسخهٔ محتوا<input name="contentVersion" dir="ltr" className={inputCls} placeholder="fa-demo-1.0.0" /></label>
+          <label className="text-sm">ترتیب اجرا (۱=اول)<input name="assessmentOrder" type="number" min={1} max={20} className={inputCls} /></label>
+          <label className="text-sm">فاصله تا ارزیابی قبلی (روز)<input name="intervalDays" type="number" min={0} max={3650} className={inputCls} /></label>
+          <label className="text-sm">معیارهای ورود<input name="inclusionCriteria" className={inputCls} /></label>
+          <label className="text-sm">معیارهای خروج<input name="exclusionCriteria" className={inputCls} /></label>
+          <label className="text-sm">وضعیت مشاهده
+            <select name="observationStatus" defaultValue="included" className={inputCls}>
+              <option value="included">شامل در تحلیل</option>
+              <option value="missing">مفقود</option>
+              <option value="excluded">حذف‌شده</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-2 pt-6 text-sm"><input type="checkbox" name="blinded" className="h-5 w-5 accent-brand-600" /> امتیازدهی کور</label>
           <div className="md:col-span-3">
             <button type="submit" className={primaryBtn}>ثبت رکورد</button>
           </div>

@@ -169,6 +169,16 @@ body {
   @page {
     size: A4;
     margin: 14mm;
+    @bottom-center {
+      content: counter(page) " / " counter(pages);
+      font-size: 9pt;
+      color: #64748b;
+    }
+    @bottom-left {
+      content: "محرمانه — فقط برای تیم درمان";
+      font-size: 8pt;
+      color: #94a3b8;
+    }
   }
   body {
     background: white !important;

@@ -20,6 +20,14 @@ export type MocaFeatureFlags = {
   aiScoringEnabled: boolean;
   researchExportEnabled: boolean;
   pdfReportEnabled: boolean;
+  /** محیط نمایشی/دمو (پیش‌فرض روشن). */
+  demoEnabled: boolean;
+  /** حالت پژوهشی (پیش‌فرض روشن). */
+  researchEnabled: boolean;
+  /** اجرای از راه دور — پیش‌فرض خاموش تا اعتبارسنجی و مجوز صریح. */
+  remoteEnabled: boolean;
+  /** ارسال داده به ارائه‌دهنده‌ی خارجی AI — پیش‌فرض خاموش و فقط با env صریح سرور. */
+  externalAiEnabled: boolean;
 };
 
 type EnvLike = Record<string, string | undefined>;
@@ -46,6 +54,10 @@ export function resolveMocaFeatureFlags(env: EnvLike = process.env): MocaFeature
     aiScoringEnabled: !isFalse(env.MOCA_AI_SCORING_ENABLED),
     researchExportEnabled: !isFalse(env.MOCA_RESEARCH_EXPORT_ENABLED),
     pdfReportEnabled: !isFalse(env.MOCA_PDF_REPORT_ENABLED),
+    demoEnabled: !isFalse(env.MOCA_DEMO_ENABLED),
+    researchEnabled: !isFalse(env.MOCA_RESEARCH_ENABLED),
+    remoteEnabled: isTrue(env.MOCA_REMOTE_ENABLED),
+    externalAiEnabled: isTrue(env.MOCA_EXTERNAL_AI_ENABLED),
   };
 }
 

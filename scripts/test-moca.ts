@@ -156,6 +156,23 @@ import { analyzeFluencyEligibility } from "../src/lib/moca/ai/analyzers/fluency"
 import { classifyAbstraction } from "../src/lib/moca/ai/analyzers/abstraction";
 import { buildStandardScoringResult } from "../src/lib/moca/ai/standard-scoring";
 import { validateAiEvaluationResult, validateReviewDecision } from "../src/lib/moca/ai/clinical-review";
+import { generateInterpretationDraft } from "../src/lib/moca/interpretation";
+import { summarizeAiPerformance, summarizeAiSubgroups } from "../src/lib/moca/ai-monitor";
+import {
+  descriptiveStats,
+  spearman,
+  weightedKappaQuadratic,
+  meanAbsoluteError,
+  rootMeanSquareError,
+  pearsonWithCI,
+  iccBootstrapCI,
+} from "../src/lib/moca/validation-stats";
+import {
+  buildMocaDictionaryCsv,
+  buildMocaValidationCsv,
+  MOCA_DICTIONARY_ROWS,
+  MOCA_VALIDATION_HEADERS,
+} from "../src/lib/moca/export";
 
 const config = DEFAULT_MOCHA_SCORING_CONFIG;
 
@@ -1907,5 +1924,163 @@ describe("فاز ۴ دیجیتال: موتور استاندارد و موتور 
     assert.equal(result.suggestedScore, null);
     assert.equal(result.standardScore, null);
     assert.ok(result.detectedFeatures.circle);
+  });
+});
+
+describe("فاز ۵ دیجیتال: انتشار، تفسیر، آمار و پایش AI", () => {
+  it("پرچم‌های توسعه‌یافته: حالت بالینی پیش‌فرض خاموش، از راه دور و AI خارجی خاموش", () => {
+    const off = resolveMocaFeatureFlags({});
+    assert.equal(off.clinicalModeEnabled, false);
+    assert.equal(off.remoteEnabled, false);
+    assert.equal(off.externalAiEnabled, false);
+    assert.equal(off.demoEnabled, true);
+    assert.equal(off.researchEnabled, true);
+    assert.equal(off.specialistWorkflowOperational, true);
+    assert.equal(clinicalModeMissingRequirements(off).length, 3);
+    const on = resolveMocaFeatureFlags({
+      MOCA_CLINICAL_CONTENT_AUTHORIZED: "true",
+      MOCA_CLINICAL_VALIDATION_COMPLETE: "true",
+      MOCA_SECURITY_REVIEW_COMPLETE: "true",
+      MOCA_REMOTE_ENABLED: "true",
+      MOCA_EXTERNAL_AI_ENABLED: "true",
+      MOCA_DEMO_ENABLED: "false",
+    });
+    assert.equal(on.clinicalModeEnabled, true);
+    assert.equal(on.remoteEnabled, true);
+    assert.equal(on.externalAiEnabled, true);
+    assert.equal(on.demoEnabled, false);
+    assert.equal(clinicalModeMissingRequirements(on).length, 0);
+    // مقادیر غیر دقیق true محسوب نمی‌شوند
+    assert.equal(resolveMocaFeatureFlags({ MOCA_CLINICAL_CONTENT_AUTHORIZED: "TRUE" }).contentAuthorized, false);
+    assert.equal(resolveMocaFeatureFlags({ MOCA_REMOTE_ENABLED: "1" }).remoteEnabled, false);
+  });
+
+  it("پیش‌نویس تفسیر: توصیفی، بدون تشخیص/دارو/هنجار، درصد از سقف حوزه", () => {
+    const draft = generateInterpretationDraft({
+      domains: [
+        { domain: "attention", score: 3, maxScore: 6 },
+        { domain: "orientation", score: 6, maxScore: 6 },
+        { domain: "naming", score: null, maxScore: 3 },
+      ],
+      rawTotalScore: 24,
+      educationAdjustment: 1,
+      adjustedTotalScore: 25,
+      contentVersion: "fa-demo-1.0.0",
+      qualityFlags: ["low-audio"],
+      protocolDeviations: ["تأخیر در شروع"],
+      interruptionFlagged: true,
+      previousAdjustedTotal: 23,
+    });
+    const blob = JSON.stringify(draft).toLowerCase();
+    for (const banned of ["mci", "dementia", "alzheimer", "آلزایمر", "دمانس", "تشخیص قطعی", "دارو"]) {
+      assert.ok(!blob.includes(banned), `banned term leaked: ${banned}`);
+    }
+    assert.match(draft.summaryFa, /۲۵ از ۳۰|25 از ۳۰/);
+    assert.equal(draft.descriptiveProfile.find((r) => r.domain === "attention")?.percentOfMaximum, 50);
+    assert.equal(draft.descriptiveProfile.find((r) => r.domain === "naming")?.percentOfMaximum, null);
+    assert.equal(draft.comparisonWithPrevious?.delta, 2);
+    assert.ok(draft.technicalLimitations.length >= 3);
+    assert.ok(draft.disclaimerFa.includes("تشخیص پزشکی نیست"));
+    // جلسه ناتمام: مجموع null، بدون ادعای نمره نهایی
+    const incomplete = generateInterpretationDraft({
+      domains: [{ domain: "attention", score: 1, maxScore: 6 }],
+      rawTotalScore: null,
+      educationAdjustment: 0,
+      adjustedTotalScore: null,
+      contentVersion: "fa-demo-1.0.0",
+    });
+    assert.match(incomplete.summaryFa, /هنوز کامل نشده/);
+    assert.equal(incomplete.comparisonWithPrevious, null);
+  });
+
+  it("آمار توصیفی: میانگین/انحراف/میانه/IQR و حالت خالی", () => {
+    const s = descriptiveStats([10, 20, 30, 40]);
+    assert.ok(s);
+    assert.equal(s?.n, 4);
+    assert.equal(s?.mean, 25);
+    assert.equal(s?.median, 25);
+    assert.equal(s?.q1, 17.5);
+    assert.equal(s?.q3, 32.5);
+    assert.equal(s?.iqr, 15);
+    assert.ok(s !== null && s.sd > 12 && s.sd < 13.5);
+    assert.equal(descriptiveStats([]), null);
+    assert.equal(descriptiveStats([7])?.sd, 0);
+  });
+
+  it("اسپیرمن با گره‌ها، MAE/RMSE و فاصله اطمینان فیشر", () => {
+    assert.ok(Math.abs((spearman([1, 2, 3, 4], [10, 20, 30, 40]) ?? 0) - 1) < 1e-9);
+    assert.ok(Math.abs((spearman([1, 1, 2], [5, 5, 9]) ?? 0) - 1) < 1e-9);
+    assert.equal(spearman([1], [2]), null);
+    assert.equal(meanAbsoluteError([10, 20], [12, 18]), 2);
+    assert.equal(rootMeanSquareError([10, 20], [12, 18]), 2);
+    assert.equal(meanAbsoluteError([], []), null);
+    const ci = pearsonWithCI([1, 2, 3, 4, 5], [2, 4, 6, 8, 10]);
+    assert.ok(ci);
+    assert.ok(ci !== null && ci.lower <= ci.r && ci.r <= ci.upper);
+    assert.equal(pearsonWithCI([1, 2, 3], [3, 2, 1]), null);
+  });
+
+  it("کاپای وزنی درجه‌دوم: توافق کامل ۱ و عدم توافق کمتر", () => {
+    assert.equal(weightedKappaQuadratic([{ a: 1, b: 1 }, { a: 2, b: 2 }, { a: 3, b: 3 }]), 1);
+    const disagree = weightedKappaQuadratic([{ a: 1, b: 3 }, { a: 2, b: 2 }, { a: 3, b: 1 }]);
+    assert.ok(disagree !== null && disagree < 1);
+    assert.equal(weightedKappaQuadratic([{ a: 1, b: 1 }]), null);
+  });
+
+  it("بوت‌استرپ ICC: قطعی با بذر و بازه معتبر برای داده کافی", async () => {
+    const matrix = [
+      [10, 11], [20, 21], [15, 14], [25, 26], [18, 19], [22, 23],
+    ];
+    const a = await iccBootstrapCI(matrix, "test-seed", 200);
+    const b = await iccBootstrapCI(matrix, "test-seed", 200);
+    assert.deepEqual(a, b);
+    assert.ok(a !== null && a.lower <= a.upper && a.reps >= 20);
+    assert.equal(await iccBootstrapCI([[1, 2], [3, 4]], "x", 10), null);
+  });
+
+  it("پایش AI: توافق، بازنویسی، تفکیک حوزه و زیرگروه", () => {
+    const rows = [
+      { itemKey: "a", domain: "attention", status: "APPROVED", suggestedScore: 3, specialistScore: 3, confidence: 0.9, model: "m1", rationaleJson: JSON.stringify({ result: { rubricVersion: "r1", processingDurationMs: 100 } }) },
+      { itemKey: "b", domain: "attention", status: "APPROVED", suggestedScore: 2, specialistScore: 4, confidence: 0.8, model: "m1", rationaleJson: JSON.stringify({ result: { rubricVersion: "r1", processingDurationMs: 300 } }) },
+      { itemKey: "c", domain: "naming", status: "PENDING", suggestedScore: 1, specialistScore: null, confidence: null, model: "m2", rationaleJson: "{}" },
+      { itemKey: "d", domain: "naming", status: "UNRESOLVED", suggestedScore: null, specialistScore: null, confidence: null, model: null, rationaleJson: "not-json" },
+    ];
+    const summary = summarizeAiPerformance(rows);
+    assert.equal(summary.totalEvaluations, 4);
+    assert.equal(summary.pending, 1);
+    assert.equal(summary.unresolved, 1);
+    assert.equal(summary.exactAgreements, 1);
+    assert.equal(summary.exactAgreementRate, 0.5);
+    assert.equal(summary.meanAbsoluteDifference, 1);
+    assert.equal(summary.overrideRate, 0.5);
+    assert.equal(summary.averageProcessingMs, 200);
+    assert.deepEqual(summary.modelVersions, ["m1", "m2"]);
+    assert.deepEqual(summary.rubricVersions, ["r1"]);
+    assert.equal(summary.byDomain.find((d) => d.domain === "attention")?.overrideRate, 0.5);
+    assert.equal(summary.byDomain.find((d) => d.domain === "naming")?.exactAgreementRate, null);
+    const subs = summarizeAiSubgroups(rows.map((r, i) => ({ ...r, group: i < 2 ? "adult" : "group-b" })));
+    assert.equal(subs.length, 2);
+    assert.equal(subs.find((s) => s.group === "adult")?.approvedPairs, 2);
+    assert.equal(summarizeAiPerformance([]).exactAgreementRate, null);
+  });
+
+  it("خروجی اعتبارسنجی و فرهنگ داده: ستون‌ها و ردیف‌های توصیفی بدون داده خام حساس", () => {
+    const csv = buildMocaValidationCsv([
+      {
+        subjectCode: "SUBJ-001", timepoint: "baseline", contentVersion: "fa-demo-1.0.0",
+        assessmentOrder: 1, intervalDays: 14, blinded: true, observationStatus: "included",
+        paperTotal: 24, digitalTotal: 25, aiAssistedTotal: 25,
+        inclusionCriteria: "age>=60", exclusionCriteria: "",
+      },
+    ]);
+    const lines = csv.replace(/^\uFEFF/, "").split(/\r?\n/).filter(Boolean);
+    assert.deepEqual(lines[0].split(",").map((c) => c.replace(/^"|"$/g, "")), MOCA_VALIDATION_HEADERS);
+    assert.match(lines[1], /SUBJ-001/);
+    assert.match(lines[1], /fa-demo-1\.0\.0/);
+    const dict = buildMocaDictionaryCsv();
+    assert.ok(MOCA_DICTIONARY_ROWS.length >= 10);
+    assert.match(dict, /subject_pseudonym/);
+    assert.match(dict, /biomarkers/);
+    assert.ok(!dict.includes("phone"));
   });
 });

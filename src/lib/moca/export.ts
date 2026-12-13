@@ -156,3 +156,79 @@ export function buildMocaBiomarkerRows(rows: readonly MocaResearchBiomarkerRow[]
 export function buildMocaBiomarkersCsv(rows: readonly MocaResearchBiomarkerRow[], salt: string): string {
   return buildCsv(MOCA_BIOMARKER_HEADERS, buildMocaBiomarkerRows(rows, salt));
 }
+
+export type MocaValidationExportRow = {
+  subjectCode: string;
+  timepoint: string;
+  contentVersion: string | null;
+  assessmentOrder: number | null;
+  intervalDays: number | null;
+  blinded: boolean;
+  observationStatus: string;
+  paperTotal: number | null;
+  digitalTotal: number | null;
+  aiAssistedTotal: number | null;
+  inclusionCriteria: string;
+  exclusionCriteria: string;
+};
+
+export const MOCA_VALIDATION_HEADERS = [
+  "subject_code",
+  "timepoint",
+  "content_version",
+  "assessment_order",
+  "interval_days",
+  "blinded",
+  "observation_status",
+  "paper_total",
+  "digital_total",
+  "ai_assisted_total",
+  "inclusion_criteria",
+  "exclusion_criteria",
+];
+
+export function buildMocaValidationRows(rows: readonly MocaValidationExportRow[]): (string | number | boolean | null)[][] {
+  return rows.map((row) => [
+    row.subjectCode,
+    row.timepoint,
+    row.contentVersion ?? "",
+    row.assessmentOrder,
+    row.intervalDays,
+    row.blinded ? 1 : 0,
+    row.observationStatus,
+    row.paperTotal,
+    row.digitalTotal,
+    row.aiAssistedTotal,
+    row.inclusionCriteria,
+    row.exclusionCriteria,
+  ]);
+}
+
+export function buildMocaValidationCsv(rows: readonly MocaValidationExportRow[]): string {
+  return buildCsv(MOCA_VALIDATION_HEADERS, buildMocaValidationRows(rows));
+}
+
+export const MOCA_DICTIONARY_ROWS: [string, string, string, string][] = [
+  ["subject_pseudonym", "identity", "شناسه‌ی شبه‌نام پژوهشی (هش نمک‌دار شناسه‌ی بیمار؛ برگشت‌ناپذیر)", ""],
+  ["content_version", "assessment", "نسخه‌ی محتوای جلسه", ""],
+  ["administration_mode", "assessment", "شیوه‌ی اجرا: SPECIALIST | AI_SUPERVISED | RESEARCH_DEMO", ""],
+  ["session_status", "assessment", "وضعیت ماشین حالت جلسه", "CREATED…FINALIZED, CANCELLED"],
+  ["age_years", "demographics", "سن هنگام جلسه (سال)", "سال"],
+  ["education_years", "demographics", "سال‌های تحصیلات ثبت‌شده در جلسه", "سال"],
+  ["raw_total_score", "scores", "نمره‌ی خام استاندارد (فقط نهایی‌شده)", "نمره"],
+  ["education_adjustment", "scores", "اصلاح تحصیلات نسخه‌محور", "نمره"],
+  ["adjusted_total_score", "scores", "نمره‌ی نهایی تعدیل‌شده (سقف ۳۰)", "نمره"],
+  ["domain_*", "scores", "نمره‌ی هر حوزه (جدول خلاصه)؛ نام حوزه در سرستون آمده است", "نمره"],
+  ["score (items)", "scores", "نمره‌ی تأییدشده/ثبت‌شده‌ی قلم؛ null یعنی حل‌نشده یا غایب", "نمره"],
+  ["missing (items)", "scores", "۱ اگر پاسخ قلم غایب ثبت شده باشد", "۰/۱"],
+  ["cue_level (items)", "scores", "سطح سرنخ: spontaneous (خودانگیخته) جدا از category/multiple-choice", ""],
+  ["value (biomarkers)", "experimental", "مقدار نشانگر آزمایشی دیجیتال؛ هرگز جزئی از نمره‌ی استاندارد نیست", "متغیر"],
+  ["kind (biomarkers)", "experimental", "همیشه experimental-biomarker-not-a-score", ""],
+  ["paper_total/digital_total/ai_assisted_total", "validation", "نمره‌های کل سه شیوه در رکورد اعتبارسنجی", "نمره"],
+];
+
+export const MOCA_DICTIONARY_HEADERS = ["column", "section", "description_fa", "unit_or_codes"];
+
+export function buildMocaDictionaryCsv(): string {
+  return buildCsv(MOCA_DICTIONARY_HEADERS, MOCA_DICTIONARY_ROWS);
+}

@@ -181,3 +181,146 @@ export function susScore(answers: readonly number[]): number | null {
   });
   return total * 2.5;
 }
+
+/* ---------------- آمار توصیفی و شاخص‌های تکمیلی (فاز ۵ دیجیتال) ---------------- */
+
+export type DescriptiveStats = {
+  n: number;
+  mean: number;
+  sd: number;
+  median: number;
+  q1: number;
+  q3: number;
+  iqr: number;
+  min: number;
+  max: number;
+};
+
+function quantile(sorted: readonly number[], q: number): number {
+  if (!sorted.length) return 0;
+  const position = (sorted.length - 1) * q;
+  const base = Math.floor(position);
+  const rest = position - base;
+  const next = sorted[base + 1] ?? sorted[base];
+  return sorted[base] + rest * (next - sorted[base]);
+}
+
+export function descriptiveStats(values: readonly number[]): DescriptiveStats | null {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const center = mean(sorted);
+  const q1 = quantile(sorted, 0.25);
+  const q3 = quantile(sorted, 0.75);
+  return {
+    n: sorted.length,
+    mean: Math.round(center * 10000) / 10000,
+    sd: Math.round(Math.sqrt(sampleVariance(sorted, center)) * 10000) / 10000,
+    median: Math.round(quantile(sorted, 0.5) * 10000) / 10000,
+    q1: Math.round(q1 * 10000) / 10000,
+    q3: Math.round(q3 * 10000) / 10000,
+    iqr: Math.round((q3 - q1) * 10000) / 10000,
+    min: sorted[0],
+    max: sorted[sorted.length - 1],
+  };
+}
+
+function rankWithTies(values: readonly number[]): number[] {
+  const sorted = values.map((value, index) => ({ value, index })).sort((a, b) => a.value - b.value);
+  const ranks = new Array<number>(values.length).fill(0);
+  let i = 0;
+  while (i < sorted.length) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1].value === sorted[i].value) j++;
+    const averageRank = (i + j) / 2 + 1;
+    for (let k = i; k <= j; k++) ranks[sorted[k].index] = averageRank;
+    i = j + 1;
+  }
+  return ranks;
+}
+
+export function spearman(xs: readonly number[], ys: readonly number[]): number | null {
+  if (xs.length !== ys.length || xs.length < 2) return null;
+  return pearson(rankWithTies(xs), rankWithTies(ys));
+}
+
+/** کاپای وزنی درجه‌دوم روی نمره‌های ترتیبی (دسته‌ها = مقادیر یکتای مشاهده‌شده). */
+export function weightedKappaQuadratic(pairs: readonly { a: number; b: number }[]): number | null {
+  if (pairs.length < 2) return null;
+  const categories = [...new Set(pairs.flatMap((pair) => [pair.a, pair.b]))].sort((x, y) => x - y);
+  const k = categories.length;
+  if (k < 2) return null;
+  const matrix: number[][] = Array.from({ length: k }, () => new Array<number>(k).fill(0));
+  const indexOf = new Map(categories.map((value, index) => [value, index]));
+  for (const pair of pairs) {
+    matrix[indexOf.get(pair.a) as number][indexOf.get(pair.b) as number]++;
+  }
+  const n = pairs.length;
+  const maxDistance = k - 1;
+  let weightedObserved = 0;
+  let weightedExpected = 0;
+  for (let i = 0; i < k; i++) {
+    for (let j = 0; j < k; j++) {
+      const weight = 1 - ((i - j) ** 2) / maxDistance ** 2;
+      const expected = (matrix[i].reduce((s, v) => s + v, 0) * matrix.reduce((s, row) => s + row[j], 0)) / n;
+      weightedObserved += weight * matrix[i][j];
+      weightedExpected += weight * expected;
+    }
+  }
+  const denom = n - weightedExpected;
+  if (denom === 0) return null;
+  return Math.round(((weightedObserved - weightedExpected) / denom) * 10000) / 10000;
+}
+
+export function meanAbsoluteError(a: readonly number[], b: readonly number[]): number | null {
+  const length = Math.min(a.length, b.length);
+  if (!length) return null;
+  let sum = 0;
+  for (let i = 0; i < length; i++) sum += Math.abs(a[i] - b[i]);
+  return Math.round((sum / length) * 10000) / 10000;
+}
+
+export function rootMeanSquareError(a: readonly number[], b: readonly number[]): number | null {
+  const length = Math.min(a.length, b.length);
+  if (!length) return null;
+  let sum = 0;
+  for (let i = 0; i < length; i++) sum += (a[i] - b[i]) ** 2;
+  return Math.round(Math.sqrt(sum / length) * 10000) / 10000;
+}
+
+/** فاصله‌ی اطمینان فیشر z برای پیرسون (n>۳). */
+export function pearsonWithCI(xs: readonly number[], ys: readonly number[]): { r: number; lower: number; upper: number; n: number } | null {
+  const r = pearson(xs, ys);
+  const n = xs.length;
+  if (r === null || n <= 3) return null;
+  const clamped = Math.max(-0.999999, Math.min(0.999999, r));
+  const z = 0.5 * Math.log((1 + clamped) / (1 - clamped));
+  const se = 1 / Math.sqrt(n - 3);
+  const lo = Math.tanh(z - 1.96 * se);
+  const hi = Math.tanh(z + 1.96 * se);
+  return { r: Math.round(r * 10000) / 10000, lower: Math.round(lo * 10000) / 10000, upper: Math.round(hi * 10000) / 10000, n };
+}
+
+/**
+ * بوت‌استرپ آزمودنی‌محور برای ICC(2,1) با RNG بذردار قطعی
+ * (createResearchRng از research-plan) تا نتایج بازتولیدپذیر بمانند.
+ */
+export async function iccBootstrapCI(
+  matrix: readonly (readonly number[])[],
+  seed = "icc-bootstrap",
+  reps = 300,
+): Promise<{ lower: number; upper: number; reps: number } | null> {
+  const { createResearchRng } = await import("../research-plan");
+  const n = matrix.length;
+  if (n < 4) return null;
+  const rng = createResearchRng(seed);
+  const estimates: number[] = [];
+  for (let rep = 0; rep < reps; rep++) {
+    const sample = Array.from({ length: n }, () => matrix[Math.floor(rng() * n)]);
+    const { icc } = icc21(sample);
+    if (icc !== null && Number.isFinite(icc)) estimates.push(icc);
+  }
+  if (estimates.length < 20) return null;
+  estimates.sort((a, b) => a - b);
+  const pick = (q: number) => estimates[Math.min(estimates.length - 1, Math.max(0, Math.floor(q * estimates.length)))];
+  return { lower: Math.round(pick(0.025) * 10000) / 10000, upper: Math.round(pick(0.975) * 10000) / 10000, reps: estimates.length };
+}

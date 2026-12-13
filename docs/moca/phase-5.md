@@ -1,5 +1,10 @@
 # MoCA — Phase 5: Clinical Workflow, Reporting, Validation and Release
 
+> **Superseded-series banner:** this document belongs to the earlier 5-phase series and is
+> preserved for history. The current program's Phase 5 lives in
+> [`phase-5-release.md`](phase-5-release.md); the consolidated final documentation set
+> (`architecture.md` … `final-audit.md`) supersedes §9 of this file.
+
 **Scope:** integration into the specialist panel, patient management, verbal category,
 history and longitudinal dashboard; professional Persian RTL report with print/PDF export;
 longitudinal comparisons; de-identified research export (CSV/XLSX); clinical-validation

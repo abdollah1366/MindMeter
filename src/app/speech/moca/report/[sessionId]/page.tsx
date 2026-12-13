@@ -8,9 +8,17 @@ import { displayName } from "@/lib/clinicians";
 import { ageFrom } from "@/lib/jalali";
 import { formatTehran } from "@/lib/tehran-time";
 import { toPersianDigits } from "@/lib/scoring";
-import { canAccessMocaSession } from "@/lib/moca/access";
+import { canAccessMocaSession, canReviewMocaSession } from "@/lib/moca/access";
 import { MOCHA_SCORED_DOMAINS, type MocaDomainKey } from "@/lib/moca/types";
 import { aggregateApprovedScores } from "@/lib/moca/ai/pipeline";
+import { mocaResearchPseudonym } from "@/lib/moca/export";
+import {
+  approveInterpretationDraftAction,
+  createReportRevisionAction,
+  generateInterpretationDraftAction,
+  saveFollowUpNotesAction,
+} from "@/server/moca-report";
+import MocaRadarChart from "@/components/moca/MocaRadarChart";
 import PrintButton from "@/components/PrintButton";
 
 export const metadata: Metadata = { title: "گزارش ارزیابی موکا", robots: { index: false, follow: false } };
@@ -43,8 +51,16 @@ function parseObject(value: string | null | undefined): Record<string, unknown> 
   }
 }
 
-export default async function MocaReportPage({ params }: { params: Promise<{ sessionId: string }> }) {
+export default async function MocaReportPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ sessionId: string }>;
+  searchParams: Promise<{ view?: string; ok?: string; error?: string }>;
+}) {
   const { sessionId } = await params;
+  const { view: viewRaw, ok: okMsg, error: errorMsg } = await searchParams;
+  const view = viewRaw === "patient" || viewRaw === "research" ? viewRaw : "specialist";
   const user = await getCurrentUser();
   if (!user) redirect(`/login?next=/speech/moca/report/${sessionId}`);
 
@@ -58,6 +74,8 @@ export default async function MocaReportPage({ params }: { params: Promise<{ ses
         include: { finalizedBy: { select: { firstName: true, lastName: true, username: true } } },
       },
       domainScores: true,
+      reportRevisions: { orderBy: { revisionNo: "asc" }, select: { id: true, revisionNo: true, reportType: true, createdAt: true } },
+      interpretationDrafts: { orderBy: { createdAt: "desc" }, take: 5 },
     },
   });
   if (!session) notFound();
@@ -130,6 +148,122 @@ export default async function MocaReportPage({ params }: { params: Promise<{ ses
       "متخصص"
     : null;
 
+  const canReview = canReviewMocaSession({ userId: user.id, role: user.role }, session);
+  const reportId = `MOCA-${session.id.slice(-6).toUpperCase()}`;
+  const currentRevisionNo = session.reportRevisions.length
+    ? session.reportRevisions[session.reportRevisions.length - 1].revisionNo
+    : null;
+
+  if (view === "patient") {
+    if (session.patientId !== user.id) notFound();
+    return (
+      <div className="mx-auto max-w-3xl space-y-5">
+        <div className="flex items-center justify-between gap-2 print:hidden">
+          <Link href="/moca/history" className="text-sm font-bold text-brand-700 underline">بازگشت به سوابق من</Link>
+          <PrintButton />
+        </div>
+        <article className="space-y-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm print:border-0 print:shadow-none sm:p-8">
+          <header className="border-b border-slate-200 pb-4 text-center">
+            <h1 className="text-2xl font-extrabold">نتیجه‌ی ارزیابی شناختی مونترال</h1>
+            <p className="mt-1 text-sm text-slate-500">{formatTehran(session.completedAt ?? session.createdAt)} ـ شناسه گزارش: {reportId}{currentRevisionNo !== null ? ` ـ نسخه ${toPersianDigits(currentRevisionNo)}` : ""}</p>
+          </header>
+          {session.finalResult ? (
+            <>
+              <div className="rounded-3xl bg-brand-600 p-6 text-center text-white">
+                <p className="text-sm opacity-85">نمره‌ی نهایی شما</p>
+                <p className="text-5xl font-extrabold">{toPersianDigits(session.finalResult.adjustedTotalScore)}<span className="text-2xl"> از ۳۰</span></p>
+              </div>
+              <section>
+                <h2 className="font-extrabold">خلاصه‌ی متخصص</h2>
+                <p className="mt-2 whitespace-pre-wrap rounded-2xl bg-slate-50 p-4 text-lg leading-9 text-slate-700">
+                  {session.clinicalNotes?.trim() || "خلاصه‌ای توسط متخصص ثبت نشده است."}
+                </p>
+              </section>
+              <section>
+                <h2 className="font-extrabold">پیگیری پیشنهادی</h2>
+                <p className="mt-2 whitespace-pre-wrap rounded-2xl bg-slate-50 p-4 text-lg leading-9 text-slate-700">
+                  {session.followUpNotes?.trim() || "توصیه‌ی پیگیری توسط متخصص ثبت نشده است."}
+                </p>
+              </section>
+              <section>
+                <h2 className="font-extrabold">عملکرد شما در بخش‌های مختلف</h2>
+                <div className="mt-2 space-y-2">
+                  {domainRows.map((row) => {
+                    const spec = MOCHA_SCORED_DOMAINS.find((domain) => domain.key === row.domain);
+                    const percent = row.score !== null && row.maxScore > 0 ? Math.round((row.score / row.maxScore) * 100) : 0;
+                    return (
+                      <div key={row.domain}>
+                        <div className="flex justify-between text-base">
+                          <span className="font-bold">{spec?.titleFa ?? row.domain}</span>
+                          <span>{row.score === null ? "—" : `${toPersianDigits(row.score)} از ${toPersianDigits(row.maxScore)}`}</span>
+                        </div>
+                        <div className="h-3.5 w-full overflow-hidden rounded-full bg-slate-200">
+                          <div className="h-full rounded-full bg-brand-600" style={{ width: `${percent}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            </>
+          ) : (
+            <p className="rounded-2xl bg-amber-50 p-4 text-lg leading-9 text-amber-900">
+              نتیجه‌ی شما پس از تأیید متخصص در این صفحه نمایش داده می‌شود.
+            </p>
+          )}
+          <p className="text-center text-sm leading-7 text-slate-500">
+            این آزمون یک غربالگری است و به‌تنهایی تشخیص پزشکی محسوب نمی‌شود. نتیجه را با متخصص خود در میان بگذارید.
+          </p>
+        </article>
+      </div>
+    );
+  }
+
+  if (view === "research") {
+    if (user.role !== "ADMIN") notFound();
+    const salt = process.env.MOCA_RESEARCH_SALT?.trim() || "mindmeter-moca-dev";
+    const pseudonym = mocaResearchPseudonym(session.patientId, salt);
+    return (
+      <div className="mx-auto max-w-3xl space-y-5">
+        <div className="flex items-center justify-between gap-2 print:hidden">
+          <span className="text-sm font-bold text-slate-500">نمای پژوهشی ناشناس — فقط مدیر</span>
+          <PrintButton />
+        </div>
+        <article className="space-y-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm print:border-0 print:shadow-none sm:p-8">
+          <header className="border-b border-slate-200 pb-4 text-center">
+            <h1 className="text-2xl font-extrabold">گزارش پژوهشی ناشناس موکا</h1>
+            <p className="mt-1 text-sm text-slate-500">شناسه‌ی پژوهشی: {pseudonym} ـ نسخه: {session.version.contentVersion}</p>
+          </header>
+          <dl className="grid gap-2 text-base sm:grid-cols-2">
+            <div className="rounded-xl bg-slate-50 p-3"><dt className="text-sm text-slate-500">شیوه‌ی اجرا</dt><dd className="font-bold">{session.administrationMode}</dd></div>
+            <div className="rounded-xl bg-slate-50 p-3"><dt className="text-sm text-slate-500">وضعیت</dt><dd className="font-bold">{session.status}</dd></div>
+            <div className="rounded-xl bg-slate-50 p-3"><dt className="text-sm text-slate-500">سن ـ تحصیلات</dt><dd className="font-bold">{age === null ? "—" : toPersianDigits(age)} سال ـ {session.educationYears === null ? "—" : toPersianDigits(session.educationYears)} سال</dd></div>
+            <div className="rounded-xl bg-slate-50 p-3"><dt className="text-sm text-slate-500">تاریخ جلسه</dt><dd className="font-bold">{(session.completedAt ?? session.createdAt).toISOString().slice(0, 10)}</dd></div>
+            <div className="rounded-xl bg-slate-50 p-3"><dt className="text-sm text-slate-500">خام / اصلاح / نهایی</dt><dd className="font-bold">{session.finalResult ? `${toPersianDigits(session.finalResult.rawTotalScore)} / +${toPersianDigits(session.finalResult.educationAdjustment)} / ${toPersianDigits(session.finalResult.adjustedTotalScore)}` : "—"}</dd></div>
+            <div className="rounded-xl bg-slate-50 p-3"><dt className="text-sm text-slate-500">پرچم وقفه</dt><dd className="font-bold">{session.interruptionFlagged ? "بله" : "خیر"}</dd></div>
+          </dl>
+          <section>
+            <h2 className="font-extrabold">نمرات حوزه‌ها</h2>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {domainRows.map((row) => (
+                <p key={row.domain} className="rounded-xl bg-slate-50 p-3 text-base">
+                  {MOCHA_SCORED_DOMAINS.find((d) => d.key === row.domain)?.titleFa ?? row.domain}:{" "}
+                  <b>{row.score === null ? "—" : `${toPersianDigits(row.score)}/${toPersianDigits(row.maxScore)}`}</b>
+                </p>
+              ))}
+            </div>
+          </section>
+          {qualityFlags.size > 0 && (
+            <p className="text-sm leading-7 text-slate-500">پرچم‌های کیفیت فنی: {[...qualityFlags].join("، ")}</p>
+          )}
+          <p className="text-xs leading-6 text-slate-400">
+            این نمای پژوهشی عمداً فاقد نام، یادداشت بالینی، رونویسی و فایل صوتی است. نشانگرهای آزمایشی در خروجی جداگانه صادر می‌شوند.
+          </p>
+        </article>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
@@ -156,9 +290,16 @@ export default async function MocaReportPage({ params }: { params: Promise<{ ses
 
       <article className="space-y-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm print:border-0 print:shadow-none sm:p-8">
         <header className="border-b border-slate-200 pb-4 text-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/icons/icon-192.png" alt="مایندمتر" className="mx-auto mb-2 h-12 w-12 rounded-2xl" />
           <h1 className="text-2xl font-extrabold">گزارش ارزیابی شناختی مونترال (MoCA)</h1>
           <p className="mt-1 text-sm text-slate-500">
             غربالگری شناختی چندحوزه‌ای ـ مجموع ۳۰ نمره ـ نسخه‌ی محتوا: <span dir="ltr">{session.version.contentVersion}</span>
+          </p>
+          <p className="mt-1 text-xs text-slate-400">
+            شناسه‌ی گزارش: <span dir="ltr">{reportId}</span>
+            {currentRevisionNo !== null ? ` ـ نسخه‌ی گزارش ${toPersianDigits(currentRevisionNo)}` : " ـ پیش‌نویس (بدون نسخه‌ی صادرشده)"}
+            {" "}ـ محرمانه، فقط برای تیم درمان
           </p>
         </header>
 
@@ -211,6 +352,16 @@ export default async function MocaReportPage({ params }: { params: Promise<{ ses
           <p className="mt-2 text-xs leading-6 text-slate-500">
             پروفایل توصیفی حوزه‌ها در برابر سقف همان حوزه است و به‌تنهایی تفسیر تشخیصی محسوب نمی‌شود.
           </p>
+          <div className="mt-4">
+            <h3 className="font-extrabold">پروفایل شناختی (درصد از سقف هر حوزه)</h3>
+            <MocaRadarChart
+              points={domainRows.map((row) => ({
+                label: MOCHA_SCORED_DOMAINS.find((domain) => domain.key === row.domain)?.titleFa ?? row.domain,
+                percent: row.score !== null && row.maxScore > 0 ? (row.score / row.maxScore) * 100 : null,
+              }))}
+            />
+            <p className="text-center text-xs text-slate-400">این درصدها نسبت به سقفِ در دسترسِ همین حوزه‌اند، نه نمره‌ی هنجاری جمعیتی.</p>
+          </div>
         </section>
 
         <section>
@@ -234,6 +385,90 @@ export default async function MocaReportPage({ params }: { params: Promise<{ ses
             </ul>
             <p className="mt-1 text-xs text-slate-500">پرچم‌های فنی، پاسخ شناختی محسوب نمی‌شوند.</p>
           </section>
+        )}
+
+        {canReview && finalized && (
+          <>
+            <section className="rounded-2xl border border-violet-100 bg-violet-50/50 p-4 print:hidden">
+              <h2 className="font-extrabold text-violet-900">پیش‌نویس تفسیر کمکی</h2>
+              <p className="mt-1 text-sm leading-7 text-slate-600">
+                پیش‌نویس توصیفی از روی نمرات تأییدشده ساخته می‌شود؛ تا تأیید شما در گزارش نمی‌آید و تشخیص تولید نمی‌کند.
+              </p>
+              {session.interpretationDrafts.map((draft) => {
+                let summary = "";
+                try {
+                  summary = (JSON.parse(draft.contentJson) as { summaryFa?: string }).summaryFa ?? "";
+                } catch {
+                  summary = "";
+                }
+                return (
+                  <div key={draft.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white p-3 text-sm">
+                    <span>
+                      <b>{draft.status === "APPROVED" ? "تأییدشده" : draft.status === "REJECTED" ? "ردشده" : "پیش‌نویس"}</b> ـ {formatTehran(draft.createdAt)}
+                      {summary ? <span className="block text-slate-500">{summary.slice(0, 140)}…</span> : null}
+                    </span>
+                    {draft.status === "DRAFT" && (
+                      <form action={approveInterpretationDraftAction}>
+                        <input type="hidden" name="draftId" value={draft.id} />
+                        <button type="submit" className="min-h-11 rounded-xl bg-violet-600 px-4 font-bold text-white hover:bg-violet-700">
+                          تأیید و درج در جلسه
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                );
+              })}
+              <form action={generateInterpretationDraftAction} className="mt-3">
+                <input type="hidden" name="sessionId" value={session.id} />
+                <button type="submit" className="min-h-12 rounded-xl bg-slate-800 px-5 font-bold text-white hover:bg-slate-900">
+                  ساخت پیش‌نویس تفسیر جدید
+                </button>
+              </form>
+            </section>
+
+            <section className="rounded-2xl border border-slate-200 p-4 print:hidden">
+              <h2 className="font-extrabold">نسخه‌های گزارش صادرشده</h2>
+              {session.reportRevisions.length ? (
+                <ul className="mt-2 space-y-1 text-sm text-slate-600">
+                  {session.reportRevisions.map((revision) => (
+                    <li key={revision.id}>
+                      نسخه {toPersianDigits(revision.revisionNo)} ـ {revision.reportType} ـ {formatTehran(revision.createdAt)}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-1 text-sm text-slate-500">هنوز نسخه‌ای صادر نشده است.</p>
+              )}
+              <div className="mt-3 flex flex-wrap gap-2">
+                {(["specialist", "patient", "research"] as const).map((type) => (
+                  <form key={type} action={createReportRevisionAction}>
+                    <input type="hidden" name="sessionId" value={session.id} />
+                    <input type="hidden" name="reportType" value={type} />
+                    <button type="submit" className="min-h-11 rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 hover:bg-slate-50">
+                      صدور نسخه‌ی {type === "specialist" ? "متخصص" : type === "patient" ? "بیمار" : "پژوهشی"}
+                    </button>
+                  </form>
+                ))}
+              </div>
+            </section>
+
+            <section className="rounded-2xl border border-slate-200 p-4 print:hidden">
+              <h2 className="font-extrabold">توصیه‌های پیگیری (گزارش بیمار)</h2>
+              <form action={saveFollowUpNotesAction} className="mt-2 space-y-2">
+                <input type="hidden" name="sessionId" value={session.id} />
+                <textarea
+                  name="followUpNotes"
+                  defaultValue={session.followUpNotes}
+                  rows={2}
+                  placeholder="توصیه‌ی پیگیری که در گزارش بیمارپسند نمایش داده می‌شود…"
+                  className="w-full rounded-2xl border border-slate-300 p-3 text-base leading-8"
+                />
+                <button type="submit" className="min-h-12 rounded-xl bg-slate-800 px-5 font-bold text-white hover:bg-slate-900">
+                  ذخیره‌ی توصیه‌های پیگیری
+                </button>
+              </form>
+            </section>
+          </>
         )}
 
         <footer className="border-t border-slate-200 pt-4 text-base">

@@ -18,6 +18,7 @@ import {
   type MocaTranscriptionResult,
   type MocaTranscriptionWord,
 } from "./stt";
+import { resolveMocaFeatureFlags } from "./feature-flags";
 
 type WhisperResponse = {
   text?: string;
@@ -122,6 +123,7 @@ export function createMocaSttProviderFromEnv(): MocaSttProvider {
     return new LocalWhisperProvider(process.env.MOCA_WHISPER_ENDPOINT?.trim() || undefined);
   }
   if (kind === "external") {
+    if (!resolveMocaFeatureFlags().externalAiEnabled) return new NotConfiguredProvider();
     const endpoint = process.env.MOCA_STT_ENDPOINT?.trim();
     const apiKey = process.env.MOCA_STT_API_KEY?.trim();
     if (endpoint && apiKey) {
