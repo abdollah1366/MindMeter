@@ -30,7 +30,36 @@ export type MocaTranscriptionResult = {
   model: string | null;
   durationMs: number;
   language: typeof MOCHA_STT_LANGUAGE;
+  /** زبان تشخیص‌داده‌شده توسط مدل (فاز ۸)؛ برای پرچم language-mismatch. */
+  detectedLanguage?: string | null;
+  /** خلاصه‌ی VAD سرویس (حجم گفتار/سکوت) — فایل اصلی دست‌نخورده می‌ماند. */
+  vad?: { speechMs: number; speechSegments: number; peak: number; rms: number; clearlyEmpty: boolean } | null;
+  /** خروجی مدل دوم (routing) در صورت اجرا؛ اختلاف برای بازبینی متخصص حفظ می‌شود. */
+  secondary?: { model: string; text: string | null; confidence: number | null; error?: string } | null;
+  /** پرچم‌های کیفیت برگشتی از سرویس (مثلاً no-speech-detected). */
+  qualityFlags?: string[];
 };
+
+/** تأخیر تلاش مجدد با backoff نمایی (فاز ۸) — خالص و تست‌پذیر. */
+export function sttRetryDelayMs(attempt: number): number {
+  const exponent = Math.max(0, attempt - 1);
+  return Math.min(30_000, 2000 * 4 ** exponent);
+}
+
+/** فقط خطاهای گذرای شبکه/سرور ارزش تلاش مجدد دارند؛ خطای مدل/اعتبارسنجی تکرار نمی‌شود. */
+export function isTransientSttError(message: string): boolean {
+  const m = message.toLowerCase();
+  return (
+    m.includes("stt-http-5") ||
+    m.includes("fetch failed") ||
+    m.includes("econnreset") ||
+    m.includes("econnrefused") ||
+    m.includes("etimedout") ||
+    m.includes("timeout") ||
+    m.includes("abort") ||
+    m.includes("network")
+  );
+}
 
 export type MocaSttRequest = {
   audio: Blob | ArrayBuffer;

@@ -37,6 +37,41 @@ export async function GET() {
   } else if (externalConfigured) {
     sttService = "external-unprobed";
   }
+
+  // صف پردازش و فضای ضبط (فاز ۸) — فقط شمارنده‌ها، بدون شناسه/متن بیمار.
+  let queue = { pending: 0, processing: 0, failed: 0, flagged: 0 };
+  let audioStorageMb = 0;
+  if (database === "ok") {
+    try {
+      const [pending, processing, failed, storageAgg] = await Promise.all([
+        db.mocaResponse.count({ where: { processingStatus: "PENDING" } }),
+        db.mocaResponse.count({ where: { processingStatus: "PROCESSING" } }),
+        db.mocaResponse.count({ where: { processingStatus: "FAILED" } }),
+        db.upload.aggregate({ where: { kind: "MOCA_AUDIO" }, _sum: { size: true } }),
+      ]);
+      const flagged = await db.mocaResponse.count({
+        where: { transcriptionJson: { contains: "qualityFlags" } },
+      });
+      queue = { pending, processing, failed, flagged };
+      audioStorageMb = storageAgg._sum.size ? Math.round((storageAgg._sum.size / 1024 / 1024) * 10) / 10 : 0;
+    } catch {
+      // شمارنده‌ها تزئینی‌اند؛ خرابی‌شان سلامت ماژول را degraded نمی‌کند.
+    }
+  }
+
+  let cvService: "reachable" | "unreachable" | "not-configured" = "not-configured";
+  const cvEndpoint = process.env.MOCA_CV_ENDPOINT?.trim();
+  if (cvEndpoint) {
+    try {
+      const res = await fetch(`${cvEndpoint.replace(/\/$/, "")}/ready`, {
+        signal: AbortSignal.timeout(800),
+        cache: "no-store",
+      });
+      cvService = res.ok ? "reachable" : "unreachable";
+    } catch {
+      cvService = "unreachable";
+    }
+  }
   const payload = {
     module: "moca",
     status: database === "ok" ? "ok" : "degraded",
@@ -53,6 +88,9 @@ export async function GET() {
     },
     sttConfigured: Boolean(localEndpoint) || externalConfigured,
     sttService,
+    cvService,
+    queue,
+    audioStorageMb,
     timestamp: new Date().toISOString(),
   };
   return NextResponse.json(payload, {

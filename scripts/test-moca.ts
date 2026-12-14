@@ -158,6 +158,8 @@ import { buildStandardScoringResult } from "../src/lib/moca/ai/standard-scoring"
 import { validateAiEvaluationResult, validateReviewDecision } from "../src/lib/moca/ai/clinical-review";
 import { generateInterpretationDraft } from "../src/lib/moca/interpretation";
 import { summarizeAiPerformance, summarizeAiSubgroups } from "../src/lib/moca/ai-monitor";
+import { detectTranscriptionFlags, hasRepeatedLoop, transcriptsDisagree } from "../src/lib/moca/transcription-quality";
+import { isTransientSttError, sttRetryDelayMs } from "../src/lib/moca/stt";
 import {
   ALL_MULTIMEDIA_ENTRIES,
   CLINICAL_AUDIO_REQUIREMENTS,
@@ -2197,6 +2199,45 @@ describe("فاز ۷: چندرسانه‌ای، صوت و CV", () => {
       false,
     );
     assert.equal(parseCvClockStrokesResponse(null).ok, false);
+  });
+
+  it("پرچم‌های کیفیت رونویسی: حلقه، طول متن، اعتماد پایین و ناهمخوانی مدل‌ها", () => {
+    assert.equal(hasRepeatedLoop("آب آب آب آب"), true);
+    assert.equal(hasRepeatedLoop("من به پارک می‌روم"), false);
+    assert.equal(hasRepeatedLoop("سلام"), false);
+    const flags = detectTranscriptionFlags({
+      text: "بای بای بای بای بای",
+      durationMs: 2000,
+      wordConfidences: [0.9, 0.9, 0.9, 0.9, 0.9],
+      detectedLanguage: "fa",
+      vadSpeechMs: 1800,
+    });
+    assert.ok(flags.includes("repeated-loop-suspected"));
+    assert.ok(
+      detectTranscriptionFlags({ text: "", durationMs: 3000, vadSpeechMs: 1500 }).includes("empty-transcript-with-speech"),
+    );
+    assert.ok(
+      detectTranscriptionFlags({ text: "سلام دنیا امروز", durationMs: 1000, wordConfidences: [0.1, 0.2, 0.1] }).includes(
+        "low-word-confidence",
+      ),
+    );
+    assert.ok(
+      detectTranscriptionFlags({ text: "hello world", durationMs: 2000, detectedLanguage: "en" }).includes(
+        "language-mismatch",
+      ),
+    );
+    assert.equal(transcriptsDisagree("سلام دنیا", "سلام دنیا"), false);
+    assert.equal(transcriptsDisagree("سلام دنیا", "خداحافظ دنیا"), true);
+  });
+
+  it("تلاش مجدد نمایی و تشخیص خطای گذرا", () => {
+    assert.equal(sttRetryDelayMs(1), 2000);
+    assert.equal(sttRetryDelayMs(2), 8000);
+    assert.equal(sttRetryDelayMs(5), 30000);
+    assert.equal(isTransientSttError("stt-http-503"), true);
+    assert.equal(isTransientSttError("fetch failed: ECONNREFUSED"), true);
+    assert.equal(isTransientSttError("stt-not-configured"), false);
+    assert.equal(isTransientSttError("stt-http-422"), false);
   });
 });
 

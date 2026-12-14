@@ -8,7 +8,7 @@ import { audit } from "@/lib/audit";
 import { canAccessMocaSession } from "@/lib/moca/access";
 import { resolveMocaActor } from "@/lib/moca/access.server";
 import { canTransitionMocaSession, type MocaSessionStatus } from "@/lib/moca/state-machine";
-import { enqueueTranscriptionJob } from "@/lib/moca/stt-job.server";
+import { enqueueTranscriptionJob, recoverStaleTranscriptionJobs } from "@/lib/moca/stt-job.server";
 
 /**
  * ذخیره‌ی نتایج اجرای واقعی روی جلسه (حسابرسی فاز ۶ — مسیر اجرا→ذخیره وجود نداشت).
@@ -163,6 +163,7 @@ export async function saveMocaExecutionResultsAction(form: FormData) {
   for (const responseId of savedResponseIds) {
     enqueueTranscriptionJob(responseId);
   }
+  void recoverStaleTranscriptionJobs().catch(() => undefined);
 
   await audit(user.id, "moca.execution.save", {
     targetType: "MocaSession",

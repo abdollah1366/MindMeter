@@ -14,6 +14,7 @@ an optional augmentation for raster clock images (the drawing canvas PNG export)
 
 import base64
 import math
+import os
 from typing import Any
 
 try:
@@ -24,7 +25,7 @@ except Exception:  # pragma: no cover - environment without numpy
     np = None  # type: ignore[assignment]
     NUMPY_AVAILABLE = False
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel
 
 try:
@@ -112,8 +113,17 @@ def ready_probe() -> dict:
     return {"ready": True, "cv2Available": True, "numpyAvailable": True}
 
 
+SERVICE_TOKEN = os.environ.get("MOCA_SERVICE_TOKEN", "").strip()
+
+
+def _check_service_token(request) -> None:
+    if SERVICE_TOKEN and request.headers.get("x-moca-service-token", "") != SERVICE_TOKEN:
+        raise HTTPException(status_code=401, detail={"error": "service-token-invalid"})
+
+
 @app.post("/analyze/clock-strokes")
-def analyze_clock_strokes(payload: ClockStrokesRequest) -> dict:
+def analyze_clock_strokes(request: Request, payload: ClockStrokesRequest) -> dict:
+    _check_service_token(request)
     if not NUMPY_AVAILABLE:
         raise HTTPException(status_code=503, detail={"error": "numpy-not-available"})
     longest: list[tuple[float, float]] = []
@@ -133,7 +143,8 @@ MAX_IMAGE_BASE64_CHARS = 34_000_000  # ~25 MB decoded
 
 
 @app.post("/analyze/clock-image")
-def analyze_clock_image(payload: ClockImageRequest) -> dict:
+def analyze_clock_image(request: Request, payload: ClockImageRequest) -> dict:
+    _check_service_token(request)
     if not CV2_AVAILABLE:
         raise HTTPException(status_code=503, detail={"error": "opencv-not-available"})
     if not NUMPY_AVAILABLE:

@@ -23,9 +23,13 @@ import { resolveMocaFeatureFlags } from "./feature-flags";
 type WhisperResponse = {
   text?: string;
   language?: string;
+  detectedLanguage?: string | null;
   duration?: number;
   words?: { word?: string; start?: number; end?: number; probability?: number }[];
   confidence?: number;
+  vad?: MocaTranscriptionResult["vad"];
+  qualityFlags?: string[];
+  secondary?: MocaTranscriptionResult["secondary"];
 };
 
 function mapWords(raw: WhisperResponse): MocaTranscriptionWord[] {
@@ -58,6 +62,10 @@ function toResult(raw: WhisperResponse, provider: string, model: string | null, 
     model,
     durationMs: typeof raw.duration === "number" ? Math.round(raw.duration * 1000) : 0,
     language: MOCHA_STT_LANGUAGE,
+    detectedLanguage: raw.detectedLanguage ?? raw.language ?? null,
+    vad: raw.vad ?? null,
+    secondary: raw.secondary ?? null,
+    qualityFlags: Array.isArray(raw.qualityFlags) ? raw.qualityFlags.filter((f): f is string => typeof f === "string") : [],
   };
 }
 
@@ -86,9 +94,13 @@ async function postTranscription(
   if (model) form.append("model", model);
   const timeoutRaw = Number(process.env.MOCA_STT_TIMEOUT_MS);
   const timeoutMs = Number.isFinite(timeoutRaw) && timeoutRaw >= 1000 ? timeoutRaw : 120_000;
+  const serviceToken = process.env.MOCA_SERVICE_TOKEN?.trim();
+  const headers: Record<string, string> = {};
+  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+  if (serviceToken) headers["x-moca-service-token"] = serviceToken;
   const response = await fetch(endpoint, {
     method: "POST",
-    headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
+    headers: Object.keys(headers).length ? headers : undefined,
     body: form,
     signal: AbortSignal.timeout(timeoutMs),
   });

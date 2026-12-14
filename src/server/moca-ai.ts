@@ -176,9 +176,13 @@ export async function evaluateMocaResponseAction(form: FormData) {
   const cvEndpoint = process.env.MOCA_CV_ENDPOINT?.trim();
   if (cvEndpoint && itemKey === "clock-drawing" && drawingStrokes?.length) {
     try {
+      const cvToken = process.env.MOCA_SERVICE_TOKEN?.trim();
       const cvRes = await fetch(`${cvEndpoint.replace(/\/$/, "")}/analyze/clock-strokes`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(cvToken ? { "x-moca-service-token": cvToken } : {}),
+        },
         body: JSON.stringify({ strokes: drawingStrokes }),
         signal: AbortSignal.timeout(10_000),
       });
