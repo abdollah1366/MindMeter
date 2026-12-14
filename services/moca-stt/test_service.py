@@ -30,6 +30,16 @@ class TestSttService(unittest.TestCase):
         self.assertIn("modelLoaded", body)
         self.assertIn("model", body)
 
+    def test_ready_matches_model_state(self):
+        health = self.client.get("/health").json()
+        ready = self.client.get("/ready")
+        if health["modelLoaded"]:
+            self.assertEqual(ready.status_code, 200)
+            self.assertTrue(ready.json()["ready"])
+        else:
+            self.assertEqual(ready.status_code, 503)
+            self.assertFalse(ready.json()["detail"]["ready"])
+
     def test_transcribe_without_model_is_503_not_fake_text(self):
         # Locate whether a model can load in this environment.
         health = self.client.get("/health").json()

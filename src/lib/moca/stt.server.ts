@@ -69,14 +69,28 @@ async function postTranscription(
 ): Promise<WhisperResponse> {
   const form = new FormData();
   const blob = request.audio instanceof Blob ? request.audio : new Blob([request.audio], { type: request.mimeType });
-  form.append("file", blob, `recording.${request.mimeType.includes("webm") ? "webm" : "bin"}`);
+  const ext = request.mimeType.includes("webm")
+    ? "webm"
+    : request.mimeType.includes("wav")
+      ? "wav"
+      : request.mimeType.includes("ogg")
+        ? "ogg"
+        : request.mimeType.includes("mpeg")
+          ? "mp3"
+          : request.mimeType.includes("mp4")
+            ? "m4a"
+            : "bin";
+  form.append("file", blob, `recording.${ext}`);
   form.append("language", "fa");
   form.append("response_format", "verbose_json");
   if (model) form.append("model", model);
+  const timeoutRaw = Number(process.env.MOCA_STT_TIMEOUT_MS);
+  const timeoutMs = Number.isFinite(timeoutRaw) && timeoutRaw >= 1000 ? timeoutRaw : 120_000;
   const response = await fetch(endpoint, {
     method: "POST",
     headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
     body: form,
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) throw new Error(`stt-http-${response.status}`);
   return (await response.json()) as WhisperResponse;

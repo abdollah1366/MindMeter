@@ -187,11 +187,19 @@ export default function MocaSpecialistMonitor({
 
       <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         <h3 className="font-extrabold text-slate-900">کنترل وضعیت جلسه</h3>
+        {!demo && (
+          <p className="mt-1 text-sm leading-6 text-slate-500">
+            حالت پایش زنده: این نما فقط‌خواندنی است و تغییر وضعیت از اینجا انجام نمی‌شود؛ گذارها فقط از مسیرهای
+            واقعی اجرا/پردازش/بازبینی متخصص انجام می‌شوند.
+          </p>
+        )}
+        {demo && (
         <p className="mt-1 text-sm leading-6 text-slate-500">
           فقط گذارهای مجازی که ماشین حالت اجازه می‌دهد نمایش داده می‌شوند؛ در نسخه‌ی واقعی هر تغییر در دفتر بازبینی
           جلسه ثبت می‌شود.
         </p>
-        {transitions.length ? (
+        )}
+        {demo && (transitions.length ? (
           <div className="mt-3 flex flex-wrap gap-2">
             {transitions.map((target) => (
               <button
@@ -212,7 +220,8 @@ export default function MocaSpecialistMonitor({
           </div>
         ) : (
           <p className="mt-2 text-base text-slate-500">این جلسه در وضعیت پایانی است و گذار دیگری ندارد.</p>
-        )}
+        ))}
+        {demo && (
         <form
           className="mt-4 flex flex-wrap items-end gap-2"
           onSubmit={(event) => {
@@ -236,6 +245,7 @@ export default function MocaSpecialistMonitor({
             ثبت در دفتر جلسه
           </button>
         </form>
+        )}
         <ul className="mt-4 space-y-1.5 border-t border-slate-100 pt-3 text-sm text-slate-600">
           {log.map((entry, i) => (
             <li key={`${entry.at}-${i}`}>

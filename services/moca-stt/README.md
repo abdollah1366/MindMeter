@@ -15,8 +15,12 @@ MOCA_STT_MODEL=small MOCA_STT_DEVICE=cpu MOCA_STT_COMPUTE_TYPE=int8 \
 # or: uvicorn app:app --host 127.0.0.1 --port 8791
 ```
 
-Environment: `MOCA_STT_MODEL`, `MOCA_STT_DEVICE` (`cpu`|`cuda`),
-`MOCA_STT_COMPUTE_TYPE`, `MOCA_STT_HOST`, `MOCA_STT_PORT`.
+Environment: `MOCA_STT_MODEL` (`tiny|base|small|medium|large-v3`, default `small`), `MOCA_STT_DEVICE` (`cpu`|`cuda`),
+`MOCA_STT_COMPUTE_TYPE`, `MOCA_STT_HOST`, `MOCA_STT_PORT`, `HF_HOME` (model cache).
+Install + pre-download weights with `./install.sh [model]` (or `.\install.ps1 [model]` on Windows).
+`GET /health` reports `ready: true` only when the model has actually loaded; `GET /ready` is HTTP 503 until then.
+Audio decoding uses PyAV directly (av-version independent). First transcription after cold start includes
+CTranslate2 warm-up (tens of seconds); subsequent calls are seconds-scale — see docs/moca/stt-benchmark.md.
 The model downloads on first load from the faster-whisper cache.
 If `faster-whisper` is not installed, `/health` reports
 `modelLoaded: false` and `/transcribe` returns **503** — no fake

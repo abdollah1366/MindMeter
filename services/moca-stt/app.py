@@ -96,17 +96,59 @@ def build_transcription_response(shared_text: str, segments: list[dict], duratio
 app = FastAPI(title="MindMeter MoCA STT (local)", version="1.0.0")
 
 
+def decode_audio_to_array(path: str):
+    """Decode any supported audio file to mono float32 16 kHz via PyAV.
+
+    faster-whisper 1.2.x's internal decode passes `metadata_errors` to av.open,
+    which newer PyAV removed; decoding here keeps the service working across
+    av versions and across container formats (webm/opus, wav, ogg, mp3, m4a).
+    """
+    import av  # noqa: PLC0415 - lazy: service must still boot (503 path) without av
+    import numpy as np
+
+    container = av.open(path)
+    try:
+        streams = container.streams.audio
+        if not streams:
+            raise ValueError("no-audio-stream")
+        stream = streams[0]
+        resampler = av.AudioResampler(format="fltp", layout="mono", rate=16000)
+        chunks = []
+        for frame in container.decode(stream):
+            for resampled in resampler.resample(frame):
+                arr = resampled.to_ndarray()
+                if arr.ndim == 2:
+                    arr = arr[0]
+                chunks.append(np.asarray(arr, dtype=np.float32))
+        if not chunks:
+            return np.zeros(0, dtype=np.float32)
+        return np.concatenate(chunks)
+    finally:
+        container.close()
+
+
 @app.get("/health")
 def health() -> dict:
     model = load_model()
+    ready = model is not None
     return {
         "status": "ok",
-        "modelLoaded": model is not None,
+        "modelLoaded": ready,
+        "ready": ready,
         "model": MODEL_NAME,
         "device": DEVICE,
         "computeType": COMPUTE_TYPE,
         "error": _model_error,
     }
+
+
+@app.get("/ready")
+def ready_probe() -> dict:
+    """Readiness for orchestrators: 200 only when the model is actually loaded."""
+    model = load_model()
+    if model is None:
+        raise HTTPException(status_code=503, detail={"ready": False, "error": _model_error})
+    return {"ready": True, "model": MODEL_NAME, "device": DEVICE, "computeType": COMPUTE_TYPE}
 
 
 MAX_AUDIO_BYTES = 25 * 1024 * 1024
@@ -130,7 +172,12 @@ async def transcribe(file: UploadFile = File(...), language: str = Form("fa")) -
             tmp.write(data)
             tmp_path = tmp.name
         try:
-            segments, info = model.transcribe(tmp_path, language=language or "fa", word_timestamps=True)
+            audio_array = decode_audio_to_array(tmp_path)
+            if audio_array.size == 0:
+                raise ValueError("empty-audio")
+            segments, info = model.transcribe(audio_array, language=language or "fa", word_timestamps=True)
+        except HTTPException:
+            raise
         except Exception as exc:  # noqa: BLE001 - decodability problems are client audio issues
             raise HTTPException(
                 status_code=422, detail={"error": "transcription-failed", "cause": exc.__class__.__name__}

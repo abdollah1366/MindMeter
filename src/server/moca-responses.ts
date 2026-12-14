@@ -8,6 +8,7 @@ import { audit } from "@/lib/audit";
 import { canAccessMocaSession } from "@/lib/moca/access";
 import { resolveMocaActor } from "@/lib/moca/access.server";
 import { canTransitionMocaSession, type MocaSessionStatus } from "@/lib/moca/state-machine";
+import { enqueueTranscriptionJob } from "@/lib/moca/stt-job.server";
 
 /**
  * ذخیره‌ی نتایج اجرای واقعی روی جلسه (حسابرسی فاز ۶ — مسیر اجرا→ذخیره وجود نداشت).
@@ -87,6 +88,7 @@ export async function saveMocaExecutionResultsAction(form: FormData) {
   }
 
   const savedItemKeys: string[] = [];
+  const savedResponseIds: string[] = [];
   let anyMissing = false;
   await db.$transaction(async (tx) => {
     const current = session.status as MocaSessionStatus;
@@ -105,7 +107,7 @@ export async function saveMocaExecutionResultsAction(form: FormData) {
         attentionTrace: result.attentionTrace ?? null,
         pointOrder: Array.isArray(result.pointOrder) ? result.pointOrder : null,
       };
-      await tx.mocaResponse.upsert({
+      const upserted = await tx.mocaResponse.upsert({
         where: { sessionId_itemKey: { sessionId, itemKey } },
         create: {
           sessionId,
@@ -124,6 +126,12 @@ export async function saveMocaExecutionResultsAction(form: FormData) {
         },
       });
       savedItemKeys.push(itemKey);
+      savedResponseIds.push(upserted.id);
+      // ضبط‌های آپلودشده هنگام اجرا به پاسخ تازه پیوند می‌خورند تا رونویسی خودکار شود.
+      await tx.mocaAudioRecording.updateMany({
+        where: { sessionId, itemKey, responseId: null },
+        data: { responseId: upserted.id },
+      });
       if (drawing && drawing.strokes.length) {
         await tx.mocaDrawingRecord.create({
           data: { sessionId, itemKey, strokesJson: JSON.stringify(drawing.strokes) },
@@ -149,6 +157,12 @@ export async function saveMocaExecutionResultsAction(form: FormData) {
       },
     });
   });
+
+  // رونویسی خودکار (فاز ۷): پاسخ‌های دارای ضبط وارد صف STT می‌شوند؛ اجرا منتظر نمی‌ماند.
+  // idempotent بودن در خود job (jobKey بر اساس هش صوت) از تکرار جلوگیری می‌کند.
+  for (const responseId of savedResponseIds) {
+    enqueueTranscriptionJob(responseId);
+  }
 
   await audit(user.id, "moca.execution.save", {
     targetType: "MocaSession",

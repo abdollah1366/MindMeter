@@ -83,6 +83,7 @@ export const AUDIT_LABEL: Record<string, string> = {
   "moca.content.import": "واردات محتوای MoCA",
   "moca.content.activate": "فعال‌سازی نسخه محتوای MoCA",
   "moca.execution.save": "ذخیره نتایج اجرای MoCA",
+  "moca.asset.upload": "آپلود دارایی چندرسانه‌ای MoCA",
   "research.run.start": "شروع اجرای آزمون پژوهش",
   "research.run.complete": "تکمیل اجرای آزمون پژوهش",
   "research.run.abandon": "رها شدن اجرای آزمون پژوهش",

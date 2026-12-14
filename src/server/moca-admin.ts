@@ -6,6 +6,12 @@ import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth/guards";
 import { audit } from "@/lib/audit";
 import { validateMocaContentManifest, type MocaContentManifest } from "@/lib/moca/content";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, join, basename } from "node:path";
+import { createHash } from "node:crypto";
+import { ALL_MULTIMEDIA_ENTRIES, sniffImageKind } from "@/lib/moca/multimedia";
+import { sniffAudio } from "@/lib/applicant";
+import { UPLOAD_DIR } from "@/lib/uploads";
 
 function trimmed(form: FormData, key: string, max = 500) {
   return String(form.get(key) ?? "").trim().slice(0, max);
@@ -126,5 +132,54 @@ export async function setActiveMocaVersionAction(form: FormData) {
   await audit(admin.id, "moca.content.activate", { targetType: "MocaAssessmentVersion", targetId: versionId, meta: { contentVersion: version.contentVersion } });
   revalidatePath("/admin/moca");
   back({ ok: `نسخه‌ی ${version.contentVersion} فعال شد. توجه: فعال‌شدن نسخه به‌تنهایی حالت بالینی را روشن نمی‌کند؛ پرچم‌های انتشار لازم‌اند.` });
+}
+
+/**
+ * آپلود دارایی چندرسانه‌ای ثبت‌شده (فاز ۷): فقط شناسه‌های مانیفست پذیرفته می‌شوند و
+ * فایل دقیقاً با نام ثبت‌شده ذخیره می‌شود (نام دلخواه آپلودر مسیر را عوض نمی‌کند).
+ * دارایی بالینی فقط در فضای خصوصی uploads/moca-authorized می‌رود؛ فرمت از روی
+ * بایت‌های واقعی فایل سنجیده می‌شود. همه‌ی آپلودها ممیزی می‌شوند.
+ */
+export async function uploadMocaMediaAssetAction(form: FormData) {
+  const admin = await requireAdmin();
+  const assetId = trimmed(form, "assetId", 140);
+  const licenseReference = trimmed(form, "licenseReference", 200);
+  const entry = ALL_MULTIMEDIA_ENTRIES.find((candidate) => candidate.assetId === assetId);
+  if (!entry) back({ error: "شناسه‌ی دارایی در مانیفست یافت نشد." });
+  const file = form.get("file");
+  if (!(file instanceof File) || file.size === 0) back({ error: "فایلی انتخاب نشده است." });
+  const maxBytes = entry.assetType === "image" ? 10 * 1024 * 1024 : 25 * 1024 * 1024;
+  if (file.size > maxBytes) back({ error: `حجم فایل از سقف ${entry.assetType === "image" ? "۱۰" : "۲۵"}MB بیشتر است.` });
+
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const registeredExt = basename(entry.filePath).split(".").pop()?.toLowerCase() ?? "";
+  if (entry.assetType === "image") {
+    const kind = sniffImageKind(bytes);
+    const expected = registeredExt === "webp" ? "webp" : registeredExt === "png" ? "png" : "svg";
+    if (kind !== expected) {
+      back({ error: `فرمت واقعی فایل (${kind ?? "ناشناخته"}) با پسوند ثبت‌شده‌ی .${registeredExt} نمی‌خواند؛ تبدیل لازم است.` });
+    }
+  } else {
+    const sniffed = sniffAudio(bytes);
+    if (!sniffed || sniffed.ext !== registeredExt) {
+      back({ error: `فرمت واقعی صوت (${sniffed?.ext ?? "ناشناخته"}) با پسوند ثبت‌شده‌ی .${registeredExt} نمی‌خواند.` });
+    }
+  }
+
+  const destination = entry.filePath.startsWith("/moca-assets/")
+    ? join(process.cwd(), "public", entry.filePath)
+    : join(UPLOAD_DIR, entry.filePath);
+  await mkdir(dirname(destination), { recursive: true });
+  await writeFile(destination, bytes);
+  const hash = createHash("sha256").update(bytes).digest("hex");
+  await audit(admin.id, "moca.asset.upload", {
+    targetType: "MocaMultimediaAsset",
+    targetId: entry.assetId,
+    meta: { usage: entry.usage, licenseReference: licenseReference || null, bytes: bytes.length, sha256: hash },
+  });
+  revalidatePath("/admin/moca");
+  back({
+    ok: `دارایی ${entry.assetId} ذخیره شد (SHA-256: ${hash.slice(0, 12)}…). توجه: آپلود به‌تنهایی مجوز بالینی نمی‌سازد؛ مانیفست و پرچم‌های انتشار جداگانه لازم‌اند.`,
+  });
 }
 

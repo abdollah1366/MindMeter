@@ -159,6 +159,20 @@ import { validateAiEvaluationResult, validateReviewDecision } from "../src/lib/m
 import { generateInterpretationDraft } from "../src/lib/moca/interpretation";
 import { summarizeAiPerformance, summarizeAiSubgroups } from "../src/lib/moca/ai-monitor";
 import {
+  ALL_MULTIMEDIA_ENTRIES,
+  CLINICAL_AUDIO_REQUIREMENTS,
+  INTERFACE_IMAGE_PROMPTS,
+  INTERFACE_IMAGE_REQUIREMENTS,
+  NONCLINICAL_AUDIO_SCRIPTS,
+  analyzePcmSamples,
+  assessAudioQuality,
+  isClinicallyUsableMultimedia,
+  parseCvClockStrokesResponse,
+  parseWavHeader,
+  sniffImageKind,
+  validateMultimediaEntry,
+} from "../src/lib/moca/multimedia";
+import {
   descriptiveStats,
   spearman,
   weightedKappaQuadratic,
@@ -2090,6 +2104,99 @@ describe("فاز ۵ دیجیتال: انتشار، تفسیر، آمار و پا
     assert.match(dict, /subject_pseudonym/);
     assert.match(dict, /biomarkers/);
     assert.ok(!dict.includes("phone"));
+  });
+});
+
+describe("فاز ۷: چندرسانه‌ای، صوت و CV", () => {
+  it("مانیفست: ۷ تصویر رابط الزامی با ابعاد و پرامپت تولید ثبت شده‌اند", () => {
+    assert.equal(INTERFACE_IMAGE_REQUIREMENTS.length, 7);
+    for (const entry of INTERFACE_IMAGE_REQUIREMENTS) {
+      assert.equal(entry.required, true);
+      assert.equal(entry.clinicalApproval, false);
+      assert.ok(entry.filePath.endsWith(".webp"));
+      assert.ok(entry.width && entry.height);
+      assert.ok(INTERFACE_IMAGE_PROMPTS[entry.assetId]?.length > 40);
+      assert.equal(validateMultimediaEntry(entry).ok, true);
+    }
+  });
+
+  it("دارایی بالینیِ در انتظار مجوز رد می‌شود و هیچ ورودی فعلی قابل استفاده بالینی نیست", () => {
+    assert.ok(CLINICAL_AUDIO_REQUIREMENTS.length >= 25);
+    for (const entry of CLINICAL_AUDIO_REQUIREMENTS) {
+      assert.equal(validateMultimediaEntry(entry).ok, false);
+      assert.ok(entry.filePath.startsWith("moca-authorized/"));
+      assert.equal(entry.clinicalApproval, false);
+    }
+    assert.ok(ALL_MULTIMEDIA_ENTRIES.every((e) => !isClinicallyUsableMultimedia(e)));
+    const traversal = { ...INTERFACE_IMAGE_REQUIREMENTS[0], filePath: "/moca-assets/interface/../secret.webp" };
+    assert.equal(validateMultimediaEntry(traversal).ok, false);
+    const fakeClinical = {
+      ...CLINICAL_AUDIO_REQUIREMENTS[0],
+      licenseStatus: "AUTHORIZED",
+      clinicalApproval: true,
+      contentHash: null,
+    };
+    assert.equal(validateMultimediaEntry(fakeClinical).ok, false);
+  });
+
+  it("اسکریپت‌های غیربالینی: هر ۷ مورد موجود و بدون ادعای تشخیصی/پاسخ نمره‌دار", () => {
+    assert.equal(NONCLINICAL_AUDIO_SCRIPTS.length, 7);
+    const blob = JSON.stringify(NONCLINICAL_AUDIO_SCRIPTS).toLowerCase();
+    for (const banned of ["mci", "dementia", "alzheimer", "آلزایمر", "دمانس", "تشخیص قطعی", "توصیه دارویی"]) {
+      assert.ok(!blob.includes(banned), banned);
+    }
+    for (const script of NONCLINICAL_AUDIO_SCRIPTS) {
+      assert.ok(script.textFa.length > 40);
+      assert.ok(script.suggestedFilePath.startsWith("/moca-assets/"));
+    }
+  });
+
+  it("WAV: تجزیه هدر، آمار نمونه‌ها و پرچم‌های کیفیت", () => {
+    const frames = 16000;
+    const bytes = new Uint8Array(44 + frames * 2);
+    const view = new DataView(bytes.buffer);
+    const writeStr = (off: number, s: string) => { for (let i = 0; i < s.length; i++) bytes[off + i] = s.charCodeAt(i); };
+    writeStr(0, "RIFF"); view.setUint32(4, 36 + frames * 2, true); writeStr(8, "WAVE");
+    writeStr(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true); view.setUint32(24, 16000, true); view.setUint32(28, 32000, true);
+    view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+    writeStr(36, "data"); view.setUint32(40, frames * 2, true);
+    const info = parseWavHeader(bytes);
+    assert.ok(info);
+    assert.equal(info?.sampleRate, 16000);
+    assert.equal(info?.durationMs, 1000);
+    assert.equal(assessAudioQuality({ info }).ok, false); // 16k نیست (استاندارد 44.1/48)
+    const good = { ...info, sampleRate: 44100, channels: 1, durationMs: 2000 } as typeof info;
+    assert.equal(assessAudioQuality({ info: good, clippingRatio: 0, silenceRatio: 0.1 }).ok, true);
+    assert.deepEqual(assessAudioQuality({ info: good, clippingRatio: 0.5 }).flags, ["clipping"]);
+    assert.deepEqual(assessAudioQuality({ info: null }).flags, ["invalid-format"]);
+    const stats = analyzePcmSamples(new Int16Array([0, 0, 32767, -32767, 1000]));
+    assert.equal(stats.clippingRatio, 0.4);
+    assert.equal(stats.silenceRatio, 0.4);
+    assert.equal(parseWavHeader(new Uint8Array([1, 2, 3])), null);
+  });
+
+  it("sniff تصویر: png/webp/svg از روی بایت واقعی و رد فایل نامعتبر", () => {
+    assert.equal(sniffImageKind(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4])), "png");
+    const webp = new Uint8Array(16);
+    webp.set([0x52, 0x49, 0x46, 0x46], 0); webp.set([0x57, 0x45, 0x42, 0x50], 8);
+    assert.equal(sniffImageKind(webp), "webp");
+    assert.equal(sniffImageKind(new TextEncoder().encode("<svg xmlns='http://www.w3.org/2000/svg'></svg>")), "svg");
+    assert.equal(sniffImageKind(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13])), null);
+  });
+
+  it("پاسخ CV: دایره معتبر قبول، null صادقانه، و مقادیر نامعتبر رد می‌شوند", () => {
+    const ok = parseCvClockStrokesResponse({ circle: { cx: 0.5, cy: 0.5, radius: 0.3, residualRms: 0.01, circularity: 0.99, completeness: 1 } });
+    assert.ok(ok.ok);
+    if (ok.ok) assert.equal(ok.circle?.radius, 0.3);
+    const none = parseCvClockStrokesResponse({ circle: null });
+    assert.ok(none.ok && none.circle === null);
+    assert.equal(parseCvClockStrokesResponse({ circle: { cx: "x" } }).ok, false);
+    assert.equal(
+      parseCvClockStrokesResponse({ circle: { cx: 0, cy: 0, radius: -1, residualRms: 0, circularity: 2, completeness: 2 } }).ok,
+      false,
+    );
+    assert.equal(parseCvClockStrokesResponse(null).ok, false);
   });
 });
 

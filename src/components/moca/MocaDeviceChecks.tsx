@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { toPersianDigits } from "@/lib/scoring";
 import { evaluateMocaDevice, type MocaDeviceReport, type MocaMicResult } from "@/lib/moca/flow";
+import MocaGuideImage from "./MocaGuideImage";
 
 const primaryBtn =
   "min-h-14 rounded-2xl bg-brand-600 px-6 text-lg font-bold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-40";
@@ -168,6 +169,9 @@ export function MocaMicCheck({
 
   return (
     <div className="space-y-4 text-center">
+      <div className="mx-auto max-w-sm">
+        <MocaGuideImage assetId="microphone-guide" />
+      </div>
       <p className="text-lg leading-8 text-slate-700">
         میکروفون شما بررسی می‌شود. وقتی فعال شد، با صدای بلند بگویید: «سلام».
       </p>
@@ -249,6 +253,9 @@ export function MocaSpeakerCheck({ onHeard }: { onHeard: () => void }) {
 
   return (
     <div className="space-y-4 text-center">
+      <div className="mx-auto max-w-sm">
+        <MocaGuideImage assetId="speaker-guide" />
+      </div>
       <p className="text-lg leading-8 text-slate-700">
         یک صدای نمونه پخش می‌شود. اگر آن را شنیدید، دکمه‌ی «شنیدم» را بزنید.
       </p>

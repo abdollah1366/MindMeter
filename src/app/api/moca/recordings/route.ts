@@ -55,9 +55,16 @@ export async function POST(req: NextRequest) {
   const saved = await saveMocaAudio({ ownerId: session.patientId, sessionId, file });
   if ("error" in saved) return NextResponse.json({ ok: false, error: saved.error }, { status: 400 });
 
+  const linkedResponse = itemKey
+    ? await db.mocaResponse.findUnique({
+        where: { sessionId_itemKey: { sessionId, itemKey } },
+        select: { id: true },
+      })
+    : null;
   const recording = await db.mocaAudioRecording.create({
     data: {
       sessionId,
+      responseId: linkedResponse?.id ?? null,
       uploadId: saved.upload.id,
       itemKey: itemKey || null,
       durationMs,
@@ -71,11 +78,7 @@ export async function POST(req: NextRequest) {
     targetId: sessionId,
     meta: { itemKey: itemKey || null, uploadId: saved.upload.id, recordingId: recording.id },
   });
-  // رونویسی ناهمگن فقط اگر پاسخ متناظر قبلاً ثبت شده باشد (ایدمپوتنت و بدون اثر بر زمان اجرا).
-  const linkedResponse = await db.mocaResponse.findUnique({
-    where: { sessionId_itemKey: { sessionId, itemKey } },
-    select: { id: true },
-  });
+  // رونویسی ناهمگن: اگر پاسخ متناظر هست همین حالا صف شود؛ وگرنه هنگام ذخیره‌ی اجرا صف می‌شود (saveMocaExecutionResultsAction).
   if (linkedResponse) enqueueTranscriptionJob(linkedResponse.id);
   return NextResponse.json({ ok: true, recordingId: recording.id, uploadId: saved.upload.id, mime: saved.upload.mime });
 }

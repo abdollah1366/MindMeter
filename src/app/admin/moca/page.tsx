@@ -3,8 +3,11 @@ import { db } from "@/lib/db";
 import { formatTehran } from "@/lib/tehran-time";
 import { toPersianDigits } from "@/lib/scoring";
 import { resolveMocaFeatureFlags, clinicalModeMissingRequirements } from "@/lib/moca/feature-flags";
-import { importMocaContentAction, setActiveMocaVersionAction } from "@/server/moca-admin";
+import { importMocaContentAction, setActiveMocaVersionAction, uploadMocaMediaAssetAction } from "@/server/moca-admin";
 import { summarizeAiPerformance } from "@/lib/moca/ai-monitor";
+import { ALL_MULTIMEDIA_ENTRIES } from "@/lib/moca/multimedia";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
 export const metadata = { title: "مدیریت محتوای موکا", robots: { index: false } };
 
@@ -50,6 +53,16 @@ export default async function AdminMocaPage({
     }),
   );
   const storageMb = storageAgg._sum.size ? Math.round((storageAgg._sum.size / 1024 / 1024) * 10) / 10 : 0;
+
+  const uploadDir = process.env.UPLOAD_DIR ? join(process.env.UPLOAD_DIR) : join(process.cwd(), "uploads");
+  const multimediaRows = ALL_MULTIMEDIA_ENTRIES.map((entry) => {
+    const disk = entry.filePath.startsWith("/moca-assets/")
+      ? join(process.cwd(), "public", entry.filePath)
+      : join(uploadDir, entry.filePath);
+    return { entry, exists: existsSync(disk) };
+  });
+  const nonclinicalEntries = ALL_MULTIMEDIA_ENTRIES.filter((e) => e.usage !== "authorized");
+  const authorizedEntries = ALL_MULTIMEDIA_ENTRIES.filter((e) => e.usage === "authorized");
 
   const checklist = [
     { label: "مجوز محتوای فارسی (AUTHORIZED)", ok: flags.contentAuthorized },
@@ -168,6 +181,76 @@ export default async function AdminMocaPage({
           {" ـ "}
           <Link href="/speech/moca/metrics" className="font-bold text-brand-700 underline">نشانگرهای آزمایشی</Link>
         </p>
+      </section>
+
+      <section className="overflow-x-auto rounded-2xl border border-slate-200 bg-white p-5">
+        <h2 className="font-extrabold">مدیریت دارایی‌های چندرسانه‌ای (فاز ۷)</h2>
+        <p className="mt-1 text-sm leading-7 text-slate-600">
+          وضعیت از دیسک خوانده می‌شود. دارایی بالینی هرگز در پوشه عمومی قرار نمی‌گیرد؛ آپلود فقط با نام ثبت‌شده در
+          مانیفست و پس از سنجش بایت واقعی فایل انجام می‌شود و ممیزی می‌گردد.
+          اجرای خط فرمان: <span dir="ltr" className="font-mono">npm run moca:assets:check</span> و واردات:{" "}
+          <span dir="ltr" className="font-mono">npm run moca:assets:import</span>
+        </p>
+        <table className="mt-3 min-w-full text-sm">
+          <thead className="text-right text-xs text-slate-500">
+            <tr><th className="py-2">شناسه</th><th className="py-2">نوع/کاربرد</th><th className="py-2">مسیر</th><th className="py-2">وضعیت فایل</th><th className="py-2">پیش‌نمایش</th></tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {multimediaRows.filter((r) => r.entry.usage !== "authorized").map(({ entry, exists }) => (
+              <tr key={entry.assetId}>
+                <td className="py-2 font-mono text-xs" dir="ltr">{entry.assetId}</td>
+                <td className="py-2">{entry.assetType} ـ {entry.usage}</td>
+                <td className="py-2 font-mono text-xs" dir="ltr">{entry.filePath}</td>
+                <td className="py-2"><span className={`font-bold ${exists ? "text-emerald-700" : "text-amber-700"}`}>{exists ? "موجود" : "مفقود"}</span></td>
+                <td className="py-2">
+                  {exists && entry.assetType === "image" ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={entry.filePath} alt={entry.altTextFa ?? entry.assetId} className="h-12 w-auto rounded-lg object-contain" />
+                  ) : (
+                    "—"
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+          دارایی بالینی مجاز موردنیاز: {toPersianDigits(authorizedEntries.length)} شناسه (instr-*) — هیچ‌کدام وارد نشده‌اند؛
+          وضعیت: UNAUTHORIZED و حالت بالینی غیرفعال می‌ماند.
+        </p>
+        <form action={uploadMocaMediaAssetAction} encType="multipart/form-data" className="mt-4 space-y-3">
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="text-sm font-bold">
+              دارایی ثبت‌شده
+              <select name="assetId" required className="mt-1 block min-h-12 w-80 rounded-xl border border-slate-300 px-3 font-normal">
+                <optgroup label="رابط/تمرین (غیربالینی)">
+                  {nonclinicalEntries.map((e) => (
+                    <option key={e.assetId} value={e.assetId}>{e.assetId} → {e.filePath}</option>
+                  ))}
+                </optgroup>
+                <optgroup label="بالینی مجاز (فضای خصوصی)">
+                  {authorizedEntries.map((e) => (
+                    <option key={e.assetId} value={e.assetId}>{e.assetId} → {e.filePath}</option>
+                  ))}
+                </optgroup>
+              </select>
+            </label>
+            <label className="text-sm font-bold">
+              فایل (تصویر تا ۱۰MB / صوت تا ۲۵MB)
+              <input type="file" name="file" required accept=".webp,.png,.svg,.mp3,.wav,.ogg,.m4a" className="mt-1 block min-h-12 rounded-xl border border-slate-300 px-3 py-2 font-normal" />
+            </label>
+            <label className="text-sm font-bold">
+              ارجاع مجوز
+              <input name="licenseReference" className="mt-1 block min-h-12 w-56 rounded-xl border border-slate-300 px-3 font-normal" />
+            </label>
+            <button type="submit" className="min-h-12 rounded-xl bg-brand-600 px-5 font-bold text-white hover:bg-brand-700">
+              آپلود و ثبت ممیزی
+            </button>
+          </div>
+          <p className="text-xs leading-6 text-slate-500">
+            پسوند فایل آپلودشده باید با پسوند ثبت‌شده بخواند و فرمت واقعی از بایت‌ها سنجیده می‌شود؛ آپلود به‌تنهایی مجوز بالینی ایجاد نمی‌کند.
+          </p>
+        </form>
       </section>
     </div>
   );

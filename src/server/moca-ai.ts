@@ -10,6 +10,7 @@ import { resolveMocaActor } from "@/lib/moca/access.server";
 import { validateMocaDrawingCapture, type MocaStroke } from "@/lib/moca/drawing";
 import { validateMocaScoringConfig, DEFAULT_MOCHA_SCORING_CONFIG } from "@/lib/moca/scoring";
 import { resolveMocaFeatureFlags } from "@/lib/moca/feature-flags";
+import { parseCvClockStrokesResponse } from "@/lib/moca/multimedia";
 import { assertMocaTransition } from "@/lib/moca/state-machine";
 import { evaluateItem } from "@/lib/moca/ai/pipeline";
 import { buildStandardScoringResult } from "@/lib/moca/ai/standard-scoring";
@@ -168,6 +169,27 @@ export async function evaluateMocaResponseAction(form: FormData) {
     await db.mocaSession.update({ where: { id: sessionId }, data: { status: "AI_PROCESSING" } });
   }
 
+  // تقویت اختیاری CV پایتون برای ساعت (فاز ۷): فقط اگر endpoint تنظیم شده باشد.
+  // نتیجه فقط به‌عنوان شاهد ذخیره می‌شود؛ مسیر TS همچنان مرجع است و خطای CV
+  // ارزیابی را نامعتبر نمی‌کند (نقاشی نامطمئن هرگز «غلط شناختی» نمی‌شود).
+  let cvService: unknown = null;
+  const cvEndpoint = process.env.MOCA_CV_ENDPOINT?.trim();
+  if (cvEndpoint && itemKey === "clock-drawing" && drawingStrokes?.length) {
+    try {
+      const cvRes = await fetch(`${cvEndpoint.replace(/\/$/, "")}/analyze/clock-strokes`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ strokes: drawingStrokes }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      const payload: unknown = await cvRes.json().catch(() => null);
+      const parsedCv = parseCvClockStrokesResponse(payload);
+      cvService = parsedCv.ok ? { circle: parsedCv.circle } : { error: parsedCv.error };
+    } catch {
+      cvService = { error: "cv-service-unreachable" };
+    }
+  }
+
   const evaluation = await db.mocaAiEvaluation.create({
     data: {
       sessionId,
@@ -178,7 +200,7 @@ export async function evaluateMocaResponseAction(form: FormData) {
       provider: "rule-engine",
       model: AI_MODEL_VERSION,
       status: "PENDING",
-      rationaleJson: JSON.stringify({ json: toAiEvaluationJson(result), result }),
+      rationaleJson: JSON.stringify({ json: toAiEvaluationJson(result), result, cvService }),
     },
     select: { id: true },
   });

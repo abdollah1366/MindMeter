@@ -25,6 +25,7 @@ export default function MocaInstructionPlayer({
   onPlaybackFailed,
   onPlayStarted,
   onPlayEnded,
+  onPlaybackEvent,
   disabled = false,
 }: {
   clip: MocaInstructionClip;
@@ -33,6 +34,8 @@ export default function MocaInstructionPlayer({
   onPlaybackFailed?: () => void;
   onPlayStarted?: () => void;
   onPlayEnded?: () => void;
+  /** ثبت رویداد پخش (شروع/پایان/خطا/تکرار) برای همگام‌سازی و پرچم فنی — فاز ۷. */
+  onPlaybackEvent?: (event: MocaPlaybackEvent) => void;
   disabled?: boolean;
 }) {
   const [log, setLog] = useState<MocaPlaybackLog>(() => createPlaybackLog(clip.instructionId));
@@ -70,7 +73,10 @@ export default function MocaInstructionPlayer({
       type: event.type,
     };
     const result = applyPlaybackEvent(log, full, policy);
-    if (result.accepted) setLog(result.log);
+    if (result.accepted) {
+      setLog(result.log);
+      onPlaybackEvent?.(full);
+    }
     else setMessage(result.reasonFa ?? "این اقدام ممکن نیست.");
     return result;
   };
@@ -153,7 +159,7 @@ export default function MocaInstructionPlayer({
         <audio
           ref={audioRef}
           src={clip.path}
-          preload="metadata"
+          preload="auto"
           onEnded={() => {
             apply({ type: "play-ended", actor: "system" });
             markEnded();

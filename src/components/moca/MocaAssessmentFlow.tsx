@@ -19,6 +19,7 @@ import { MocaDeviceCheck, MocaMicCheck, MocaSpeakerCheck } from "./MocaDeviceChe
 import MocaExecutionScreen, { type MocaExecutionSummary } from "./MocaExecutionScreen";
 import MocaStimulusRenderer from "./MocaStimulusRenderer";
 import { saveMocaExecutionResultsAction } from "@/server/moca-responses";
+import MocaGuideImage from "./MocaGuideImage";
 
 const primaryBtn =
   "min-h-14 rounded-2xl bg-brand-600 px-6 text-lg font-bold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-40";
@@ -233,6 +234,9 @@ export default function MocaAssessmentFlow({ sessionId }: { sessionId?: string }
 
         {step === "completion" && (
           <div className="space-y-4 text-center">
+            <div className="mx-auto max-w-sm">
+              <MocaGuideImage assetId="assessment-complete" />
+            </div>
             <h2 className="text-2xl font-extrabold text-slate-900">پایان محیط نمایشی</h2>
             {summary && (
               <div className="mx-auto grid max-w-lg gap-2 text-right sm:grid-cols-2">

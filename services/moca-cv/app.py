@@ -104,6 +104,14 @@ def health() -> dict:
     return {"status": "ok", "cv2Available": CV2_AVAILABLE, "numpyAvailable": NUMPY_AVAILABLE}
 
 
+@app.get("/ready")
+def ready_probe() -> dict:
+    ready = CV2_AVAILABLE and NUMPY_AVAILABLE
+    if not ready:
+        raise HTTPException(status_code=503, detail={"ready": False, "cv2Available": CV2_AVAILABLE, "numpyAvailable": NUMPY_AVAILABLE})
+    return {"ready": True, "cv2Available": True, "numpyAvailable": True}
+
+
 @app.post("/analyze/clock-strokes")
 def analyze_clock_strokes(payload: ClockStrokesRequest) -> dict:
     if not NUMPY_AVAILABLE:
