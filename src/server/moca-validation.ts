@@ -36,18 +36,19 @@ function parseTotal(form: FormData, key: string): number | null {
   return Number.isInteger(value) && value >= 0 && value <= 30 ? value : -1;
 }
 
-function parseDomainsJson(form: FormData, key: string): string {
+function parseDomainsJson(form: FormData, key: string): string | null {
   const raw = trimmed(form, key, 4000);
   if (!raw) return "{}";
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
     const clean: Record<string, number> = {};
     for (const [domain, value] of Object.entries(parsed)) {
       if (typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 30) clean[domain] = value;
     }
     return JSON.stringify(clean);
   } catch {
-    return "{}";
+    return null;
   }
 }
 
@@ -76,6 +77,12 @@ export async function createMocaValidationRecordAction(form: FormData) {
   const observationStatusRaw = trimmed(form, "observationStatus", 20);
   const observationStatus =
     observationStatusRaw === "missing" || observationStatusRaw === "excluded" ? observationStatusRaw : "included";
+  const paperDomainsJson = parseDomainsJson(form, "paperDomains");
+  const digitalDomainsJson = parseDomainsJson(form, "digitalDomains");
+  const aiDomainsJson = parseDomainsJson(form, "aiDomains");
+  if (paperDomainsJson === null || digitalDomainsJson === null || aiDomainsJson === null) {
+    back({ error: "JSON حوزه‌ها نامعتبر است؛ رکورد ثبت نشد." });
+  }
   await db.mocaValidationRecord.create({
     data: {
       subjectCode,
@@ -91,9 +98,9 @@ export async function createMocaValidationRecordAction(form: FormData) {
       exclusionCriteria: trimmed(form, "exclusionCriteria", 1000),
       blinded: form.get("blinded") === "on",
       observationStatus,
-      paperDomainsJson: parseDomainsJson(form, "paperDomains"),
-      digitalDomainsJson: parseDomainsJson(form, "digitalDomains"),
-      aiDomainsJson: parseDomainsJson(form, "aiDomains"),
+      paperDomainsJson: paperDomainsJson as string,
+      digitalDomainsJson: digitalDomainsJson as string,
+      aiDomainsJson: aiDomainsJson as string,
       notes: trimmed(form, "notes", 1000),
     },
   });
@@ -145,12 +152,19 @@ export async function purgeExpiredMocaRecordingsAction() {
   const candidates = findPurgeCandidates(recordings, byId, new Date(), retentionDays);
 
   let purged = 0;
+  let failed = 0;
   for (const candidate of candidates) {
-    if (candidate.uploadId) await deleteUpload(candidate.uploadId).catch(() => null);
-    await db.mocaAudioRecording.delete({ where: { id: candidate.recordingId } }).catch(() => null);
-    purged++;
+    try {
+      if (candidate.uploadId) await deleteUpload(candidate.uploadId);
+      await db.mocaAudioRecording.delete({ where: { id: candidate.recordingId } });
+      purged++;
+    } catch {
+      failed++;
+    }
   }
-  await audit(user.id, "moca.retention.purge", { meta: { retentionDays, purged } });
+  await audit(user.id, "moca.retention.purge", { meta: { retentionDays, purged, failed } });
   revalidatePath("/speech/moca/validation");
-  back({ ok: `${purged} ضبط منقضی طبق سیاست نگه‌داری (${retentionDays} روز) حذف شد.` });
+  back({
+    ok: `${purged} ضبط منقضی طبق سیاست نگه‌داری (${retentionDays} روز) حذف شد.${failed ? ` ${failed} مورد خطا داشت و باقی ماند.` : ""}`,
+  });
 }

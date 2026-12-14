@@ -57,20 +57,20 @@ export default function MocaRecorder({
   const startedAtRef = useRef(0);
   const levelRef = useRef(0);
   const intentionalStopRef = useRef(false);
+  const audioCtxRef = useRef<AudioContext | null>(null);
 
   const cleanupStream = () => {
     cancelAnimationFrame(rafRef.current);
     window.clearInterval(timerRef.current);
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close().catch(() => undefined);
+      audioCtxRef.current = null;
+    }
   };
 
   useEffect(() => cleanupStream, []);
-  useEffect(() => {
-    if (outcome) return;
-    if (state !== "recording") return;
-    void 0;
-  }, [outcome, state]);
 
   const start = async () => {
     if (disabled || state === "recording") return;
@@ -109,6 +109,7 @@ export default function MocaRecorder({
         window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (AudioCtor) {
         const ctx = new AudioCtor();
+        audioCtxRef.current = ctx;
         const source = ctx.createMediaStreamSource(stream);
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 512;

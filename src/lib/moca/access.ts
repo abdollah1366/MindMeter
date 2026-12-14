@@ -25,17 +25,27 @@ export function isMocaAdmin(actor: MocaAccessActor): boolean {
   return actor.role === "ADMIN";
 }
 
+/**
+ * متخصص تعیین‌شده فقط وقتی مجاز است که هنوز تأیید فعال داشته باشد.
+ * وقتی لایه‌ی سرور پرچم را نمی‌دهد (undefined) رفتار قبلی حفظ می‌شود؛
+ * سرور موظف است با resolveMocaActor پرچم واقعی را بسازد (حسابرسی فاز ۶:
+ * متخصص لغوتأییدشده نباید با انتساب قدیمی دسترسی نگه دارد).
+ */
+function assignedSpecialistStillApproved(actor: MocaAccessActor, session: MocaSessionAccessContext): boolean {
+  return Boolean(session.specialistId) && actor.userId === session.specialistId && actor.isApprovedSpecialist !== false;
+}
+
 /** مشاهده‌ی یک جلسه: مدیر، خود بیمار، یا متخصص تعیین‌شده‌ی همان جلسه. */
 export function canAccessMocaSession(actor: MocaAccessActor, session: MocaSessionAccessContext): boolean {
   if (isMocaAdmin(actor)) return true;
   if (actor.userId === session.patientId) return true;
-  return Boolean(session.specialistId) && actor.userId === session.specialistId;
+  return assignedSpecialistStillApproved(actor, session);
 }
 
 /** بازبینی و نهایی‌سازی فقط برای متخصص تعیین‌شده یا مدیر؛ بیمار مجاز نیست. */
 export function canReviewMocaSession(actor: MocaAccessActor, session: MocaSessionAccessContext): boolean {
   if (isMocaAdmin(actor)) return true;
-  return Boolean(session.specialistId) && actor.userId === session.specialistId;
+  return assignedSpecialistStillApproved(actor, session);
 }
 
 /** اجرای جلسه توسط متخصص: متخصص تأییدشده (یا مدیر برای عملیات نمایشی). */

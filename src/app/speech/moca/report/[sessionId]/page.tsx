@@ -4,11 +4,11 @@ import { notFound, redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
-import { displayName } from "@/lib/clinicians";
 import { ageFrom } from "@/lib/jalali";
 import { formatTehran } from "@/lib/tehran-time";
 import { toPersianDigits } from "@/lib/scoring";
 import { canAccessMocaSession, canReviewMocaSession } from "@/lib/moca/access";
+import { resolveMocaActor } from "@/lib/moca/access.server";
 import { MOCHA_SCORED_DOMAINS, type MocaDomainKey } from "@/lib/moca/types";
 import { aggregateApprovedScores } from "@/lib/moca/ai/pipeline";
 import { mocaResearchPseudonym } from "@/lib/moca/export";
@@ -63,6 +63,7 @@ export default async function MocaReportPage({
   const view = viewRaw === "patient" || viewRaw === "research" ? viewRaw : "specialist";
   const user = await getCurrentUser();
   if (!user) redirect(`/login?next=/speech/moca/report/${sessionId}`);
+  const actor = await resolveMocaActor(user);
 
   const session = await db.mocaSession.findUnique({
     where: { id: sessionId },
@@ -79,7 +80,11 @@ export default async function MocaReportPage({
     },
   });
   if (!session) notFound();
-  if (!canAccessMocaSession({ userId: user.id, role: user.role }, session)) notFound();
+  if (!canAccessMocaSession(actor, session)) notFound();
+  // بیمار مالک جلسه نمای متخصص را نمی‌بیند: نمای پیش‌فرض او گزارش بیمارپسند است (حسابرسی فاز ۶).
+  if (view === "specialist" && user.id === session.patientId && !canReviewMocaSession(actor, session)) {
+    redirect(`/speech/moca/report/${sessionId}?view=patient`);
+  }
 
   const finalized = Boolean(session.finalResult);
   await audit(user.id, "moca.report.view", { targetType: "MocaSession", targetId: sessionId, meta: { finalized } });
@@ -148,7 +153,7 @@ export default async function MocaReportPage({
       "متخصص"
     : null;
 
-  const canReview = canReviewMocaSession({ userId: user.id, role: user.role }, session);
+  const canReview = canReviewMocaSession(actor, session);
   const reportId = `MOCA-${session.id.slice(-6).toUpperCase()}`;
   const currentRevisionNo = session.reportRevisions.length
     ? session.reportRevisions[session.reportRevisions.length - 1].revisionNo
@@ -221,7 +226,9 @@ export default async function MocaReportPage({
 
   if (view === "research") {
     if (user.role !== "ADMIN") notFound();
-    const salt = process.env.MOCA_RESEARCH_SALT?.trim() || "mindmeter-moca-dev";
+    const saltEnv = process.env.MOCA_RESEARCH_SALT?.trim();
+    if (!saltEnv && process.env.NODE_ENV === "production") notFound();
+    const salt = saltEnv || "mindmeter-moca-dev";
     const pseudonym = mocaResearchPseudonym(session.patientId, salt);
     return (
       <div className="mx-auto max-w-3xl space-y-5">
@@ -276,6 +283,13 @@ export default async function MocaReportPage({
         </nav>
         <PrintButton />
       </div>
+
+      {okMsg && (
+        <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-700 print:hidden">{okMsg}</p>
+      )}
+      {errorMsg && (
+        <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700 print:hidden">{errorMsg}</p>
+      )}
 
       {!finalized && (
         <p className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-base leading-7 text-amber-900 print:hidden">

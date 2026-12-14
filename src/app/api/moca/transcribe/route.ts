@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 import { canAccessMocaSession } from "@/lib/moca/access";
+import { resolveMocaActor } from "@/lib/moca/access.server";
 import { runTranscriptionJob } from "@/lib/moca/stt-job.server";
 
 /**
@@ -28,11 +29,16 @@ export async function POST(req: NextRequest) {
     include: { session: { select: { patientId: true, specialistId: true } } },
   });
   if (!response) return NextResponse.json({ ok: false, error: "not-found" }, { status: 404 });
-  if (!canAccessMocaSession({ userId: user.id, role: user.role }, response.session)) {
+  if (!canAccessMocaSession(await resolveMocaActor(user), response.session)) {
     return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
   }
 
-  const outcome = await runTranscriptionJob(responseId, { force: body.force === true });
+  let outcome: Awaited<ReturnType<typeof runTranscriptionJob>>;
+  try {
+    outcome = await runTranscriptionJob(responseId, { force: body.force === true });
+  } catch {
+    return NextResponse.json({ ok: false, error: "transcription-job-failed" }, { status: 500 });
+  }
   await audit(user.id, "moca.transcription.run", {
     targetType: "MocaResponse",
     targetId: responseId,

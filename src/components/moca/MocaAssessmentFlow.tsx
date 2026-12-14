@@ -18,6 +18,7 @@ import MocaDrawingCanvas from "./MocaDrawingCanvas";
 import { MocaDeviceCheck, MocaMicCheck, MocaSpeakerCheck } from "./MocaDeviceChecks";
 import MocaExecutionScreen, { type MocaExecutionSummary } from "./MocaExecutionScreen";
 import MocaStimulusRenderer from "./MocaStimulusRenderer";
+import { saveMocaExecutionResultsAction } from "@/server/moca-responses";
 
 const primaryBtn =
   "min-h-14 rounded-2xl bg-brand-600 px-6 text-lg font-bold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-40";
@@ -25,10 +26,11 @@ const secondaryBtn =
   "min-h-14 rounded-2xl border border-slate-300 bg-white px-5 text-base font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40";
 
 /**
- * جریان کامل نمایشی MoCA (فاز ۲): خوش‌آمد ← رضایت ← بررسی دستگاه/میکروفون/بلندگو
- * ← تمرین لمس و نقاشی ← اجرای نمایشی ← پایان. هیچ داده‌ای ذخیره نمی‌شود.
+ * جریان اجرای MoCA: خوش‌آمد ← رضایت ← بررسی دستگاه/میکروفون/بلندگو ← تمرین ← اجرا ← پایان.
+ * بدون sessionId حالت نمایشی است و چیزی ذخیره نمی‌شود؛ با sessionId نتایج خام در پایان
+ * با saveMocaExecutionResultsAction روی جلسه ذخیره می‌شوند (حسابرسی فاز ۶).
  */
-export default function MocaAssessmentFlow() {
+export default function MocaAssessmentFlow({ sessionId }: { sessionId?: string }) {
   const [step, setStep] = useState<MocaFlowStep>("welcome");
   const [state, setState] = useState<MocaFlowState>(INITIAL_MOCHA_FLOW_STATE);
   const [summary, setSummary] = useState<MocaExecutionSummary | null>(null);
@@ -56,8 +58,17 @@ export default function MocaAssessmentFlow() {
   return (
     <div className="moca-root space-y-5">
       <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-base leading-7 text-amber-900">
-        <span className="font-extrabold">حالت نمایشی فاز ۲:</span> این محیط فقط برای نمایش رابط و موتور محرک است؛ محرک‌ها
-        واقعی نیستند، داده‌ای ذخیره نمی‌شود و نتیجه‌ی بالینی ندارد.
+        {sessionId ? (
+          <>
+            <span className="font-extrabold">اجرای جلسه:</span> نتایج خام پس از پایان اجرا روی همین جلسه ذخیره می‌شود و
+            برای بازبینی متخصص آماده خواهد بود؛ نمره‌ای در طول اجرا نمایش داده نمی‌شود.
+          </>
+        ) : (
+          <>
+            <span className="font-extrabold">حالت نمایشی:</span> این محیط فقط برای نمایش رابط و موتور محرک است؛ محرک‌ها
+            واقعی نیستند، داده‌ای ذخیره نمی‌شود و نتیجه‌ی بالینی ندارد.
+          </>
+        )}
       </div>
 
       <ol className="flex flex-wrap gap-1.5" aria-label="مراحل">
@@ -248,6 +259,28 @@ export default function MocaAssessmentFlow() {
               نظارت متخصص، در فازهای بعد فعال می‌شود.
             </p>
             <div className="flex flex-wrap justify-center gap-2">
+              {sessionId && summary && (
+                <form action={saveMocaExecutionResultsAction}>
+                  <input type="hidden" name="sessionId" value={sessionId} />
+                  <input
+                    type="hidden"
+                    name="resultsJson"
+                    value={JSON.stringify(
+                      summary.results.map(({ itemKey, result }) => ({
+                        itemKey,
+                        answered: result.answered,
+                        verbalRecords: result.verbalRecords ?? [],
+                        drawing: result.drawing ?? null,
+                        attentionTrace: result.attentionTrace ?? null,
+                        pointOrder: result.pointOrder ?? null,
+                      })),
+                    )}
+                  />
+                  <button type="submit" className={primaryBtn}>
+                    ذخیره‌ی نتایج اجرا روی جلسه
+                  </button>
+                </form>
+              )}
               <button type="button" onClick={reset} className={primaryBtn}>
                 شروع دوباره‌ی نمایشی
               </button>

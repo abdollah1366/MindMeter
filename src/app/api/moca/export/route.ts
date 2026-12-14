@@ -59,13 +59,16 @@ export async function GET(req: NextRequest) {
   const format = (FORMATS as readonly string[]).includes(formatRaw) ? (formatRaw as (typeof FORMATS)[number]) : null;
   if (!kind || !format) return NextResponse.json({ ok: false, error: "invalid-kind-format" }, { status: 400 });
 
-  const salt = process.env.MOCA_RESEARCH_SALT?.trim() || "mindmeter-moca-dev";
+  const saltEnv = process.env.MOCA_RESEARCH_SALT?.trim();
+  if (!saltEnv && process.env.NODE_ENV === "production") {
+    return NextResponse.json({ ok: false, error: "research-salt-not-configured" }, { status: 503 });
+  }
+  const salt = saltEnv || "mindmeter-moca-dev";
   const stamp = new Date().toISOString().slice(0, 10);
   const filename = `moca-research-${kind}-${stamp}.${format}`;
 
   let headers: string[];
   let rows: (string | number | boolean | null)[][];
-  let csv: string | null = null;
 
   if (kind === "summary") {
     const sessions = await db.mocaSession.findMany({
@@ -114,18 +117,32 @@ export async function GET(req: NextRequest) {
         cueLevel: true,
         session: { select: { patientId: true } },
         item: { select: { maxScore: true } },
+        aiEvaluations: {
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: { rationaleJson: true },
+        },
       },
     });
-    const mapped: MocaResearchItemRow[] = responses.map((response) => ({
-      patientId: response.session.patientId,
-      itemKey: response.itemKey,
-      domain: response.domain,
-      maxScore: response.item?.maxScore ?? 0,
-      score: response.score,
-      missing: response.missing,
-      cueLevel: response.cueLevel,
-      qualityFlags: [],
-    }));
+    const mapped: MocaResearchItemRow[] = responses.map((response) => {
+      const rationale = parseObject(response.aiEvaluations[0]?.rationaleJson);
+      const result = (rationale.result && typeof rationale.result === "object" ? rationale.result : {}) as {
+        qualityFlags?: unknown;
+      };
+      const qualityFlags = Array.isArray(result.qualityFlags)
+        ? result.qualityFlags.filter((f): f is string => typeof f === "string")
+        : [];
+      return {
+        patientId: response.session.patientId,
+        itemKey: response.itemKey,
+        domain: response.domain,
+        maxScore: response.item?.maxScore ?? 0,
+        score: response.score,
+        missing: response.missing,
+        cueLevel: response.cueLevel,
+        qualityFlags,
+      };
+    });
     headers = [...MOCA_ITEM_HEADERS];
     rows = buildMocaItemRows(mapped, salt);
   } else if (kind === "biomarkers") {
@@ -197,7 +214,6 @@ export async function GET(req: NextRequest) {
       rows = rows.map((row) => indexes.map((index) => row[index] ?? null));
     }
   }
-  void csv;
 
   await audit(user.id, "moca.export", { meta: { kind, format, rows: rows.length } });
 

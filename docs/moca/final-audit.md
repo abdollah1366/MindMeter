@@ -1,90 +1,145 @@
-# MoCA Final Implementation Audit (Phase 5, Multimodal Series)
+# MoCA Final Audit — Phase 6 (Independent Verification, Bug Fixing, Beta Prep)
 
-Status legend: IMPLEMENTED = built in code; TESTED = covered by passing automated tests in
-this phase; PARTIAL = built but with stated limits; BLOCKED = cannot complete until an
-external prerequisite exists; NOT_IMPLEMENTED = intentionally absent.
+Method: independent source inspection (no trust in prior reports) + executed tests +
+live production-build browser verification on localhost. Statuses use
+PASS / FAIL / PARTIAL / BLOCKED / NOT_TESTED. This file supersedes the Phase-5 audit.
 
-## Feature matrix
+## 1. Code audit findings & dispositions
 
-| Feature | Status | Evidence / notes |
+| # | Finding | Status after Phase 6 |
 |---|---|---|
-| Specialist workflow (select patient/version/mode → consent → device checks → administer → AI → review → approve → report) | IMPLEMENTED + TESTED | server actions + `access.ts`; 124-test suite |
-| Patient completes only own sessions; scores hidden until finalized | IMPLEMENTED + TESTED | ownership predicates; patient report view |
-| Three report views (specialist / patient / research) | IMPLEMENTED | `report/[sessionId]/page.tsx`; patient = own only, research = ADMIN + pseudonym |
-| Persian RTL, Jalali+Gregorian dates, A4 print/PDF, branding, page numbers | IMPLEMENTED | existing print engine + `@page` counters; fonts per existing deployment |
-| Report versioning (no silent overwrite) | IMPLEMENTED | `MocaReportRevision` snapshots, audit-logged |
-| Specialist report content (16 required fields + deviations + signature area) | IMPLEMENTED | report page header/meta sections |
-| No diagnosis/severity from total score | IMPLEMENTED + TESTED | interpretation tests assert banned terms absent |
-| Charts: total, domain bars, radar, longitudinal line/comparison | IMPLEMENTED | domain bars + `MocaRadarChart` (SVG); longitudinal via history/report |
-| Radar = % of domain maximum (not percentiles) | IMPLEMENTED + TESTED | labelled in UI and docs |
-| AI interpretation drafts (separate, approval-gated) | IMPLEMENTED + TESTED | `interpretation.ts`, `MocaInterpretationDraft` |
-| Longitudinal monitoring (descriptive deltas only) | IMPLEMENTED | history + report; no RCI (no validated params) |
-| Experimental metrics panel (never in 30-pt) | IMPLEMENTED | `/speech/moca/metrics`, flagged experimental |
-| Patient-friendly report (plain FA, approved text only) | IMPLEMENTED | `?view=patient` |
-| Research export CSV/XLSX/JSON + dictionary + validation dataset, de-identified, audited | IMPLEMENTED + TESTED | `/api/moca/export`; builder tests |
-| Validation records (order/interval/blinding/criteria/status) | IMPLEMENTED | form + server action; included-only stats |
-| Biostatistics: descriptive, Pearson+Fisher CI, Spearman, ICC+bootstrap CI, weighted kappa, Bland–Altman, MAE/RMSE, ROC/AUC, cutoff sens/spec/PPV/NPV, test–retest, SUS | IMPLEMENTED + TESTED | `validation-stats.ts` 8 new tests this phase |
-| AI performance monitoring (agreement/override/durations/versions/subgroups) | IMPLEMENTED + TESTED | `ai-monitor.ts`; no invented fairness metrics |
-| Licensing/content admin (import/activate, checklist, counters) | IMPLEMENTED | `/admin/moca` |
-| Security review (auth, RBAC/IDOR, Prisma parameterization, XSS/CSRF posture, private storage, audit, secrets) | IMPLEMENTED (engineering review) | security.md; formal certification NOT_IMPLEMENTED/BLOCKED on sign-off |
-| Performance (CPU-capable, WebP assets, no lossy compression of response data) | IMPLEMENTED | deployment.md notes |
-| E2E across real devices/browsers | PARTIAL | in-app browser paths verified (denied-mic/fallback/synthetic events); real microphone/TTS/iPad/Safari matrix NOT_IMPLEMENTED |
-| Release feature flags (demo/research/clinical/AI/remote/external-AI/export) | IMPLEMENTED + TESTED | `feature-flags.ts`; clinical+remote+external default off |
-| Administrator dashboard (sessions, pending, failures, storage, versions, readiness) | IMPLEMENTED | `/admin/moca` counters |
-| Licensed Persian clinical content | BLOCKED | no license/content; demo manifest only |
-| Completed clinical validation study | BLOCKED | tooling ready; no study data (none fabricated) |
-| faster-whisper local model verification | PARTIAL | service tests 4/4 prove 503 path; model weights not installed locally → BLOCKED for live STT accuracy |
-| OpenCV CV service | PARTIAL | 5 pass + 1 skip; optional, not required |
-| Production deployment | NOT_IMPLEMENTED (by policy) | manual runbook only; nothing deployed automatically |
+| C1 | **No execution→persistence path** (UI discarded all responses/drawings; sessions created then sent to review) | **FIXED** — `/speech/moca/run/[sessionId]` + `saveMocaExecutionResultsAction`; live-verified (27 responses, 3 drawings, COMPLETED) |
+| C2 | Session never reached PENDING_SPECIALIST_REVIEW; finalize unreachable | **FIXED** — evaluate action transitions COMPLETED→AI_PROCESSING→PENDING_SPECIALIST_REVIEW (DB-verified) |
+| C3 | Broken redirects to nonexistent `/speech/moca/report?...` (4 sites) | **FIXED** → `/speech/moca/review?...` |
+| C4 | Metrics page cross-clinician leak (`?session=` unscoped) | **FIXED** — specialist scoped to own sessions |
+| C5 | Patient-owner saw specialist report by default | **FIXED** — redirected to patient view |
+| C6 | Flags `aiScoringEnabled`/`demoEnabled` unenforced | **FIXED** (evaluate gate; demo pages login+flag). `remote/research/pdf` still display-only — PARTIAL, documented |
+| C7 | Purge/retention/interpretation silent-failure & data-wipe paths | **FIXED** (honest counts, corrupt-draft refusal, deviation preservation, JSON error surfacing) |
+| C8 | STT job pre-try failures swallowed (stuck PROCESSING) | **FIXED** — audio-read failure marks FAILED |
+| C9 | Drawing capture dims hardcoded 1000×1000/0; corrupt strokes → empty drawing | **FIXED** — dims from points; corrupt → technical failure |
+| C10 | Health endpoint overstated STT readiness | **FIXED** — effective-provider logic + live probe |
+| C11 | Research salt public fallback in production | **FIXED** — fail-closed (503/notFound) when `NODE_ENV=production` without salt |
+| C12 | Items export hardcoded `qualityFlags: []` | **FIXED** — from latest evaluation rationale |
+| C13 | AudioContext leaks (recorder, mic check); dead no-op effect | **FIXED** |
+| C14 | CV image path `param2=80` missed complete clocks | **FIXED** — param2=50 + regression test (6 pass/1 skip) |
+| C15 | Python services: unbounded uploads, raw 500s, dishonest numpy flag | **FIXED** — 25 MB cap, suffix allowlist, structured 422, base64 cap, honest flags |
+| C16 | Production AI uses DEMO rubric; drawing analyzers always `suggestedScore:null` | **PARTIAL by design** — demo content only; suggestions honestly null; authorized rubric BLOCKED on licensing |
+| C17 | Specialist monitor page is a hardcoded demo snapshot | **PARTIAL** — labelled demo; real execution lives at run page; monitor wiring NOT_IMPLEMENTED |
+| C18 | `services/moca-cv` orphaned (zero src references; TS duplicates Kasa fit) | **PARTIAL** — kept as optional standalone service with tests; not wired into app |
+| C19 | Anonymous demo/verbal/ai-demo routes | **FIXED** — login + demoEnabled gate |
+| C20 | Unused imports/flash messages dropped/dead `void` vars/duplicated helpers | **PARTIAL** — report banners wired, dead imports/vars removed in touched files; cosmetic duplication remains (low risk) |
+| C21 | No TODO/FIXME markers; no unresolved imports; `tsc` clean | **PASS** |
+| C22 | UI never auto-invokes transcription (API exists; specialist-triggered) | **PARTIAL** |
 
-## Created files (this phase, new series)
+## 2. Category & integration (§2 of brief)
 
-`src/lib/moca/interpretation.ts`, `src/lib/moca/ai-monitor.ts`,
-`src/components/moca/MocaRadarChart.tsx`, `src/server/moca-report.ts`,
-`src/server/moca-admin.ts`, `src/app/admin/moca/page.tsx`,
-`src/app/speech/moca/metrics/page.tsx`, docs: `phase-5-release.md`, `architecture.md`,
-`installation.md`, `api.md`, `scoring.md`, `ai-models.md`, `security.md`, `validation.md`,
-`licensing.md`, `deployment.md`, `clinical-limitations.md`, `final-audit.md`.
+| Check | Status | Evidence |
+|---|---|---|
+| Catalog slug `moca`, category `language` (آزمون‌های گفتاری), `IN_DEVELOPMENT` | PASS | `src/data/speech-catalog.ts:469`, seeded generically |
+| Intro page + RTL + cover asset renders | PASS | live browser screenshot + console clean |
+| Specialist assignment (panel create → run page) | PASS (fixed redirect) | `moca-sessions.ts` create → `/run/[id]` |
+| Patient access / own history | PASS | ownership predicates + tests |
+| Report generation (3 views) | PASS | Phase-5 live verification retained |
 
-## Modified files (this phase)
+## 3. Standard scoring (§3)
 
-`prisma/schema.prisma`, `src/lib/moca/feature-flags.ts`, `src/lib/moca/stt.server.ts`,
-`src/lib/moca/validation-stats.ts`, `src/lib/moca/export.ts`, `src/lib/audit.ts`,
-`src/server/moca-validation.ts`, `src/app/api/moca/export/route.ts`,
-`src/app/speech/moca/report/[sessionId]/page.tsx`,
-`src/app/speech/moca/validation/page.tsx`, `src/app/globals.css`, `scripts/test-moca.ts`,
-old `docs/moca/phase-5.md` (superseded banner).
+PASS structurally: 5/3/**0**/6/3/2/5/6 = 30 (`types.ts:19-41`), registration out-of-band at
+0; config sum enforced; missing≠incorrect; totals separated & capped; education +1 ≤12y
+default (versioned configs may vary within validated bounds — INFO). Clinical correctness
+against the authorized Persian protocol: **BLOCKED** — no licensed content exists to compare;
+nothing invented.
 
-## Database migrations
+## 4–5. Assets
 
-Additive only: `MocaSession.followUpNotes`; `MocaValidationRecord` +
-contentVersion/assessmentOrder/intervalDays/inclusionCriteria/exclusionCriteria/blinded/
-observationStatus; new `MocaReportRevision`, `MocaInterpretationDraft`. Applied locally via
-`prisma db push`; production push is a manual deploy step. No new dependencies were added
-(XLSX remains the hand-written stored-zip writer; charts are hand-rolled SVG).
+Images: **PASS inventory** (docs/moca/required-image-assets.md) — 2 real SVGs exist, 1 guard
+fixture correctly absent, 29 demo stimuli path-null by design; owner prompts supplied.
+Practice-SVG background metadata corrected to match file. Audio: **PASS inventory**
+(required-audio-assets.md) — 25 runtime-TTS demo clips, 0 files; prerecorded clinical set
+BLOCKED on authorized scripts (none invented). Headless TTS absence observed live
+(playback-failed → text fallback + technical flag) — behavior correct.
 
-## Actual test results (this run)
+## 6. Speech recognition (real test)
 
-- `npm run test:moca`: **124/124 pass** (116 prior + 8 new Phase-5 tests).
-- `npm run test:research`: **26/26 pass**.
-- `npx tsc --noEmit`: clean.
-- Python services (unchanged): STT 4/4; CV 5 pass + 1 skip.
-- `npm run build`: see phase-5-release.md run log (recorded at commit time).
+| Case | Result |
+|---|---|
+| Service health without faster-whisper | modelLoaded=false (honest) |
+| Silence WAV / invalid bytes via HTTP | 503 model-not-loaded, ~5 ms |
+| Clear/slow/fast/noisy Persian speech, WER, failure rate, CPU/RAM | **NOT_TESTED / BLOCKED** — faster-whisper + weights + authorized samples unavailable; no values fabricated |
 
-## Security findings
+## 7. Computer vision (real test)
 
-No credential exposure, IDOR, injection or public-storage defects found in the MoCA surface;
-two build-blocking defects found and fixed during this phase (duplicate audit labels,
-nullable domain in monitor mappings). Residual risks are documented in security.md.
+Complete clock image → 1 candidate (after param2 fix); incomplete → 0 (image path),
+stroke path completeness 0.583 for half circle, full circle 1.0; blank → 0; few/empty
+strokes → honest null. Times 4–31 ms. Mouse-equivalent synthetic pointer events used;
+touch/stylus NOT_TESTED (no such hardware in env). No clinical accuracy claimed.
 
-## Remaining defects / blockers
+## 8. Scenario simulation A–H
 
-- Clinical release: BLOCKED on licensed Persian content, validation study, security sign-off.
-- Live STT accuracy: BLOCKED on locally installed whisper weights (503 path only verified).
-- Real-device/browser E2E matrix: PARTIAL (headless-verified paths only).
-- Owner cover illustration for the intro page: hand-authored SVG ships instead.
+Automated tests (new Phase-6 describe block) + one full live browser run:
+A complete ✓ (29+1 capped 30) · B incorrect (low scores, no severity labels) ✓ ·
+C missing (null totals) ✓ · D interruption (specialist-review flag) ✓ ·
+E mic silence (technical flags, never scored) ✓ · F specialist correction reason-required ✓ ·
+G uncertain AI (standardScore always null; forged suggestion rejected) ✓ ·
+H unauthorized clinical (flags off, demo promotion denied) ✓ ·
+plus live E2E: full 29-item run → persisted → AI evaluate → PENDING_SPECIALIST_REVIEW.
 
-## Verdict
+## 9. Browser/responsive
 
-**Ready for controlled demo/research pilot. NOT clinically ready.** Clinical mode remains
-disabled by construction; production deployment is manual-only.
+Desktop Chromium (in-app): intro, run flow (all 29 items), review, report, metrics, admin,
+validation — **PASS**, zero console errors on checked pages. Tablet/mobile/Safari/Firefox/
+real microphone & TTS voices: **NOT_TESTED** (no viewport emulation/devices in this
+environment; denied-mic and TTS-failure fallbacks verified instead — do not read as device
+certification). Screenshots captured during this audit (intro cover, admin login gate,
+completion landscape) via the in-app browser.
+
+## 10. Specialist panel
+
+PASS with fixes: selection/assignment, AI status, audio playback, drawing replay,
+evidence, reason-required modification, approval gates (AI cannot bypass specialist;
+standard scores only from approved), audit logs, report generation, longitudinal views.
+Monitor page remains demo-only (C17).
+
+## 11. Security
+
+See security-audit.md. Fixed: stale-specialist access (F1), metrics leak (C4), patient
+specialist-report exposure (C5), health overstatement (F2), salt fallback (C11),
+corruption-swallowing (F7). Residual MEDIUM: upload pre-parse buffering (authenticated,
+consent-gated). Live probes: export unauth → 401; admin unauth → login; health flags honest.
+Prompt injection: N/A (no LLM anywhere).
+
+## 12. Resources
+
+See benchmark-results.md (measured): prod server idle RSS 143–154 MB; health 20–29 ms;
+CV 4–31 ms/request; STT unavailable-path 503 ~5 ms; test suites ~1 s. GPU not required.
+Concurrency NOT_TESTED.
+
+## 13. Database & backup
+
+PASS on a **copy** of the dev DB: `prisma db push` in sync, `foreign_key_check` clean,
+`integrity_check` ok, all 15 Moca* tables present. Unique(sessionId,itemKey) prevents
+duplicate responses (upsert used by save action). Report revisions immutable/versioned.
+Backup/restore = manual DB+uploads procedure (deployment.md); restore drill NOT_TESTED on
+production-like data.
+
+## 14. Beta configuration
+
+PASS: `.env.example` completed (demo/research on; clinical/remote/external off);
+`GET /api/moca/health` added with honest STT probe; beta-release-checklist.md created;
+rollback = additive-schema-safe git revert + rebuild. Research mode note: enable only with
+ethics safeguards (checklist §1).
+
+## 15. Test results (this audit, final run)
+
+- `npm run test:moca` — **132/132 pass** (incl. 7 new A–H scenarios + stale-specialist)
+- `npm run test:research` — 26/26 pass
+- `npx tsc --noEmit` — clean · `npm run build` — pass
+- Python STT 4/4 · Python CV 6 pass + 1 skip (run per-service; combined run has a
+  pre-existing `app` module-name collision in the harness)
+- Live E2E: full run persisted (27 responses/3 drawings) → AI → PENDING_SPECIALIST_REVIEW
+
+## 16. Beta verdict
+
+**Beta-ready for controlled non-clinical demo/research pilot. NOT clinically ready.**
+Blockers unchanged: licensed Persian content, validation study, security sign-off,
+live-STT verification, real-device matrix. No production deployment performed;
+clinical mode remains off by construction.

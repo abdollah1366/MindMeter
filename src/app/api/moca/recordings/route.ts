@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { saveMocaAudio } from "@/lib/uploads";
 import { audit } from "@/lib/audit";
 import { canAccessMocaSession } from "@/lib/moca/access";
+import { resolveMocaActor } from "@/lib/moca/access.server";
 import { enqueueTranscriptionJob } from "@/lib/moca/stt-job.server";
 
 const MAX_BODY = 30 * 1024 * 1024;
@@ -44,7 +45,7 @@ export async function POST(req: NextRequest) {
     select: { patientId: true, specialistId: true, consentStatus: true },
   });
   if (!session) return NextResponse.json({ ok: false, error: "not-found" }, { status: 404 });
-  if (!canAccessMocaSession({ userId: user.id, role: user.role }, session)) {
+  if (!canAccessMocaSession(await resolveMocaActor(user), session)) {
     return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
   }
   if (session.consentStatus !== "GRANTED") {

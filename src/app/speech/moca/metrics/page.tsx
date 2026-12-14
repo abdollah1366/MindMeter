@@ -52,8 +52,10 @@ export default async function MocaMetricsPage({
   }
   const { session: sessionParam } = await searchParams;
 
+  // دامنه‌ی دسترسی (حسابرسی فاز ۶): متخصص فقط جلسه‌های تعیین‌شده‌ی خودش را می‌بیند.
+  const scope = user.role === "ADMIN" ? {} : { specialistId: user.id };
   const sessions = await db.mocaSession.findMany({
-    where: sessionParam ? { id: sessionParam } : { finalResult: { isNot: null } },
+    where: sessionParam ? { ...scope, id: sessionParam } : { ...scope, finalResult: { isNot: null } },
     orderBy: { createdAt: "desc" },
     take: sessionParam ? 1 : 20,
     select: {

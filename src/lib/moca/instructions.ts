@@ -55,8 +55,12 @@ export function validateInstructionClip(clip: MocaInstructionClip): MocaInstruct
   } else if (clip.kind === "prerecorded") {
     if (!clip.path) errors.push("دستور ضبط‌شده به مسیر فایل نیاز دارد.");
     else {
-      if (!clip.path.startsWith("/moca-assets/demo/") && !clip.path.startsWith("/moca-assets/clinical/")) {
-        errors.push("مسیر دستور ضبط‌شده باید داخل پوشه‌ی demo یا clinical باشد.");
+      if (
+        !clip.path.startsWith("/moca-assets/demo/") &&
+        !clip.path.startsWith("/moca-assets/clinical/") &&
+        !clip.path.startsWith("/moca-assets/authorized/")
+      ) {
+        errors.push("مسیر دستور ضبط‌شده باید داخل پوشه‌ی demo یا clinical یا authorized باشد.");
       }
       if (clip.path.includes("..") || clip.path.includes("\\")) errors.push("مسیر دستور ضبط‌شده نویسه‌ی غیرمجاز دارد.");
       if (!/\.(mp3|wav|ogg|m4a|webm)$/i.test(clip.path)) errors.push("پسوند فایل دستور ضبط‌شده باید صوتی باشد.");

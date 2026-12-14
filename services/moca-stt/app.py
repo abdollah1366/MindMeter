@@ -109,19 +109,32 @@ def health() -> dict:
     }
 
 
+MAX_AUDIO_BYTES = 25 * 1024 * 1024
+_ALLOWED_SUFFIXES = {".webm", ".wav", ".ogg", ".mp3", ".m4a", ".opus"}
+
+
 @app.post("/transcribe")
 async def transcribe(file: UploadFile = File(...), language: str = Form("fa")) -> dict:
     model = load_model()
     if model is None:
         raise HTTPException(status_code=503, detail={"error": "model-not-loaded", "cause": _model_error})
-    suffix = os.path.splitext(file.filename or "")[1] or ".webm"
+    suffix = os.path.splitext(file.filename or "")[1].lower()
+    if suffix not in _ALLOWED_SUFFIXES:
+        suffix = ".webm"
     tmp_path: str | None = None
     try:
         data = await file.read()
+        if len(data) > MAX_AUDIO_BYTES:
+            raise HTTPException(status_code=413, detail={"error": "audio-too-large"})
         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
             tmp.write(data)
             tmp_path = tmp.name
-        segments, info = model.transcribe(tmp_path, language=language or "fa", word_timestamps=True)
+        try:
+            segments, info = model.transcribe(tmp_path, language=language or "fa", word_timestamps=True)
+        except Exception as exc:  # noqa: BLE001 - decodability problems are client audio issues
+            raise HTTPException(
+                status_code=422, detail={"error": "transcription-failed", "cause": exc.__class__.__name__}
+            ) from exc
         segment_dicts = []
         for segment in segments:
             segment_dicts.append(

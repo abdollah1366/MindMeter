@@ -16,7 +16,14 @@ import base64
 import math
 from typing import Any
 
-import numpy as np
+try:
+    import numpy as np
+
+    NUMPY_AVAILABLE = True
+except Exception:  # pragma: no cover - environment without numpy
+    np = None  # type: ignore[assignment]
+    NUMPY_AVAILABLE = False
+
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
@@ -94,11 +101,13 @@ def filter_circle_candidates(candidates: list[dict], min_radius_frac: float = 0.
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "cv2Available": CV2_AVAILABLE, "numpyAvailable": True}
+    return {"status": "ok", "cv2Available": CV2_AVAILABLE, "numpyAvailable": NUMPY_AVAILABLE}
 
 
 @app.post("/analyze/clock-strokes")
 def analyze_clock_strokes(payload: ClockStrokesRequest) -> dict:
+    if not NUMPY_AVAILABLE:
+        raise HTTPException(status_code=503, detail={"error": "numpy-not-available"})
     longest: list[tuple[float, float]] = []
     for stroke in payload.strokes:
         if stroke.kind != "draw":
@@ -112,10 +121,17 @@ def analyze_clock_strokes(payload: ClockStrokesRequest) -> dict:
     return {"circle": fit}
 
 
+MAX_IMAGE_BASE64_CHARS = 34_000_000  # ~25 MB decoded
+
+
 @app.post("/analyze/clock-image")
 def analyze_clock_image(payload: ClockImageRequest) -> dict:
     if not CV2_AVAILABLE:
         raise HTTPException(status_code=503, detail={"error": "opencv-not-available"})
+    if not NUMPY_AVAILABLE:
+        raise HTTPException(status_code=503, detail={"error": "numpy-not-available"})
+    if len(payload.imageBase64) > MAX_IMAGE_BASE64_CHARS:
+        raise HTTPException(status_code=413, detail={"error": "image-too-large"})
     try:
         raw = base64.b64decode(payload.imageBase64)
     except Exception as exc:  # noqa: BLE001
@@ -132,7 +148,9 @@ def analyze_clock_image(payload: ClockImageRequest) -> dict:
         1.2,
         minDist=shorter / 3,
         param1=100,
-        param2=80,
+        # param2=50 tuned on synthetic clocks (Phase 6 audit): 80 missed complete
+        # clocks entirely; 50 detects complete clocks with no blank-image hits.
+        param2=50,
         minRadius=int(shorter * 0.18),
         maxRadius=int(shorter * 0.75),
     )

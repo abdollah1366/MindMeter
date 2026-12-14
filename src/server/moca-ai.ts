@@ -6,10 +6,12 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth/guards";
 import { audit } from "@/lib/audit";
 import { canReviewMocaSession } from "@/lib/moca/access";
+import { resolveMocaActor } from "@/lib/moca/access.server";
 import { validateMocaDrawingCapture, type MocaStroke } from "@/lib/moca/drawing";
-import { computeMocaResult, validateMocaScoringConfig, DEFAULT_MOCHA_SCORING_CONFIG } from "@/lib/moca/scoring";
+import { validateMocaScoringConfig, DEFAULT_MOCHA_SCORING_CONFIG } from "@/lib/moca/scoring";
+import { resolveMocaFeatureFlags } from "@/lib/moca/feature-flags";
 import { assertMocaTransition } from "@/lib/moca/state-machine";
-import { evaluateItem, aggregateApprovedScores } from "@/lib/moca/ai/pipeline";
+import { evaluateItem } from "@/lib/moca/ai/pipeline";
 import { buildStandardScoringResult } from "@/lib/moca/ai/standard-scoring";
 import { validateAiEvaluationResult, validateReviewDecision } from "@/lib/moca/ai/clinical-review";
 import { toAiEvaluationJson, AI_MODEL_VERSION, type AiEvaluationInput, type AiEvaluationResult } from "@/lib/moca/ai/types";
@@ -45,7 +47,7 @@ async function loadSessionForReview(sessionId: string) {
 
 async function requireReviewer(session: NonNullable<Awaited<ReturnType<typeof loadSessionForReview>>>) {
   const user = await requireUser("/speech/moca/review");
-  const allowed = canReviewMocaSession({ userId: user.id, role: user.role }, session);
+  const allowed = canReviewMocaSession(await resolveMocaActor(user), session);
   if (!allowed) {
     back(session.id, { error: "برای بازبینی این جلسه دسترسی متخصص لازم است." });
   }
@@ -59,6 +61,9 @@ export async function evaluateMocaResponseAction(form: FormData) {
   const session = await loadSessionForReview(sessionId);
   if (!session) redirect("/speech/moca/review?error=" + encodeURIComponent("جلسه‌ی MoCA یافت نشد."));
   await requireReviewer(session);
+  if (!resolveMocaFeatureFlags().aiScoringEnabled) {
+    back(sessionId, { error: "امتیازدهی AI در این محیط غیرفعال است (MOCA_AI_SCORING_ENABLED)." });
+  }
 
   const item = await db.mocaAssessmentItem.findFirst({
     where: { versionId: session.versionId, key: itemKey },
@@ -80,18 +85,31 @@ export async function evaluateMocaResponseAction(form: FormData) {
     : null;
   let drawingStrokes: MocaStroke[] | null = null;
   if (drawingRecord) {
-    let parsedStrokes: unknown = [];
+    let parsedStrokes: unknown;
     try {
       const parsed = JSON.parse(drawingRecord.strokesJson) as unknown;
       parsedStrokes = Array.isArray(parsed) ? parsed : ((parsed as { strokes?: unknown })?.strokes ?? []);
     } catch {
-      parsedStrokes = [];
+      back(sessionId, { error: "رکورد نقاشی این قلم خراب است؛ ارزیابی انجام نشد و پاسخ خالی فرض نشد." });
+    }
+    const strokesArray = Array.isArray(parsedStrokes) ? parsedStrokes : [];
+    // ابعاد و مدت واقعی از خودِ نقاط (نه مقادیر ساختگی ثابت).
+    let maxX = 0;
+    let maxY = 0;
+    let maxT = 0;
+    for (const stroke of strokesArray) {
+      const points = (stroke as { points?: { x?: number; y?: number; t?: number }[] })?.points ?? [];
+      for (const point of points) {
+        if (typeof point.x === "number") maxX = Math.max(maxX, point.x);
+        if (typeof point.y === "number") maxY = Math.max(maxY, point.y);
+        if (typeof point.t === "number") maxT = Math.max(maxT, point.t);
+      }
     }
     const validated = validateMocaDrawingCapture({
       strokes: parsedStrokes,
-      widthPx: 1000,
-      heightPx: 1000,
-      durationMs: 0,
+      widthPx: Math.max(1, Math.ceil(maxX * 1000)),
+      heightPx: Math.max(1, Math.ceil(maxY * 1000)),
+      durationMs: Math.round(maxT),
     });
     if (validated.ok) drawingStrokes = validated.value.strokes;
   }
@@ -114,7 +132,9 @@ export async function evaluateMocaResponseAction(form: FormData) {
     : null;
 
   const startedAt = performance.now();
-  const result: AiEvaluationResult = evaluateItem(
+  let result: AiEvaluationResult;
+  try {
+    result = evaluateItem(
     {
       itemKey,
       domain: item.domain as AiEvaluationResult["domain"],
@@ -131,12 +151,21 @@ export async function evaluateMocaResponseAction(form: FormData) {
       attentionTrace,
       trialTranscripts,
     },
-    DEMO_MOKA_RUBRIC,
-  );
+      DEMO_MOKA_RUBRIC,
+    );
+  } catch {
+    back(sessionId, { error: "خطای داخلی در تحلیل این قلم رخ داد؛ ارزیابی ذخیره نشد." });
+  }
   result.processingDurationMs = Math.round(performance.now() - startedAt);
   const validationErrors = validateAiEvaluationResult(result);
   if (validationErrors.length) {
     back(sessionId, { error: `خروجی ارزیابی نامعتبر است و ذخیره نشد: ${validationErrors.join(" ")}` });
+  }
+
+  // گذار وضعیت جلسه: COMPLETED → AI_PROCESSING (حسابرسی فاز ۶: قبلاً هیچ کدی جلسه را
+  // به PENDING_SPECIALIST_REVIEW نمی‌برد و نهایی‌سازی دست‌نیافتنی بود).
+  if (session.status === "COMPLETED") {
+    await db.mocaSession.update({ where: { id: sessionId }, data: { status: "AI_PROCESSING" } });
   }
 
   const evaluation = await db.mocaAiEvaluation.create({
@@ -153,6 +182,20 @@ export async function evaluateMocaResponseAction(form: FormData) {
     },
     select: { id: true },
   });
+
+  if (session.status === "COMPLETED") {
+    await db.mocaSession.update({ where: { id: sessionId }, data: { status: "PENDING_SPECIALIST_REVIEW" } });
+    await db.mocaReviewLog.create({
+      data: {
+        sessionId,
+        actorId: (await requireUser("/speech/moca/review")).id,
+        action: "AI_PROCESSING_DONE",
+        fromStatus: "AI_PROCESSING",
+        toStatus: "PENDING_SPECIALIST_REVIEW",
+        note: `firstItem=${itemKey}`.slice(0, 200),
+      },
+    });
+  }
 
   const user = await requireUser("/speech/moca/review");
   await audit(user.id, "moca.ai.evaluate", {
@@ -238,17 +281,20 @@ export async function reviewMocaAiEvaluationAction(form: FormData) {
     }),
   ];
   if (deviationText) {
-    let existingDeviations: string[] = [];
+    let preserved: string | null = null;
     try {
       const parsed = JSON.parse(session.protocolDeviationsJson ?? "[]") as unknown;
-      if (Array.isArray(parsed)) existingDeviations = parsed.filter((entry): entry is string => typeof entry === "string");
+      if (Array.isArray(parsed)) preserved = JSON.stringify([...parsed.filter((e): e is string => typeof e === "string"), deviationText]);
     } catch {
-      existingDeviations = [];
+      preserved = null;
     }
+    // JSON خراب قبلی را با فهرست جدید بازنویسی نکن: رشته‌ی خام قبلی + ورودی جدید حفظ می‌شود (حسابرسی فاز ۶).
     ops.push(
       db.mocaSession.update({
         where: { id: evaluation.sessionId },
-        data: { protocolDeviationsJson: JSON.stringify([...existingDeviations, deviationText]) },
+        data: {
+          protocolDeviationsJson: preserved ?? `${session.protocolDeviationsJson ?? ""}\n${deviationText}`.slice(0, 4000),
+        },
       }),
     );
   }

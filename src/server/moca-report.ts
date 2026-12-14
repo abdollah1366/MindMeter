@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 import { canReviewMocaSession } from "@/lib/moca/access";
+import { resolveMocaActor } from "@/lib/moca/access.server";
 import { generateInterpretationDraft } from "@/lib/moca/interpretation";
 import type { InterpretationDomainScore } from "@/lib/moca/interpretation";
 
@@ -33,7 +34,7 @@ async function loadReviewableSession(sessionId: string) {
 async function requireReviewer(session: NonNullable<Awaited<ReturnType<typeof loadReviewableSession>>>) {
   const user = await getCurrentUser();
   if (!user) redirect(`/login?next=/speech/moca/report/${session.id}`);
-  if (!canReviewMocaSession({ userId: user.id, role: user.role }, session)) {
+  if (!canReviewMocaSession(await resolveMocaActor(user), session)) {
     reportBack(session.id, { error: "برای این اقدام دسترسی متخصص لازم است." });
   }
   return user;
@@ -45,7 +46,7 @@ export async function createReportRevisionAction(form: FormData) {
   const reportTypeRaw = trimmed(form, "reportType", 20);
   const reportType = reportTypeRaw === "patient" || reportTypeRaw === "research" ? reportTypeRaw : "specialist";
   const session = await loadReviewableSession(sessionId);
-  if (!session) redirect("/speech/moca/report?error=" + encodeURIComponent("جلسه یافت نشد."));
+  if (!session) redirect("/speech/moca/review?error=" + encodeURIComponent("جلسه یافت نشد."));
   const user = await requireReviewer(session);
   if (!session.finalResult) {
     reportBack(sessionId, { error: "نسخه‌ی گزارش فقط برای نتیجه‌ی نهایی‌شده صادر می‌شود." });
@@ -81,7 +82,7 @@ export async function createReportRevisionAction(form: FormData) {
 export async function generateInterpretationDraftAction(form: FormData) {
   const sessionId = trimmed(form, "sessionId", 80);
   const session = await loadReviewableSession(sessionId);
-  if (!session) redirect("/speech/moca/report?error=" + encodeURIComponent("جلسه یافت نشد."));
+  if (!session) redirect("/speech/moca/review?error=" + encodeURIComponent("جلسه یافت نشد."));
   const user = await requireReviewer(session);
   if (!session.finalResult) {
     reportBack(sessionId, { error: "پیش‌نویس تفسیر فقط برای نتیجه‌ی نهایی‌شده ساخته می‌شود." });
@@ -151,22 +152,25 @@ export async function approveInterpretationDraftAction(form: FormData) {
     where: { id: draftId },
     include: { session: { select: { id: true, patientId: true, specialistId: true, status: true } } },
   });
-  if (!draft) redirect("/speech/moca/report?error=" + encodeURIComponent("پیش‌نویس یافت نشد."));
+  if (!draft) redirect("/speech/moca/review?error=" + encodeURIComponent("پیش‌نویس یافت نشد."));
   const session = await loadReviewableSession(draft.sessionId);
   if (!session) reportBack(draft.sessionId, { error: "جلسه یافت نشد." });
   const user = await requireReviewer(session);
   if (draft.status !== "DRAFT") {
     reportBack(draft.sessionId, { error: "این پیش‌نویس قبلاً تعیین تکلیف شده است." });
   }
-  let content: { summaryFa?: string; suggestedReviewTopics?: string[] } = {};
+  let content: { summaryFa?: string; suggestedReviewTopics?: string[] };
   try {
     content = JSON.parse(draft.contentJson) as typeof content;
   } catch {
-    content = {};
+    reportBack(draft.sessionId, { error: "محتوای این پیش‌نویس خراب است؛ یادداشت‌های جلسه دست‌نخورده ماند و تأیید انجام نشد." });
   }
   const approvedText = [content.summaryFa ?? "", ...(content.suggestedReviewTopics ?? []).map((topic) => `• ${topic}`)]
     .filter(Boolean)
     .join("\n");
+  if (!approvedText.trim()) {
+    reportBack(draft.sessionId, { error: "این پیش‌نویس متن قابل تأییدی ندارد؛ یادداشت‌های جلسه دست‌نخورده ماند." });
+  }
   await db.$transaction([
     db.mocaInterpretationDraft.update({
       where: { id: draftId },
@@ -198,7 +202,7 @@ export async function saveFollowUpNotesAction(form: FormData) {
   const sessionId = trimmed(form, "sessionId", 80);
   const followUpNotes = trimmed(form, "followUpNotes", 5000);
   const session = await loadReviewableSession(sessionId);
-  if (!session) redirect("/speech/moca/report?error=" + encodeURIComponent("جلسه یافت نشد."));
+  if (!session) redirect("/speech/moca/review?error=" + encodeURIComponent("جلسه یافت نشد."));
   const user = await requireReviewer(session);
   await db.mocaSession.update({ where: { id: sessionId }, data: { followUpNotes } });
   await audit(user.id, "moca.note.save", {

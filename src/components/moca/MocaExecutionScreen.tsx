@@ -16,6 +16,8 @@ export type MocaExecutionSummary = {
   drawingCount: number;
   verbalRecords: number;
   durationMs: number;
+  /** نتایج خام هر قلم (برای ذخیره روی جلسه‌ی واقعی؛ در دمو فقط شمارش استفاده می‌شود) */
+  results: { itemKey: string | null; result: MocaDomainTaskResult }[];
 };
 
 function domainOf(itemKey: string | null): MocaDomainKey {
@@ -45,7 +47,7 @@ export default function MocaExecutionScreen({
   const [flagNotice, setFlagNotice] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const startedAtRef = useRef(performance.now());
-  const resultsRef = useRef<MocaDomainTaskResult[]>([]);
+  const resultsRef = useRef<{ itemKey: string | null; result: MocaDomainTaskResult }[]>([]);
 
   const asset = assets[index];
   const nextAsset = assets[index + 1];
@@ -71,7 +73,7 @@ export default function MocaExecutionScreen({
   };
 
   const advance = (result: MocaDomainTaskResult) => {
-    resultsRef.current = [...resultsRef.current, result];
+    resultsRef.current = [...resultsRef.current, { itemKey: asset?.itemKey ?? null, result }];
     setFlagNotice(null);
     setFlash(true);
     window.setTimeout(() => setFlash(false), 600);
@@ -79,11 +81,12 @@ export default function MocaExecutionScreen({
       const all = resultsRef.current;
       onFinish({
         totalItems: all.length,
-        answered: all.filter((r) => r.answered).length,
-        missing: all.filter((r) => !r.answered).length,
-        drawingCount: all.filter((r) => r.drawing).length,
-        verbalRecords: all.reduce((sum, r) => sum + (r.verbalRecords?.length ?? 0), 0),
+        answered: all.filter((r) => r.result.answered).length,
+        missing: all.filter((r) => !r.result.answered).length,
+        drawingCount: all.filter((r) => r.result.drawing).length,
+        verbalRecords: all.reduce((sum, r) => sum + (r.result.verbalRecords?.length ?? 0), 0),
         durationMs: Math.round(performance.now() - startedAtRef.current),
+        results: all,
       });
       return;
     }

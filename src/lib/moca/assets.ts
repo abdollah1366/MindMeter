@@ -218,7 +218,8 @@ export const PRACTICE_ILLUSTRATION_ASSET: MocaStimulusAsset = {
   contentHash: null,
   generated: true,
   altTextFa: "تصویر تمرینی رنگی شامل شکل‌های هندسی برای آشنایی با لمس و نقاشی",
-  backgroundColor: "#ffffff",
+  // هم‌خوان با بوم خود فایل (rect #fef9c3) — حسابرسی فاز ۶
+  backgroundColor: "#fef9c3",
   permittedUsage: ["practice"],
 };
 

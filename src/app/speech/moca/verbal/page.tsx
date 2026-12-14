@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { db } from "@/lib/db";
+import { getCurrentUser } from "@/lib/auth/session";
+import { resolveMocaFeatureFlags } from "@/lib/moca/feature-flags";
 import MocaVerbalDemo from "@/components/moca/MocaVerbalDemo";
 
 export const metadata: Metadata = {
@@ -19,6 +21,9 @@ export default async function MocaVerbalPage() {
   if (!assessment?.published || (assessment.status !== "IN_DEVELOPMENT" && assessment.status !== "AVAILABLE")) {
     notFound();
   }
+  const user = await getCurrentUser();
+  if (!user) redirect("/login?next=/speech/moca/verbal");
+  if (!resolveMocaFeatureFlags().demoEnabled) notFound();
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">

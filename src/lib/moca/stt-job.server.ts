@@ -57,10 +57,29 @@ export async function runTranscriptionJob(
     return { status: "FAILED", provider: null, model: null, confidence: null, error: "recording-not-found" };
   }
 
-  const buffer = await readUploadFile(recording.upload.storedAs);
-  const audioHash = createHash("sha256").update(buffer).digest("hex");
-  const jobKey = transcriptionJobKey(responseId, audioHash);
+  let buffer: Buffer;
+  let jobKey: string;
   const existing = parseObject(response.transcriptionJson);
+  try {
+    buffer = await readUploadFile(recording.upload.storedAs);
+    const audioHash = createHash("sha256").update(buffer).digest("hex");
+    jobKey = transcriptionJobKey(responseId, audioHash);
+  } catch (error) {
+    // فایل خوانده نشد: وضعیت FAILED ثبت شود، نه گیرکردن خاموش (حسابرسی فاز ۶).
+    const message = error instanceof Error ? error.message : "audio-read-failed";
+    try {
+      await db.mocaResponse.update({
+        where: { id: responseId },
+        data: {
+          processingStatus: "FAILED",
+          transcriptionJson: JSON.stringify({ status: "FAILED", error: `audio-read-failed: ${message}` }),
+        },
+      });
+    } catch {
+      // حتی ثبت وضعیت هم ناموفق بود؛ نتیجه‌ی FAILED به فراخوان برگردانده می‌شود.
+    }
+    return { status: "FAILED", provider: null, model: null, confidence: null, error: `audio-read-failed: ${message}` };
+  }
   if (!opts.force && response.processingStatus === "COMPLETED" && existing.jobKey === jobKey) {
     return {
       status: "SKIPPED_ALREADY_DONE",

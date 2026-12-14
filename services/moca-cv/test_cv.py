@@ -3,7 +3,15 @@
 import math
 import unittest
 
-from app import app, filter_circle_candidates, fit_circle_kasa
+try:
+    from app import app, filter_circle_candidates, fit_circle_kasa
+
+    HAS_APP = True
+except Exception:  # pragma: no cover - missing fastapi/dependencies
+    HAS_APP = False
+    app = None  # type: ignore[assignment]
+    filter_circle_candidates = None  # type: ignore[assignment]
+    fit_circle_kasa = None  # type: ignore[assignment]
 
 try:
     from fastapi.testclient import TestClient
@@ -13,6 +21,7 @@ except Exception:  # pragma: no cover
     HAS_CLIENT = False
 
 
+@unittest.skipUnless(HAS_APP, "fastapi app not importable in this environment")
 class TestCircleFit(unittest.TestCase):
     def test_recovers_synthetic_circle(self):
         points = [
@@ -39,7 +48,7 @@ class TestCircleFit(unittest.TestCase):
         self.assertEqual([c["radius"] for c in kept], [0.4])
 
 
-@unittest.skipUnless(HAS_CLIENT, "fastapi test client not available")
+@unittest.skipUnless(HAS_APP and HAS_CLIENT, "fastapi test client not available")
 class TestCvEndpoints(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
@@ -64,6 +73,31 @@ class TestCvEndpoints(unittest.TestCase):
         circle = response.json()["circle"]
         self.assertIsNotNone(circle)
         self.assertAlmostEqual(circle["radius"], 0.3, places=2)
+
+    def test_clock_image_detects_synthetic_clock(self):
+        # Regression (Phase 6 audit): param2=80 returned zero candidates even for a
+        # complete synthetic clock. Blank images must still yield zero candidates.
+        import base64
+
+        try:
+            import cv2
+            import numpy as np
+        except Exception:
+            self.skipTest("opencv/numpy not available")
+        img = np.full((400, 400), 255, np.uint8)
+        cv2.circle(img, (200, 200), 140, 0, 3)
+        for h in range(1, 13):
+            a = math.radians(h * 30 - 90)
+            x1, y1 = int(200 + 105 * math.cos(a)), int(200 + 105 * math.sin(a))
+            x2, y2 = int(200 + 128 * math.cos(a)), int(200 + 128 * math.sin(a))
+            cv2.line(img, (x1, y1), (x2, y2), 0, 3)
+        ok, buf = cv2.imencode(".png", img)
+        self.assertTrue(ok)
+        response = self.client.post(
+            "/analyze/clock-image", json={"imageBase64": base64.b64encode(buf.tobytes()).decode()}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertGreaterEqual(response.json()["count"], 1)
 
     def test_clock_image_without_opencv_is_503(self):
         health = self.client.get("/health").json()

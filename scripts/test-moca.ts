@@ -423,6 +423,14 @@ describe("کنترل دسترسی", () => {
     assert.equal(canAdministerMocaAsSpecialist({ userId: "patient-1", role: "PATIENT" }), false);
     assert.equal(canAdministerMocaAsSpecialist({ userId: "admin-1", role: "ADMIN" }), true);
   });
+
+  it("متخصص لغوتأییدشده با انتساب قدیمی دسترسی مشاهده/بازبینی ندارد (فاز ۶)", () => {
+    const stale = { userId: "spec-1", role: "PSYCHOLOGIST", isApprovedSpecialist: false };
+    assert.equal(canAccessMocaSession(stale, session), false);
+    assert.equal(canReviewMocaSession(stale, session), false);
+    // بیمار صاحب جلسه از پرچم متخصص بی‌تأثیر است
+    assert.equal(canAccessMocaSession({ userId: "patient-1", role: "PATIENT", isApprovedSpecialist: false }, session), true);
+  });
 });
 
 describe("فاز ۲: دارایی‌های محرک و ایمنی محتوا", () => {
@@ -2082,5 +2090,98 @@ describe("فاز ۵ دیجیتال: انتشار، تفسیر، آمار و پا
     assert.match(dict, /subject_pseudonym/);
     assert.match(dict, /biomarkers/);
     assert.ok(!dict.includes("phone"));
+  });
+});
+
+describe("فاز ۶: شبیه‌سازی سناریوهای جامع A تا H", () => {
+  it("A) اجرای کامل با پاسخ‌های معتبر: نمره خام و تعدیل‌شده دقیق و سقف ۳۰", () => {
+    const result = computeMocaResult({ domains: fullDomains(5), educationYears: 8, config });
+    assert.equal(result.ok, true);
+    if (result.ok) {
+      assert.equal(result.value.rawTotalScore, 29);
+      assert.equal(result.value.adjustedTotalScore, 30); // 29+1 capped
+      assert.equal(result.value.educationAdjustment, 1);
+    }
+  });
+
+  it("B) پاسخ‌های نادرست: نمره پایین ثبت می‌شود ولی هیچ برچسب شدت/تشخیص ساخته نمی‌شود", () => {
+    const domains = fullDomains(0);
+    domains.naming = { score: 0, missingCount: 0 };
+    domains.attention = { score: 1, missingCount: 0 };
+    const result = computeMocaResult({ domains, educationYears: 16, config });
+    assert.equal(result.ok, true);
+    if (result.ok) {
+      assert.ok((result.value.rawTotalScore ?? 99) < 26);
+      assert.equal(result.value.educationAdjustment, 0);
+    }
+    const draft = generateInterpretationDraft({
+      domains: [{ domain: "naming", score: 0, maxScore: 3 }],
+      rawTotalScore: 10,
+      educationAdjustment: 0,
+      adjustedTotalScore: 10,
+      contentVersion: "fa-demo-1.0.0",
+    });
+    assert.ok(!JSON.stringify(draft).includes("MCI"));
+  });
+
+  it("C) پاسخ‌های غایب: نمره null می‌ماند و مجموع کامل ساخته نمی‌شود", () => {
+    const domains = fullDomains(5);
+    domains.orientation = { score: null, missingCount: 3 };
+    const result = computeMocaResult({ domains, educationYears: 10, config });
+    assert.equal(result.ok, true);
+    if (result.ok) {
+      assert.equal(result.value.rawTotalScore, null);
+      assert.equal(result.value.adjustedTotalScore, null);
+    }
+  });
+
+  it("D+E) وقفه فنی/خرابی میکروفون: پرچم متخصص لازم است و سکوت هرگز نمره نیست", () => {
+    assert.equal(requiresSpecialistReviewAfterInterruption(true), true);
+    assert.equal(requiresSpecialistReviewAfterInterruption(false), false);
+    const silent = analyzeAudioLevels([
+      { tMs: 0, rms: 0 },
+      { tMs: 100, rms: 0 },
+      { tMs: 200, rms: 0 },
+    ]);
+    assert.ok(silent.flags.length > 0);
+    // پرچم فنی نباید به score تبدیل شود: در برآورد استاندارد قلم حل‌نشده می‌ماند
+    const incomplete = buildStandardScoringResult({
+      items: [{ itemKey: "x", domain: "attention", maxScore: 1, score: null }],
+      educationYears: 10,
+      config: DEFAULT_MOCHA_SCORING_CONFIG,
+    });
+    assert.ok(!("errors" in incomplete));
+    if (!("errors" in incomplete)) assert.equal(incomplete.rawTotalScore, null);
+  });
+
+  it("F) اصلاح توسط متخصص: تغییر نمره نیازمند دلیل است", () => {
+    assert.equal(
+      validateReviewDecision({ decision: "approve", suggestedScore: 1, specialistScore: 3, maximumScore: 3 }).ok,
+      false,
+    );
+    const ok = validateReviewDecision({
+      decision: "approve",
+      suggestedScore: 1,
+      specialistScore: 3,
+      maximumScore: 3,
+      note: "شواهد شنیداری بازبینی شد",
+    });
+    assert.ok(ok.ok);
+    if (ok.ok) assert.equal(ok.finalScore, 3);
+  });
+
+  it("G) عدم قطعیت AI: پیشنهاد null می‌ماند و جعل پیشنهاد رد می‌شود", () => {
+    const base = evaluateItem({ itemKey: "naming-1", domain: "naming", maximumScore: 1, missing: true });
+    assert.equal(base.standardScore, null);
+    assert.ok(validateAiEvaluationResult({ ...base, suggestedScore: 5 }).length > 0);
+  });
+
+  it("H) محتوای بالینی غیرمجاز: حالت بالینی خاموش و ترفیع محرک دمو رد می‌شود", () => {
+    const flags = resolveMocaFeatureFlags({});
+    assert.equal(flags.clinicalModeEnabled, false);
+    assert.equal(flags.remoteEnabled, false);
+    assert.equal(flags.externalAiEnabled, false);
+    assert.equal(canPromoteStimulusToClinical(PRACTICE_ILLUSTRATION_ASSET, "LICENSE-REF-1").allowed, false);
+    assert.equal(DEMO_MOKA_MANIFEST.approvedForClinicalUse, false);
   });
 });

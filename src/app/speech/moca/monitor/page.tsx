@@ -11,9 +11,9 @@ export const metadata: Metadata = {
 };
 
 /**
- * رابط پایش متخصص (فاز ۲ — نمایشی).
- * دسترسی: مدیر سایت یا متخصص تأییدشده. اسنپ‌شات فعلی نمایشی است؛
- * اتصال به MocaSession واقعی در فاز ۳ انجام می‌شود.
+ * رابط پایش متخصص — نمایشی (حسابرسی فاز ۶: هنوز به MocaSession واقعی وصل نیست).
+ * دسترسی: مدیر سایت یا متخصص تأییدشده. اسنپ‌شات ثابت نمایشی است و هیچ داده‌ای
+ * به سرور نمی‌فرستد؛ اجرای واقعی جلسه در /speech/moca/run/[sessionId] انجام می‌شود.
  */
 export default async function MocaMonitorPage() {
   const user = await getCurrentUser();

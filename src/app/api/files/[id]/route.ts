@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { readUploadFile } from "@/lib/uploads";
 import { audit } from "@/lib/audit";
 import { canAccessMocaSession } from "@/lib/moca/access";
+import { resolveMocaActor } from "@/lib/moca/access.server";
 
 /**
  * دریافت فایل با بررسی مجوز:
@@ -27,7 +28,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         where: { id: u.scopeId },
         select: { patientId: true, specialistId: true },
       });
-      ok = Boolean(session && canAccessMocaSession({ userId: user.id, role: user.role }, session));
+      ok = Boolean(session && canAccessMocaSession(await resolveMocaActor(user), session));
     }
     if (!ok) return new NextResponse("Not found", { status: 404 });
     if (user.id !== u.ownerId) {

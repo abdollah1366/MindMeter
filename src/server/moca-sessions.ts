@@ -7,6 +7,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 import { ageFrom } from "@/lib/jalali";
 import { canAccessMocaSession } from "@/lib/moca/access";
+import { resolveMocaActor } from "@/lib/moca/access.server";
 import { clinicalModeMissingRequirements, resolveMocaFeatureFlags } from "@/lib/moca/feature-flags";
 import { assertMocaTransition, type MocaSessionStatus } from "@/lib/moca/state-machine";
 import type { MocaAdministrationMode } from "@/lib/moca/types";
@@ -110,7 +111,7 @@ export async function createMocaSessionAction(form: FormData) {
     meta: { mode, consentGranted },
   });
   revalidatePath("/panel/moca");
-  redirect(`/speech/moca/review?session=${session.id}&ok=${encodeURIComponent("جلسه‌ی موکا ایجاد شد.")}`);
+  redirect(`/speech/moca/run/${session.id}`);
 }
 
 /** لغو رضایت: جلسه لغو و ضبط‌های بعدی مسدود می‌شوند (مسیر /api/moca/recordings رضایت می‌خواهد). */
@@ -125,7 +126,7 @@ export async function revokeMocaConsentAction(form: FormData) {
   if (!session) redirect("/moca/history?error=" + encodeURIComponent("جلسه یافت نشد."));
   const allowed =
     user.role === "ADMIN" ||
-    canAccessMocaSession({ userId: user.id, role: user.role }, session);
+    canAccessMocaSession(await resolveMocaActor(user), session);
   if (!allowed) redirect("/moca/history?error=" + encodeURIComponent("دسترسی به این جلسه ندارید."));
   if (session.status === "FINALIZED") {
     redirect(`/speech/moca/review?session=${sessionId}&error=${encodeURIComponent("جلسه‌ی نهایی‌شده قابل لغو نیست.")}`);
@@ -156,7 +157,11 @@ export async function setMocaRetentionHoldAction(form: FormData) {
   if (user.role !== "ADMIN") {
     redirect("/speech/moca/validation?error=" + encodeURIComponent("فقط مدیر می‌تواند نگه‌داری را تغییر دهد."));
   }
-  await db.mocaSession.update({ where: { id: sessionId }, data: { retentionHold: hold } }).catch(() => null);
+  const existing = await db.mocaSession.findUnique({ where: { id: sessionId }, select: { id: true } });
+  if (!existing) {
+    redirect("/speech/moca/validation?error=" + encodeURIComponent("جلسه یافت نشد؛ نگه‌داری تغییر نکرد."));
+  }
+  await db.mocaSession.update({ where: { id: sessionId }, data: { retentionHold: hold } });
   await audit(user.id, "moca.retention.update", { targetType: "MocaSession", targetId: sessionId, meta: { retentionHold: hold } });
   revalidatePath("/speech/moca/validation");
   redirect("/speech/moca/validation?ok=" + encodeURIComponent("وضعیت نگه‌داری به‌روزرسانی شد."));

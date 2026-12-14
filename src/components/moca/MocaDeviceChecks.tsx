@@ -109,11 +109,16 @@ export function MocaMicCheck({
   const [noiseFloor, setNoiseFloor] = useState<number | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef(0);
+  const audioCtxRef = useRef<AudioContext | null>(null);
 
   const stop = () => {
     cancelAnimationFrame(rafRef.current);
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close().catch(() => undefined);
+      audioCtxRef.current = null;
+    }
   };
 
   useEffect(() => stop, []);
@@ -131,6 +136,7 @@ export function MocaMicCheck({
         return;
       }
       const ctx = new AudioCtor();
+      audioCtxRef.current = ctx;
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 512;

@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { formatTehran } from "@/lib/tehran-time";
 import { toPersianDigits } from "@/lib/scoring";
 import { canAccessMocaSession, canReviewMocaSession } from "@/lib/moca/access";
+import { resolveMocaActor } from "@/lib/moca/access.server";
 import { MOCHA_REGISTRATION_DOMAIN, MOCHA_SCORED_DOMAINS, type MocaDomainKey } from "@/lib/moca/types";
 import type { MocaStroke } from "@/lib/moca/drawing";
 import MocaDrawingReplay from "@/components/moca/MocaDrawingReplay";
@@ -66,7 +67,7 @@ export default async function MocaReviewPage({
   const user = await getCurrentUser();
   if (!user) redirect("/login?next=/speech/moca/review");
   const { session: sessionId, ok, error } = await searchParams;
-  const actor = { userId: user.id, role: user.role };
+  const actor = await resolveMocaActor(user);
 
   if (!sessionId) {
     const sessions = await db.mocaSession.findMany({
