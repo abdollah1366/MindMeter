@@ -159,6 +159,18 @@ import { validateAiEvaluationResult, validateReviewDecision } from "../src/lib/m
 import { generateInterpretationDraft } from "../src/lib/moca/interpretation";
 import { summarizeAiPerformance, summarizeAiSubgroups } from "../src/lib/moca/ai-monitor";
 import { detectTranscriptionFlags, hasRepeatedLoop, transcriptsDisagree } from "../src/lib/moca/transcription-quality";
+import {
+  aggregateWerByGroup,
+  allocateSequenceStream,
+  assessResearchDataQuality,
+  cerBreakdown,
+  diagnosticAccuracy,
+  nextPseudonymCode,
+  reliableChangeIndex,
+  standardErrorOfMeasurement,
+  werBreakdown,
+  wilsonInterval,
+} from "../src/lib/moca/research-analytics";
 import { isTransientSttError, sttRetryDelayMs } from "../src/lib/moca/stt";
 import {
   ALL_MULTIMEDIA_ENTRIES,
@@ -2238,6 +2250,78 @@ describe("فاز ۷: چندرسانه‌ای، صوت و CV", () => {
     assert.equal(isTransientSttError("fetch failed: ECONNREFUSED"), true);
     assert.equal(isTransientSttError("stt-not-configured"), false);
     assert.equal(isTransientSttError("stt-http-422"), false);
+  });
+
+  it("WER/CER با تفکیک خطا روی داده مصنوعی با جواب معلوم", () => {
+    const del = werBreakdown("سلام دنیا امروز", "سلام دنیا");
+    assert.deepEqual([del.deletions, del.insertions, del.substitutions, del.words], [1, 0, 0, 3]);
+    assert.ok(Math.abs(del.wer - 1 / 3) < 1e-9);
+    const ins = werBreakdown("سلام", "سلام دنیا");
+    assert.deepEqual([ins.insertions, ins.deletions], [1, 0]);
+    const sub = werBreakdown("عدد پنج", "عدد شش");
+    assert.deepEqual([sub.substitutions, sub.wer], [1, 0.5]);
+    const cer = cerBreakdown("سلام", "سلام");
+    assert.equal(cer.wer, 0);
+    const agg = aggregateWerByGroup([
+      { reference: "سلام دنیا", hypothesis: "سلام دنیا", group: "fa" },
+      { reference: "عدد پنج است", hypothesis: "عدد شش است", group: "fa" },
+      { reference: "سلام", hypothesis: "خداحافظ", group: "slow" },
+    ]);
+    assert.equal(agg.overall.n, 3);
+    assert.equal(agg.byGroup["fa"]?.exactMatchRate, 0.5);
+    assert.equal(agg.byGroup["slow"]?.exactMatchRate, 0);
+  });
+
+  it("SEM و RCI فقط با پارامتر پایایی معتبر", () => {
+    assert.equal(standardErrorOfMeasurement(10, 0.75), 5);
+    assert.equal(standardErrorOfMeasurement(10, null), null);
+    assert.equal(standardErrorOfMeasurement(10, 1.5), null);
+    assert.equal(standardErrorOfMeasurement(0, 0.9), null);
+    const rci = reliableChangeIndex(10, 5);
+    assert.ok(rci && Math.abs(rci.rci - 1.4142) < 0.001 && rci.beyond95 === false);
+    const big = reliableChangeIndex(20, 5);
+    assert.ok(big && big.beyond95 === true);
+    assert.equal(reliableChangeIndex(10, null), null);
+  });
+
+  it("دقت تشخیصی با Wilson روی شمارش معلوم", () => {
+    const w = wilsonInterval(8, 10);
+    assert.ok(w && w.estimate === 0.8 && w.lower > 0.44 && w.lower < 0.54 && w.upper > 0.9 && w.upper < 0.99);
+    assert.equal(wilsonInterval(0, 0), null);
+    const d = diagnosticAccuracy(8, 2, 9, 2);
+    assert.equal(d.sensitivity?.estimate, 0.8);
+    assert.equal(d.specificity?.estimate, 0.8182);
+    assert.equal(d.ppv?.estimate, 0.8);
+    assert.equal(d.npv?.estimate, 0.8182);
+  });
+
+  it("تخصیص متوازن بازتولیدپذیر و کد شبه‌نام متوالی", () => {
+    const a = allocateSequenceStream("study-seed-1", 40);
+    const b = allocateSequenceStream("study-seed-1", 40);
+    assert.deepEqual(a, b);
+    assert.ok(a.includes("A") && a.includes("B"));
+    assert.equal(nextPseudonymCode([]), "MOCA-R-0001");
+    assert.equal(nextPseudonymCode(["MOCA-R-0001", "MOCA-R-0009", "junk"]), "MOCA-R-0010");
+  });
+
+  it("کنترل کیفیت داده: تکراری، رضایت غایب و نمره خارج از بازه", () => {
+    const issues = assessResearchDataQuality({
+      participants: [
+        { id: "p1", pseudonymCode: "MOCA-R-0001", studyId: "s1", createdAt: new Date() },
+        { id: "p2", pseudonymCode: "MOCA-R-0001", studyId: "s1", createdAt: new Date() },
+      ],
+      consents: [{ participantId: "p1", consentType: "RESEARCH", withdrawnAt: null }],
+      validationRecords: [
+        { subjectCode: "X1", paperTotal: 35, digitalTotal: 20, intervalDays: -3, observationStatus: "included" },
+        { subjectCode: "X2", paperTotal: null, digitalTotal: null, intervalDays: null, observationStatus: "included" },
+      ],
+    });
+    const codes = issues.map((i) => i.code);
+    assert.ok(codes.includes("duplicate-pseudonym"));
+    assert.ok(codes.includes("missing-research-consent")); // p2
+    assert.ok(codes.includes("score-out-of-range"));
+    assert.ok(codes.includes("invalid-interval"));
+    assert.ok(codes.includes("missing-reference-rating"));
   });
 });
 

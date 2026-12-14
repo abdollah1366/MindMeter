@@ -80,6 +80,17 @@ model User {
   mocaInterpretationDraftsCreated MocaInterpretationDraft[] @relation("MocaDraftCreator")
   /// پیش‌نویس‌های تفسیر تأییدشده توسط این کاربر
   mocaInterpretationDraftsApproved MocaInterpretationDraft[] @relation("MocaDraftApprover")
+  /// مطالعات پژوهشی موکا که این کاربر مجری اصلی/سازنده/رونویس‌گر آن‌هاست (فاز ۹)
+  mocaStudiesAsPI            MocaResearchStudy[]          @relation("MocaStudyPI")
+  mocaStudiesCreated         MocaResearchStudy[]          @relation("MocaStudyCreator")
+  mocaParticipantIdentity    MocaResearchParticipant?      @relation("MocaParticipantIdentity")
+  mocaConsentsRecorded       MocaResearchConsent[]        @relation("MocaConsentRecorder")
+  mocaSpeechSamplesCreated   MocaSpeechSample[]           @relation("MocaSpeechSampleCreator")
+  mocaTranscriptsRated       MocaHumanTranscript[]        @relation("MocaTranscriptRater")
+  mocaTranscriptsAdjudicated MocaHumanTranscript[]        @relation("MocaTranscriptAdjudicator")
+  mocaSpeechRunsCreated      MocaSpeechBenchmarkRun[]     @relation("MocaSpeechRunCreator")
+  mocaUsabilityRecorded      MocaUsabilityAssessment[]    @relation("MocaUsabilityRecorder")
+  mocaDeviceTests            MocaDeviceTest[]             @relation("MocaDeviceTester")
   /// اعتبار حساب کاربر (تومان) برای استفاده در خرید تستها و دورهها
   creditBalance Int @default(0)
   /// امتیاز باشگاه مایندمتر (بازی روزانه و رویدادها)؛ جدا از اعتبار تومانی
@@ -761,6 +772,8 @@ model Upload {
   mocaAudio   MocaAudioRecording?
   /// تصویر نقاشی MoCA متصل به این فایل
   mocaDrawing MocaDrawingRecord?
+  /// نمونه‌ی گفتار بنچمارک پژوهشی متصل به این فایل (فاز ۹)
+  mocaSpeechSample MocaSpeechSample?
 
   @@index([ownerId, kind])
   @@index([kind, createdAt])
@@ -1506,6 +1519,7 @@ model MocaSession {
   finalResult    MocaFinalResult?
   reportRevisions MocaReportRevision[]
   interpretationDrafts MocaInterpretationDraft[]
+  usabilityAssessments MocaUsabilityAssessment[]
   aiEvaluations  MocaAiEvaluation[]
   reviewLogs     MocaReviewLog[]
   audioRecordings MocaAudioRecording[]
@@ -1685,6 +1699,16 @@ model MocaValidationRecord {
   intervalDays        Int?
   inclusionCriteria   String   @default("")
   exclusionCriteria   String   @default("")
+  /// ترتیب متوازن مطالعه: A = کاغذی اول، B = دیجیتال اول (فاز ۹)
+  sequence            String?
+  paperForm           String?
+  digitalForm         String?
+  /// نمره نهایی داوری‌شده (پس از رفع اختلاف ارزیاب‌ها)
+  adjudicatedTotal    Int?
+  /// مرجع تشخیصی مستقل (POS/NEG) — هرگز از نمره کاغذی ساخته نمی‌شود
+  referenceStandard   String?
+  studyId             String?
+  study               MocaResearchStudy? @relation(fields: [studyId], references: [id], onDelete: SetNull)
   /// امتیازدهی کور (ارزیاب از گروه/شیوه بی‌خبر)
   blinded             Boolean  @default(false)
   /// included | missing | excluded — فقط included وارد آمار می‌شود
@@ -1694,6 +1718,198 @@ model MocaValidationRecord {
 
   @@index([subjectCode, createdAt])
   @@index([raterId, createdAt])
+  @@index([studyId, subjectCode])
+}
+
+/// مطالعه‌ی پژوهشی ثبت‌شده (فاز ۹) — مشارکت فقط وقتی ACTIVE است که تأییدیه اخلاق ثبت شده باشد.
+model MocaResearchStudy {
+  id                      String    @id @default(cuid())
+  titleFa                 String
+  principalInvestigatorId String
+  principalInvestigator   User      @relation("MocaStudyPI", fields: [principalInvestigatorId], references: [id], onDelete: Cascade)
+  collaboratorsJson       String    @default("[]")
+  ethicsRef               String    @default("")
+  protocolVersion         String    @default("")
+  recruitmentStart        DateTime?
+  recruitmentEnd          DateTime?
+  targetSampleSize        Int?
+  inclusionCriteria       String    @default("")
+  exclusionCriteria       String    @default("")
+  /// DRAFT | ACTIVE | PAUSED | COMPLETED | CLOSED
+  status                  String    @default("DRAFT")
+  retentionPolicy         String    @default("")
+  createdById             String
+  createdBy               User      @relation("MocaStudyCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  participants     MocaResearchParticipant[]
+  validationRecords MocaValidationRecord[]
+  speechSamples    MocaSpeechSample[]
+
+  @@index([principalInvestigatorId, createdAt])
+}
+
+/// شرکت‌کننده‌ی پژوهشی با شناسه‌ی شبه‌نام؛ نگاشت هویت جدا نگه داشته می‌شود و خروجی پژوهشی هرگز آن را شامل نمی‌شود.
+model MocaResearchParticipant {
+  id                  String   @id @default(cuid())
+  studyId             String
+  study               MocaResearchStudy @relation(fields: [studyId], references: [id], onDelete: Cascade)
+  pseudonymCode       String
+  /// نگاشت هویت جدا (داخلی) — در خروجی پژوهشی هرگز صادر نمی‌شود
+  linkedUserId        String?  @unique
+  linkedUser          User?    @relation("MocaParticipantIdentity", fields: [linkedUserId], references: [id], onDelete: SetNull)
+  age                 Int?
+  sex                 String?
+  educationYears      Int?
+  educationLevel      String?
+  primaryLanguage     String   @default("fa-IR")
+  accent              String?
+  clinicalHistory     String   @default("")
+  hearingLimitation   Boolean  @default(false)
+  visualLimitation    Boolean  @default(false)
+  motorLimitation     Boolean  @default(false)
+  speechLimitation    Boolean  @default(false)
+  digitalLiteracy     String?
+  deviceType          String?
+  createdAt           DateTime @default(now())
+
+  consents  MocaResearchConsent[]
+  usability MocaUsabilityAssessment[]
+
+  @@unique([studyId, pseudonymCode])
+  @@index([studyId, createdAt])
+}
+
+/// رضایت نسخه‌دار جدا برای هر هدف (فاز ۹) — رضایت اختیاری هرگز با مشارکت الزامی بسته‌بندی نمی‌شود.
+model MocaResearchConsent {
+  id            String    @id @default(cuid())
+  participantId String
+  participant   MocaResearchParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  /// RESEARCH | AUDIO_RECORDING | DRAWING_DATA | AI_PROCESSING | SECONDARY_RESEARCH | FOLLOWUP
+  consentType   String
+  version       String
+  consentedAt   DateTime  @default(now())
+  withdrawnAt   DateTime?
+  recordedById  String
+  recordedBy    User      @relation("MocaConsentRecorder", fields: [recordedById], references: [id], onDelete: Cascade)
+  createdAt     DateTime  @default(now())
+
+  @@unique([participantId, consentType, version])
+  @@index([participantId, consentType])
+}
+
+/// نمونه‌ی گفتار غیربالینی بنچمارک (فاز ۹) — صوت اصلی در Upload خصوصی؛ هرگز محرک MoCA نیست.
+model MocaSpeechSample {
+  id             String   @id @default(cuid())
+  studyId        String?
+  study          MocaResearchStudy? @relation(fields: [studyId], references: [id], onDelete: SetNull)
+  /// single-word | short-sentence | long-sentence | numbers | repeated | hesitation | slow | fast | conversational | silence | noise
+  category       String
+  promptText     String   @default("")
+  uploadId       String?  @unique
+  upload         Upload?  @relation(fields: [uploadId], references: [id], onDelete: SetNull)
+  durationMs     Int?
+  ageGroup       String?
+  accent         String?
+  deviceType     String?
+  speechRate     String?
+  /// dev | heldout — انتخاب مدل روی dev و ارزیابی نهایی روی heldout
+  datasetSplit   String   @default("dev")
+  consentVerified Boolean @default(false)
+  createdById    String
+  createdBy      User     @relation("MocaSpeechSampleCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt      DateTime @default(now())
+
+  transcripts MocaHumanTranscript[]
+  runs        MocaSpeechBenchmarkRun[]
+
+  @@index([category, datasetSplit])
+}
+
+/// رونویسی انسانی مستقل با تاریخچه‌ی بازبینی (هر ثبت، نسخه‌ی جدید می‌سازد).
+model MocaHumanTranscript {
+  id             String    @id @default(cuid())
+  sampleId       String
+  sample         MocaSpeechSample @relation(fields: [sampleId], references: [id], onDelete: Cascade)
+  raterId        String
+  rater          User      @relation("MocaTranscriptRater", fields: [raterId], references: [id], onDelete: Cascade)
+  version        Int
+  text           String
+  /// {unintelligible:[], pauses:[], repetitions:[], uncertain:[]}
+  marksJson      String    @default("{}")
+  isAdjudicated  Boolean   @default(false)
+  adjudicatedById String?
+  adjudicatedBy  User?     @relation("MocaTranscriptAdjudicator", fields: [adjudicatedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime  @default(now())
+
+  @@unique([sampleId, raterId, version])
+  @@index([sampleId, isAdjudicated])
+}
+
+/// اجرای بنچمارک یک مدل روی یک نمونه (خروجی خام + کیفیت؛ مرجع انسانی جدا می‌ماند).
+model MocaSpeechBenchmarkRun {
+  id                  String   @id @default(cuid())
+  sampleId            String
+  sample              MocaSpeechSample @relation(fields: [sampleId], references: [id], onDelete: Cascade)
+  modelId             String
+  paramsJson          String   @default("{}")
+  rawTranscript       String   @default("")
+  normalizedTranscript String  @default("")
+  qualityFlagsJson    String   @default("[]")
+  processingMs        Int?
+  createdById         String
+  createdBy           User     @relation("MocaSpeechRunCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt           DateTime @default(now())
+
+  @@index([sampleId, modelId])
+}
+
+/// ارزیابی قابلیت استفاده جدا از عملکرد شناختی (فاز ۹).
+model MocaUsabilityAssessment {
+  id                      String   @id @default(cuid())
+  participantId           String?
+  participant             MocaResearchParticipant? @relation(fields: [participantId], references: [id], onDelete: SetNull)
+  sessionId               String?
+  session                 MocaSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  susScore                Float?
+  completed               Boolean  @default(false)
+  abandoned               Boolean  @default(false)
+  assistanceCount         Int      @default(0)
+  micFailures             Int      @default(0)
+  playbackFailures        Int      @default(0)
+  drawingProblems         Int      @default(0)
+  participantSatisfaction Int?
+  specialistSatisfaction  Int?
+  deviceType              String?
+  recordedById            String
+  recordedBy              User     @relation("MocaUsabilityRecorder", fields: [recordedById], references: [id], onDelete: Cascade)
+  createdAt               DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+/// رجیستری آزمون سازگاری دستگاه (فقط نتایج واقعی ثبت می‌شود؛ پیش‌فرض NOT_TESTED).
+model MocaDeviceTest {
+  id                     String    @id @default(cuid())
+  /// WINDOWS_DESKTOP | ANDROID_PHONE | ANDROID_TABLET | IPHONE | IPAD
+  deviceClass            String
+  /// CHROME | FIREFOX | EDGE | SAFARI
+  browser                String
+  micStatus              String    @default("NOT_TESTED")
+  playbackStatus         String    @default("NOT_TESTED")
+  touchStatus            String    @default("NOT_TESTED")
+  canvasStatus           String    @default("NOT_TESTED")
+  networkRecoveryStatus  String    @default("NOT_TESTED")
+  rtlStatus              String    @default("NOT_TESTED")
+  notes                  String    @default("")
+  testedById             String
+  testedBy               User      @relation("MocaDeviceTester", fields: [testedById], references: [id], onDelete: Cascade)
+  testedAt               DateTime?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  @@unique([deviceClass, browser])
 }
 
 /// پاسخنامه‌ی قابلیت استفاده (SUS ده‌سؤالی) پس از اجرای موکا.

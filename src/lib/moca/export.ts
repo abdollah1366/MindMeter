@@ -170,6 +170,12 @@ export type MocaValidationExportRow = {
   aiAssistedTotal: number | null;
   inclusionCriteria: string;
   exclusionCriteria: string;
+  sequence?: string | null;
+  paperForm?: string | null;
+  digitalForm?: string | null;
+  adjudicatedTotal?: number | null;
+  referenceStandard?: string | null;
+  studyProtocolVersion?: string | null;
 };
 
 export const MOCA_VALIDATION_HEADERS = [
@@ -185,6 +191,12 @@ export const MOCA_VALIDATION_HEADERS = [
   "ai_assisted_total",
   "inclusion_criteria",
   "exclusion_criteria",
+  "sequence",
+  "paper_form",
+  "digital_form",
+  "adjudicated_total",
+  "reference_standard",
+  "study_protocol_version",
 ];
 
 export function buildMocaValidationRows(rows: readonly MocaValidationExportRow[]): (string | number | boolean | null)[][] {
@@ -201,6 +213,12 @@ export function buildMocaValidationRows(rows: readonly MocaValidationExportRow[]
     row.aiAssistedTotal,
     row.inclusionCriteria,
     row.exclusionCriteria,
+    row.sequence ?? "",
+    row.paperForm ?? "",
+    row.digitalForm ?? "",
+    row.adjudicatedTotal ?? null,
+    row.referenceStandard ?? "",
+    row.studyProtocolVersion ?? "",
   ]);
 }
 
@@ -225,10 +243,174 @@ export const MOCA_DICTIONARY_ROWS: [string, string, string, string][] = [
   ["value (biomarkers)", "experimental", "مقدار نشانگر آزمایشی دیجیتال؛ هرگز جزئی از نمره‌ی استاندارد نیست", "متغیر"],
   ["kind (biomarkers)", "experimental", "همیشه experimental-biomarker-not-a-score", ""],
   ["paper_total/digital_total/ai_assisted_total", "validation", "نمره‌های کل سه شیوه در رکورد اعتبارسنجی", "نمره"],
+  ["sequence", "validation", "ترتیب متوازن: A=کاغذی اول، B=دیجیتال اول", "A/B"],
+  ["adjudicated_total", "validation", "نمره کل نهایی پس از داوری متخصصان", "نمره"],
+  ["reference_standard", "validation", "مرجع تشخیصی مستقل POS/NEG (هرگز از نمره کاغذی مشتق نمی‌شود)", "POS/NEG"],
+  ["pseudonym_code", "participants", "کد شبه‌نام شرکت‌کننده پژوهشی (MOCA-R-####)؛ بدون شناسه مستقیم", ""],
+  ["consent_type/version", "participants", "نوع و نسخه رضایت ثبت‌شده برای هر هدف", ""],
+  ["sample_id", "speech", "شناسه کوتاه نمونه گفتار بنچمارک (بدون فایل صوتی)", ""],
+  ["human_transcript", "speech", "رونویسی انسانی ارزیاب (نسخه‌ها حفظ می‌شوند)", ""],
+  ["ai_transcript/model_id", "speech", "خروجی خام مدل رونویسی + شناسه مدل", ""],
+  ["wer/cer", "speech", "خطای واژه/نویسه در برابر رونویسی داوری‌شده انسانی", "نسبت"],
+  ["sus_score", "usability", "نمره SUS (۰ تا ۱۰۰) جدا از عملکرد شناختی", "نمره"],
+  ["device_class/browser", "devices", "ترکیب دستگاه و مرورگر در رجیستری سازگاری", ""],
 ];
 
 export const MOCA_DICTIONARY_HEADERS = ["column", "section", "description_fa", "unit_or_codes"];
 
 export function buildMocaDictionaryCsv(): string {
   return buildCsv(MOCA_DICTIONARY_HEADERS, MOCA_DICTIONARY_ROWS);
+}
+
+/* ---------------- مجموعه‌داده‌های پژوهشی فاز ۹ ---------------- */
+
+export type MocaParticipantExportRow = {
+  pseudonymCode: string;
+  studyProtocolVersion: string;
+  age: number | null;
+  sex: string | null;
+  educationYears: number | null;
+  educationLevel: string | null;
+  primaryLanguage: string;
+  accent: string | null;
+  hearingLimitation: boolean;
+  visualLimitation: boolean;
+  motorLimitation: boolean;
+  speechLimitation: boolean;
+  digitalLiteracy: string | null;
+  deviceType: string | null;
+};
+
+export const MOCA_PARTICIPANT_HEADERS = [
+  "pseudonym_code", "study_protocol_version", "age_years", "sex", "education_years",
+  "education_level", "primary_language", "accent", "hearing_limitation", "visual_limitation",
+  "motor_limitation", "speech_limitation", "digital_literacy", "device_type",
+];
+
+export function buildMocaParticipantRows(rows: readonly MocaParticipantExportRow[]) {
+  return rows.map((r) => [
+    r.pseudonymCode, r.studyProtocolVersion, r.age, r.sex ?? "", r.educationYears,
+    r.educationLevel ?? "", r.primaryLanguage, r.accent ?? "",
+    r.hearingLimitation ? 1 : 0, r.visualLimitation ? 1 : 0, r.motorLimitation ? 1 : 0, r.speechLimitation ? 1 : 0,
+    r.digitalLiteracy ?? "", r.deviceType ?? "",
+  ]);
+}
+
+export type MocaSpeechSampleExportRow = {
+  sampleId: string;
+  category: string;
+  datasetSplit: string;
+  promptText: string;
+  durationMs: number | null;
+  ageGroup: string | null;
+  accent: string | null;
+  deviceType: string | null;
+  speechRate: string | null;
+};
+
+export const MOCA_SPEECH_SAMPLE_HEADERS = [
+  "sample_id", "category", "dataset_split", "prompt_text", "duration_ms",
+  "age_group", "accent", "device_type", "speech_rate",
+];
+
+export function buildMocaSpeechSampleRows(rows: readonly MocaSpeechSampleExportRow[]) {
+  return rows.map((r) => [r.sampleId, r.category, r.datasetSplit, r.promptText, r.durationMs, r.ageGroup ?? "", r.accent ?? "", r.deviceType ?? "", r.speechRate ?? ""]);
+}
+
+export type MocaHumanTranscriptExportRow = {
+  sampleId: string;
+  raterPseudonym: string;
+  version: number;
+  text: string;
+  marksJson: string;
+  isAdjudicated: boolean;
+};
+
+export const MOCA_HUMAN_TRANSCRIPT_HEADERS = ["sample_id", "rater_pseudonym", "version", "transcript", "marks_json", "adjudicated"];
+
+export function buildMocaHumanTranscriptRows(rows: readonly MocaHumanTranscriptExportRow[]) {
+  return rows.map((r) => [r.sampleId, r.raterPseudonym, r.version, r.text, r.marksJson, r.isAdjudicated ? 1 : 0]);
+}
+
+export type MocaSpeechRunExportRow = {
+  sampleId: string;
+  modelId: string;
+  rawTranscript: string;
+  normalizedTranscript: string;
+  qualityFlagsJson: string;
+  processingMs: number | null;
+  wer: number | null;
+  cer: number | null;
+};
+
+export const MOCA_SPEECH_RUN_HEADERS = [
+  "sample_id", "model_id", "raw_transcript", "normalized_transcript", "quality_flags_json",
+  "processing_ms", "wer_vs_human", "cer_vs_human",
+];
+
+export function buildMocaSpeechRunRows(rows: readonly MocaSpeechRunExportRow[]) {
+  return rows.map((r) => [r.sampleId, r.modelId, r.rawTranscript, r.normalizedTranscript, r.qualityFlagsJson, r.processingMs, r.wer, r.cer]);
+}
+
+export type MocaUsabilityExportRow = {
+  pseudonymCode: string;
+  susScore: number | null;
+  completed: boolean;
+  abandoned: boolean;
+  assistanceCount: number;
+  micFailures: number;
+  playbackFailures: number;
+  drawingProblems: number;
+  participantSatisfaction: number | null;
+  specialistSatisfaction: number | null;
+  deviceType: string | null;
+};
+
+export const MOCA_USABILITY_HEADERS = [
+  "pseudonym_code", "sus_score", "completed", "abandoned", "assistance_count",
+  "mic_failures", "playback_failures", "drawing_problems", "participant_satisfaction",
+  "specialist_satisfaction", "device_type",
+];
+
+export function buildMocaUsabilityRows(rows: readonly MocaUsabilityExportRow[]) {
+  return rows.map((r) => [
+    r.pseudonymCode, r.susScore, r.completed ? 1 : 0, r.abandoned ? 1 : 0, r.assistanceCount,
+    r.micFailures, r.playbackFailures, r.drawingProblems, r.participantSatisfaction, r.specialistSatisfaction, r.deviceType ?? "",
+  ]);
+}
+
+export type MocaDeviceExportRow = {
+  deviceClass: string;
+  browser: string;
+  micStatus: string;
+  playbackStatus: string;
+  touchStatus: string;
+  canvasStatus: string;
+  networkRecoveryStatus: string;
+  rtlStatus: string;
+  testedAt: string | null;
+};
+
+export const MOCA_DEVICE_HEADERS = [
+  "device_class", "browser", "mic_status", "playback_status", "touch_status",
+  "canvas_status", "network_recovery_status", "rtl_status", "tested_at",
+];
+
+export function buildMocaDeviceRows(rows: readonly MocaDeviceExportRow[]) {
+  return rows.map((r) => [r.deviceClass, r.browser, r.micStatus, r.playbackStatus, r.touchStatus, r.canvasStatus, r.networkRecoveryStatus, r.rtlStatus, r.testedAt ?? ""]);
+}
+
+export type MocaRetestExportRow = {
+  subjectCode: string;
+  baselineDigital: number | null;
+  retestDigital: number | null;
+  intervalDays: number | null;
+  contentVersion: string | null;
+  sequence: string | null;
+};
+
+export const MOCA_RETEST_HEADERS = ["subject_code", "baseline_digital", "retest_digital", "interval_days", "content_version", "sequence"];
+
+export function buildMocaRetestRows(rows: readonly MocaRetestExportRow[]) {
+  return rows.map((r) => [r.subjectCode, r.baselineDigital, r.retestDigital, r.intervalDays, r.contentVersion ?? "", r.sequence ?? ""]);
 }

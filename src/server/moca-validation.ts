@@ -83,6 +83,18 @@ export async function createMocaValidationRecordAction(form: FormData) {
   if (paperDomainsJson === null || digitalDomainsJson === null || aiDomainsJson === null) {
     back({ error: "JSON حوزه‌ها نامعتبر است؛ رکورد ثبت نشد." });
   }
+  const sequenceRaw = trimmed(form, "sequence", 5);
+  const sequence = sequenceRaw === "A" || sequenceRaw === "B" ? sequenceRaw : null;
+  const adjudicatedRaw = Number(trimmed(form, "adjudicatedTotal", 8));
+  const adjudicatedTotal =
+    Number.isInteger(adjudicatedRaw) && adjudicatedRaw >= 0 && adjudicatedRaw <= 30 ? adjudicatedRaw : null;
+  const referenceRaw = trimmed(form, "referenceStandard", 10);
+  const referenceStandard = referenceRaw === "POS" || referenceRaw === "NEG" ? referenceRaw : null;
+  const studyIdRaw = trimmed(form, "studyId", 80) || null;
+  const study = studyIdRaw
+    ? await db.mocaResearchStudy.findUnique({ where: { id: studyIdRaw }, select: { id: true } })
+    : null;
+  if (studyIdRaw && !study) back({ error: "مطالعه‌ی انتخاب‌شده یافت نشد." });
   await db.mocaValidationRecord.create({
     data: {
       subjectCode,
@@ -98,6 +110,12 @@ export async function createMocaValidationRecordAction(form: FormData) {
       exclusionCriteria: trimmed(form, "exclusionCriteria", 1000),
       blinded: form.get("blinded") === "on",
       observationStatus,
+      sequence,
+      paperForm: trimmed(form, "paperForm", 80) || null,
+      digitalForm: trimmed(form, "digitalForm", 80) || null,
+      adjudicatedTotal,
+      referenceStandard,
+      studyId: study?.id ?? null,
       paperDomainsJson: paperDomainsJson as string,
       digitalDomainsJson: digitalDomainsJson as string,
       aiDomainsJson: aiDomainsJson as string,

@@ -8,24 +8,43 @@ import {
 } from "@/lib/research-export";
 import {
   buildMocaBiomarkerRows,
+  buildMocaDeviceRows,
   buildMocaDictionaryCsv,
+  buildMocaHumanTranscriptRows,
   buildMocaItemRows,
+  buildMocaParticipantRows,
+  buildMocaRetestRows,
+  buildMocaSpeechRunRows,
+  buildMocaSpeechSampleRows,
   buildMocaSummaryRows,
+  buildMocaUsabilityRows,
   buildMocaValidationRows,
   MOCA_BIOMARKER_HEADERS,
+  MOCA_DEVICE_HEADERS,
   MOCA_DICTIONARY_HEADERS,
   MOCA_DICTIONARY_ROWS,
+  MOCA_HUMAN_TRANSCRIPT_HEADERS,
   MOCA_ITEM_HEADERS,
+  MOCA_PARTICIPANT_HEADERS,
+  MOCA_RETEST_HEADERS,
+  MOCA_SPEECH_RUN_HEADERS,
+  MOCA_SPEECH_SAMPLE_HEADERS,
   MOCA_SUMMARY_HEADERS,
+  MOCA_USABILITY_HEADERS,
   MOCA_VALIDATION_HEADERS,
+  mocaResearchPseudonym,
   type MocaResearchBiomarkerRow,
   type MocaResearchItemRow,
   type MocaResearchSessionRow,
   type MocaValidationExportRow,
 } from "@/lib/moca/export";
+import { werBreakdown, cerBreakdown } from "@/lib/moca/research-analytics";
 import { buildMocaXlsx } from "@/lib/moca/xlsx.server";
 
-const KINDS = ["summary", "items", "biomarkers", "validation", "dictionary"] as const;
+const KINDS = [
+  "summary", "items", "biomarkers", "validation", "dictionary",
+  "participants", "speech-samples", "human-transcripts", "speech-runs", "usability", "devices", "test-retest",
+] as const;
 const FORMATS = ["csv", "xlsx", "json"] as const;
 
 function parseObject(value: string | null | undefined): Record<string, unknown> {
@@ -178,7 +197,10 @@ export async function GET(req: NextRequest) {
     headers = [...MOCA_BIOMARKER_HEADERS];
     rows = buildMocaBiomarkerRows(mapped, salt);
   } else if (kind === "validation") {
-    const records = await db.mocaValidationRecord.findMany({ orderBy: { createdAt: "asc" } });
+    const records = await db.mocaValidationRecord.findMany({
+      orderBy: { createdAt: "asc" },
+      include: { study: { select: { protocolVersion: true } } },
+    });
     const mapped: MocaValidationExportRow[] = records.map((record) => ({
       subjectCode: record.subjectCode,
       timepoint: record.timepoint,
@@ -192,9 +214,152 @@ export async function GET(req: NextRequest) {
       aiAssistedTotal: record.aiAssistedTotal,
       inclusionCriteria: record.inclusionCriteria,
       exclusionCriteria: record.exclusionCriteria,
+      sequence: record.sequence,
+      paperForm: record.paperForm,
+      digitalForm: record.digitalForm,
+      adjudicatedTotal: record.adjudicatedTotal,
+      referenceStandard: record.referenceStandard,
+      studyProtocolVersion: record.study?.protocolVersion ?? null,
     }));
     headers = [...MOCA_VALIDATION_HEADERS];
     rows = buildMocaValidationRows(mapped);
+  } else if (kind === "participants") {
+    const participants = await db.mocaResearchParticipant.findMany({
+      orderBy: { createdAt: "asc" },
+      include: { study: { select: { protocolVersion: true } } },
+    });
+    headers = [...MOCA_PARTICIPANT_HEADERS];
+    rows = buildMocaParticipantRows(
+      participants.map((p) => ({
+        pseudonymCode: p.pseudonymCode,
+        studyProtocolVersion: p.study.protocolVersion,
+        age: p.age,
+        sex: p.sex,
+        educationYears: p.educationYears,
+        educationLevel: p.educationLevel,
+        primaryLanguage: p.primaryLanguage,
+        accent: p.accent,
+        hearingLimitation: p.hearingLimitation,
+        visualLimitation: p.visualLimitation,
+        motorLimitation: p.motorLimitation,
+        speechLimitation: p.speechLimitation,
+        digitalLiteracy: p.digitalLiteracy,
+        deviceType: p.deviceType,
+      })),
+    );
+  } else if (kind === "speech-samples") {
+    const samples = await db.mocaSpeechSample.findMany({ orderBy: { createdAt: "asc" } });
+    headers = [...MOCA_SPEECH_SAMPLE_HEADERS];
+    rows = buildMocaSpeechSampleRows(
+      samples.map((s) => ({
+        sampleId: s.id.slice(-8),
+        category: s.category,
+        datasetSplit: s.datasetSplit,
+        promptText: s.promptText,
+        durationMs: s.durationMs,
+        ageGroup: s.ageGroup,
+        accent: s.accent,
+        deviceType: s.deviceType,
+        speechRate: s.speechRate,
+      })),
+    );
+  } else if (kind === "human-transcripts") {
+    const transcripts = await db.mocaHumanTranscript.findMany({ orderBy: { createdAt: "asc" } });
+    headers = [...MOCA_HUMAN_TRANSCRIPT_HEADERS];
+    rows = buildMocaHumanTranscriptRows(
+      transcripts.map((t) => ({
+        sampleId: t.sampleId.slice(-8),
+        raterPseudonym: mocaResearchPseudonym(t.raterId, salt),
+        version: t.version,
+        text: t.text,
+        marksJson: t.marksJson,
+        isAdjudicated: t.isAdjudicated,
+      })),
+    );
+  } else if (kind === "speech-runs") {
+    const [runs, adjudicated] = await Promise.all([
+      db.mocaSpeechBenchmarkRun.findMany({ orderBy: { createdAt: "asc" } }),
+      db.mocaHumanTranscript.findMany({ where: { isAdjudicated: true }, select: { sampleId: true, text: true } }),
+    ]);
+    const refBySample = new Map(adjudicated.map((t) => [t.sampleId, t.text]));
+    headers = [...MOCA_SPEECH_RUN_HEADERS];
+    rows = buildMocaSpeechRunRows(
+      runs.map((r) => {
+        const ref = refBySample.get(r.sampleId);
+        return {
+          sampleId: r.sampleId.slice(-8),
+          modelId: r.modelId,
+          rawTranscript: r.rawTranscript,
+          normalizedTranscript: r.normalizedTranscript,
+          qualityFlagsJson: r.qualityFlagsJson,
+          processingMs: r.processingMs,
+          wer: ref === undefined ? null : werBreakdown(ref, r.rawTranscript).wer,
+          cer: ref === undefined ? null : cerBreakdown(ref, r.rawTranscript).wer,
+        };
+      }),
+    );
+  } else if (kind === "usability") {
+    const rowsDb = await db.mocaUsabilityAssessment.findMany({
+      orderBy: { createdAt: "asc" },
+      include: { participant: { select: { pseudonymCode: true } } },
+    });
+    headers = [...MOCA_USABILITY_HEADERS];
+    rows = buildMocaUsabilityRows(
+      rowsDb.map((u) => ({
+        pseudonymCode: u.participant?.pseudonymCode ?? "",
+        susScore: u.susScore,
+        completed: u.completed,
+        abandoned: u.abandoned,
+        assistanceCount: u.assistanceCount,
+        micFailures: u.micFailures,
+        playbackFailures: u.playbackFailures,
+        drawingProblems: u.drawingProblems,
+        participantSatisfaction: u.participantSatisfaction,
+        specialistSatisfaction: u.specialistSatisfaction,
+        deviceType: u.deviceType,
+      })),
+    );
+  } else if (kind === "devices") {
+    const devices = await db.mocaDeviceTest.findMany({ orderBy: [{ deviceClass: "asc" }, { browser: "asc" }] });
+    headers = [...MOCA_DEVICE_HEADERS];
+    rows = buildMocaDeviceRows(
+      devices.map((d) => ({
+        deviceClass: d.deviceClass,
+        browser: d.browser,
+        micStatus: d.micStatus,
+        playbackStatus: d.playbackStatus,
+        touchStatus: d.touchStatus,
+        canvasStatus: d.canvasStatus,
+        networkRecoveryStatus: d.networkRecoveryStatus,
+        rtlStatus: d.rtlStatus,
+        testedAt: d.testedAt?.toISOString() ?? null,
+      })),
+    );
+  } else if (kind === "test-retest") {
+    const records = await db.mocaValidationRecord.findMany({
+      where: { observationStatus: "included" },
+      orderBy: { createdAt: "asc" },
+    });
+    const bySubject = new Map<string, { baseline?: (typeof records)[number]; retest?: (typeof records)[number] }>();
+    for (const r of records) {
+      const entry = bySubject.get(r.subjectCode) ?? {};
+      if (r.timepoint === "retest") entry.retest = r;
+      else entry.baseline = r;
+      bySubject.set(r.subjectCode, entry);
+    }
+    headers = [...MOCA_RETEST_HEADERS];
+    rows = buildMocaRetestRows(
+      [...bySubject.entries()]
+        .filter(([, e]) => e.baseline && e.retest)
+        .map(([subjectCode, e]) => ({
+          subjectCode,
+          baselineDigital: e.baseline?.digitalTotal ?? null,
+          retestDigital: e.retest?.digitalTotal ?? null,
+          intervalDays: e.retest?.intervalDays ?? null,
+          contentVersion: e.retest?.contentVersion ?? e.baseline?.contentVersion ?? null,
+          sequence: e.baseline?.sequence ?? null,
+        })),
+    );
   } else {
     headers = [...MOCA_DICTIONARY_HEADERS];
     rows = MOCA_DICTIONARY_ROWS.map((row) => [...row]);

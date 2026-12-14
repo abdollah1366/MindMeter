@@ -25,6 +25,7 @@ import {
   createMocaValidationRecordAction,
   purgeExpiredMocaRecordingsAction,
 } from "@/server/moca-validation";
+import { diagnosticAccuracy, standardErrorOfMeasurement } from "@/lib/moca/research-analytics";
 
 export const metadata: Metadata = { title: "ابزار اعتبارسنجی بالینی موکا", robots: { index: false, follow: false } };
 
@@ -128,6 +129,28 @@ export default async function MocaValidationPage({
   );
   const retestIcc = icc21(retestPairs.map((pair) => [pair.baseline, pair.retest]));
   const meanSus = usability.length ? usability.reduce((sum, row) => sum + row.susScore, 0) / usability.length : null;
+  // SEM بازآزمایی (فاز ۹): فقط با ICC بازآزمایی معتبر؛ در غیر این صورت null و نمایش داده نمی‌شود.
+  const baselineDigitalSd = descriptiveStats(retestPairs.map((p) => p.baseline))?.sd ?? null;
+  const retestSem = baselineDigitalSd !== null ? standardErrorOfMeasurement(baselineDigitalSd, retestIcc.icc) : null;
+  // دقت تشخیصی فقط در برابر مرجع مستقل POS/NEG (هرگز از نمره کاغذی به‌تنهایی).
+  const diagRecords = includedRecords.filter(
+    (r) => (r.referenceStandard === "POS" || r.referenceStandard === "NEG") && r.digitalTotal !== null,
+  );
+  let diagTp = 0, diagFp = 0, diagTn = 0, diagFn = 0;
+  for (const r of diagRecords) {
+    const predictedPositive = (r.digitalTotal as number) <= cutoff;
+    if (r.referenceStandard === "POS" && predictedPositive) diagTp++;
+    else if (r.referenceStandard === "POS") diagFn++;
+    else if (predictedPositive) diagFp++;
+    else diagTn++;
+  }
+  const diagnostic = diagRecords.length ? diagnosticAccuracy(diagTp, diagFp, diagTn, diagFn) : null;
+  const studies = await db.mocaResearchStudy.findMany({
+    where: isAdmin ? {} : { principalInvestigatorId: user.id },
+    orderBy: { createdAt: "desc" },
+    take: 50,
+    select: { id: true, titleFa: true },
+  });
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
@@ -210,6 +233,22 @@ export default async function MocaValidationPage({
             <p className="text-slate-500">فاصله اطمینان بوت‌استرپ ICC</p>
             <p className="text-xl font-extrabold">{iccCI ? `${fmt(iccCI.lower)} تا ${fmt(iccCI.upper)}` : "—"}</p>
           </div>
+          <div className="rounded-xl bg-slate-50 p-3">
+            <p className="text-slate-500">خطای استاندارد اندازه‌گیری بازآزمایی (SEM)</p>
+            <p className="text-xl font-extrabold">{retestSem === null ? "—" : fmt(retestSem)}</p>
+            <p className="text-xs text-slate-500">فقط با ICC بازآزمایی معتبر محاسبه می‌شود</p>
+          </div>
+          <div className="rounded-xl bg-slate-50 p-3">
+            <p className="text-slate-500">PPV / NPV در برابر مرجع مستقل (برش {toPersianDigits(cutoff)})</p>
+            <p className="text-xl font-extrabold">
+              {diagnostic?.ppv ? `${fmt(diagnostic.ppv.estimate)} / ${fmt(diagnostic.npv?.estimate)}` : "—"}
+            </p>
+            <p className="text-xs text-slate-500">
+              {diagnostic
+                ? `n=${toPersianDigits(diagRecords.length)}؛ حساسیت ${fmt(diagnostic.sensitivity?.estimate)} (CI ${fmt(diagnostic.sensitivity?.lower)}–${fmt(diagnostic.sensitivity?.upper)})`
+                : "مرجع تشخیصی مستقل POS/NEG ثبت نشده است"}
+            </p>
+          </div>
         </div>
 
         <form method="get" className="mt-4 flex flex-wrap items-end gap-2">
@@ -260,6 +299,20 @@ export default async function MocaValidationPage({
             </select>
           </label>
           <label className="flex items-center gap-2 pt-6 text-sm"><input type="checkbox" name="blinded" className="h-5 w-5 accent-brand-600" /> امتیازدهی کور</label>
+          <label className="text-sm">توالی متوازن (A=کاغذی اول، B=دیجیتال اول)
+            <select name="sequence" defaultValue="" className={inputCls}>
+              <option value="">—</option><option value="A">A</option><option value="B">B</option>
+            </select>
+          </label>
+          <label className="text-sm">مطالعه<input name="studyId" className={inputCls} placeholder={studies[0] ? studies[0].id.slice(-6) : "—"} list="study-ids" /><datalist id="study-ids">{studies.map((s) => <option key={s.id} value={s.id}>{s.titleFa}</option>)}</datalist></label>
+          <label className="text-sm">فرم کاغذی<input name="paperForm" className={inputCls} /></label>
+          <label className="text-sm">فرم دیجیتال<input name="digitalForm" className={inputCls} /></label>
+          <label className="text-sm">نمره نهایی داوری‌شده (۰–۳۰)<input name="adjudicatedTotal" type="number" min={0} max={30} className={inputCls} /></label>
+          <label className="text-sm">مرجع تشخیصی مستقل
+            <select name="referenceStandard" defaultValue="" className={inputCls}>
+              <option value="">ثبت نشده</option><option value="POS">مثبت (POS)</option><option value="NEG">منفی (NEG)</option>
+            </select>
+          </label>
           <div className="md:col-span-3">
             <button type="submit" className={primaryBtn}>ثبت رکورد</button>
           </div>
