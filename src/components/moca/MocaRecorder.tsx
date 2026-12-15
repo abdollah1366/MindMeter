@@ -76,7 +76,9 @@ export default function MocaRecorder({
     if (disabled || state === "recording") return;
     setOutcome(null);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true },
+      });
       streamRef.current = stream;
       intentionalStopRef.current = false;
       // قطع شدن فیزیکی میکروفون در میانه‌ی ضبط = خرابی فنی (هرگز پاسخ شناختی نیست)

@@ -58,6 +58,14 @@ export function buildAuditoryToneSequence(
 
 export type ToneTap = { atMs: number; source: "touch" | "keyboard" };
 
+export type AuditoryPlaybackEvent = {
+  type: "playback-started" | "tone-presented" | "playback-completed" | "playback-interrupted";
+  /** میلی‌ثانیه از شروع توالی بر اساس ساعت یکنوا (performance.now) */
+  atMs: number;
+  toneIndex?: number;
+  scheduledMs?: number;
+};
+
 export type AuditoryAttentionResult = {
   hits: number;
   misses: number;
@@ -65,6 +73,8 @@ export type AuditoryAttentionResult = {
   taps: ToneTap[];
   /** پنجره‌ی پذیرش پاسخ حول هر تن هدف (ms)؛ پارامتر پروتکل است، نه قاعده‌ی بالینی جدید. */
   windowMs: number;
+  /** رویدادهای پخش (فاز ۱۱) — وقفه فنی هرگز به‌عنوان خطای شناختی شمرده نمی‌شود. */
+  playbackEvents?: AuditoryPlaybackEvent[];
 };
 
 /**

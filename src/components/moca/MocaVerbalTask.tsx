@@ -107,6 +107,7 @@ export default function MocaVerbalTask({
         missing: false,
         cueLevel: effectiveCueLevel,
         qualityFlags,
+        recordedAt: new Date().toISOString(),
       };
     } else {
       const normalized = normalizePersianTranscript(typedText);
@@ -122,6 +123,7 @@ export default function MocaVerbalTask({
         missing: false,
         cueLevel: effectiveCueLevel,
         qualityFlags: [],
+        recordedAt: new Date().toISOString(),
       };
     }
 
@@ -151,6 +153,7 @@ export default function MocaVerbalTask({
       missing: true,
       cueLevel: effectiveCueLevel,
       qualityFlags: [],
+      recordedAt: new Date().toISOString(),
     });
   };
 

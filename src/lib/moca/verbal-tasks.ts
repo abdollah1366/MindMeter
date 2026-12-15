@@ -170,6 +170,8 @@ export type MocaVerbalResponseRecord = {
   missing: boolean;
   cueLevel: MocaCueLevel | null;
   qualityFlags: string[];
+  /** مُهر زمانی واقعی ثبت پاسخ (ISO) — برای محاسبه تأخیر یادآوری؛ غایب یعنی نامشخص، نه صفر. */
+  recordedAt?: string | null;
 };
 
 export type MocaVerbalResponseValidation = { ok: true; value: MocaVerbalResponseRecord } | { ok: false; errors: string[] };

@@ -6,9 +6,11 @@ import {
   buildAuditoryToneSequence,
   evaluateToneTaps,
   DEFAULT_AUDITORY_ATTENTION_CONFIG,
+  type AuditoryPlaybackEvent,
   type ToneTap,
 } from "@/lib/moca/attention-audio";
 import { demoInstructionClipFor, DEFAULT_MOCHA_INSTRUCTION_POLICY } from "@/lib/moca/instructions";
+import { technicalFlag } from "@/lib/moca/failures";
 import { DEMO_VERBAL_TASKS } from "@/lib/moca/verbal-tasks";
 import MocaVerbalTask from "../MocaVerbalTask";
 import type { MocaDomainTaskProps } from "./task-types";
@@ -18,7 +20,13 @@ import type { MocaDomainTaskProps } from "./task-types";
  * هیچ سرنخ دیداری برای تن هدف وجود ندارد. ضربه‌ها با زمان نسبی ثبت و در پایان
  * به‌صورت گزارش فنی (hit/miss/false-alarm خام) برگردانده می‌شوند.
  */
-function AuditoryVigilanceTask({ onComplete }: { onComplete: (result: ReturnType<typeof evaluateToneTaps>) => void }) {
+function AuditoryVigilanceTask({
+  onComplete,
+  onTechnicalFailure,
+}: {
+  onComplete: (result: ReturnType<typeof evaluateToneTaps>) => void;
+  onTechnicalFailure?: (kind: "playback-failed") => void;
+}) {
   const tones = useMemo(() => buildAuditoryToneSequence("moca-vigilance-demo"), []);
   const [started, setStarted] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(-1);
@@ -27,47 +35,70 @@ function AuditoryVigilanceTask({ onComplete }: { onComplete: (result: ReturnType
   const audioCtxRef = useRef<AudioContext | null>(null);
   const timersRef = useRef<number[]>([]);
   const doneRef = useRef(false);
+  const eventsRef = useRef<AuditoryPlaybackEvent[]>([]);
+  const baseTimeRef = useRef(0);
 
-  const playTone = (frequencyHz: number, durationMs: number) => {
+  const ensureCtx = (): AudioContext | null => {
     const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctor) return;
+    if (!Ctor) return null;
     audioCtxRef.current ??= new Ctor();
-    const ctx = audioCtxRef.current;
+    return audioCtxRef.current;
+  };
+
+  const scheduleTone = (ctx: AudioContext, frequencyHz: number, durationMs: number, atCtxTime: number) => {
     const oscillator = ctx.createOscillator();
     const gain = ctx.createGain();
     oscillator.type = "sine";
     oscillator.frequency.value = frequencyHz;
-    const now = ctx.currentTime;
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.16, now + 0.03);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + durationMs / 1000);
+    gain.gain.setValueAtTime(0.0001, atCtxTime);
+    gain.gain.exponentialRampToValueAtTime(0.16, atCtxTime + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, atCtxTime + durationMs / 1000);
     oscillator.connect(gain);
     gain.connect(ctx.destination);
-    oscillator.start(now);
-    oscillator.stop(now + durationMs / 1000 + 0.05);
+    oscillator.start(atCtxTime);
+    oscillator.stop(atCtxTime + durationMs / 1000 + 0.05);
   };
 
   const finish = () => {
     if (doneRef.current) return;
     doneRef.current = true;
     timersRef.current.forEach((timer) => window.clearTimeout(timer));
-    onComplete(evaluateToneTaps(tones, tapsRef.current));
+    eventsRef.current.push({
+      type: "playback-completed",
+      atMs: Math.round(performance.now() - startedAtRef.current),
+    });
+    onComplete({ ...evaluateToneTaps(tones, tapsRef.current), playbackEvents: eventsRef.current });
   };
 
   const start = () => {
     if (started) return;
+    const ctx = ensureCtx();
+    if (!ctx) {
+      onTechnicalFailure?.("playback-failed");
+      return;
+    }
     setStarted(true);
+    void ctx.resume().catch(() => undefined);
     startedAtRef.current = performance.now();
+    baseTimeRef.current = ctx.currentTime + 0.15;
+    eventsRef.current = [{ type: "playback-started", atMs: 0 }];
+    // زمان‌بندی deterministic روی ساعت صوتی: همه تن‌ها از پیش روی خط زمان صوت چیده می‌شوند.
     tones.forEach((tone) => {
-      timersRef.current.push(
-        window.setTimeout(() => {
-          setCurrentIndex(tone.index);
-          playTone(tone.frequencyHz, tone.durationMs);
-        }, tone.startMs),
-      );
+      scheduleTone(ctx, tone.frequencyHz, tone.durationMs, baseTimeRef.current + tone.startMs / 1000);
+      eventsRef.current.push({ type: "tone-presented", atMs: tone.startMs, toneIndex: tone.index, scheduledMs: tone.startMs });
     });
     const totalMs = tones[tones.length - 1].startMs + DEFAULT_AUDITORY_ATTENTION_CONFIG.toneDurationMs + 800;
-    timersRef.current.push(window.setTimeout(finish, totalMs));
+    // UI counter از روی ساعت صوت (نه تایمرهای زنجیره‌ای) و پایان در موعد صوتی.
+    const tick = window.setInterval(() => {
+      const elapsed = (ctx.currentTime - baseTimeRef.current) * 1000;
+      const idx = tones.reduce((acc, t) => (elapsed >= t.startMs ? t.index : acc), -1);
+      setCurrentIndex(idx);
+      if (elapsed >= totalMs) {
+        window.clearInterval(tick);
+        finish();
+      }
+    }, 120);
+    timersRef.current.push(tick);
   };
 
   const tap = (source: "touch" | "keyboard") => {
@@ -82,14 +113,25 @@ function AuditoryVigilanceTask({ onComplete }: { onComplete: (result: ReturnType
         tap("keyboard");
       }
     };
+    const onVisibility = () => {
+      if (document.hidden && started && !doneRef.current) {
+        eventsRef.current.push({
+          type: "playback-interrupted",
+          atMs: Math.round(performance.now() - startedAtRef.current),
+        });
+        onTechnicalFailure?.("playback-failed");
+      }
+    };
     window.addEventListener("keydown", onKey);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       window.removeEventListener("keydown", onKey);
+      document.removeEventListener("visibilitychange", onVisibility);
       timersRef.current.forEach((timer) => window.clearTimeout(timer));
       void audioCtxRef.current?.close().catch(() => undefined);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [started]);
 
   return (
     <div className="space-y-4 text-center">
@@ -126,6 +168,7 @@ export default function AttentionTask(props: MocaDomainTaskProps) {
     return (
       <AuditoryVigilanceTask
         onComplete={(trace) => onComplete({ answered: true, attentionTrace: trace })}
+        onTechnicalFailure={(kind) => onTechnicalFailure?.(technicalFlag(kind, itemKey))}
       />
     );
   }

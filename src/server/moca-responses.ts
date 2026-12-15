@@ -88,6 +88,23 @@ export async function saveMocaExecutionResultsAction(form: FormData) {
     runBack(sessionId, { error: "هیچ‌یک از نتایج با اقلام این نسخه‌ی محتوا منطبق نیست؛ ذخیره انجام نشد." });
   }
 
+  // تأخیر یادآوری از مُهرهای واقعی رویدادها (فاز ۱۱): آخرین تلاش ثبت فوری تا یادآوری خودانگیخته.
+  const recordedAtOf = (rec: unknown): number | null => {
+    const ts = (rec as { recordedAt?: unknown })?.recordedAt;
+    if (typeof ts !== "string") return null;
+    const parsed = Date.parse(ts);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+  let registrationCompletedAt: number | null = null;
+  for (const r of results) {
+    if (typeof r.itemKey === "string" && r.itemKey.startsWith("registration") && Array.isArray(r.verbalRecords)) {
+      for (const rec of r.verbalRecords) {
+        const ts = recordedAtOf(rec);
+        if (ts !== null) registrationCompletedAt = Math.max(registrationCompletedAt ?? 0, ts);
+      }
+    }
+  }
+
   const savedItemKeys: string[] = [];
   const savedResponseIds: string[] = [];
   let anyMissing = false;
@@ -117,6 +134,14 @@ export async function saveMocaExecutionResultsAction(form: FormData) {
                 stimulusVersion: String((result.stimulus as { stimulusVersion?: unknown }).stimulusVersion ?? "").slice(0, 40) || null,
               }
             : null,
+        recallDelayMs: (() => {
+          if (!itemKey.startsWith("delayed-recall") || registrationCompletedAt === null || !Array.isArray(result.verbalRecords)) return null;
+          const spontaneous = result.verbalRecords.find(
+            (rec) => (rec as { cueLevel?: unknown })?.cueLevel === "spontaneous",
+          );
+          const ts = spontaneous ? recordedAtOf(spontaneous) : null;
+          return ts !== null && ts >= registrationCompletedAt ? ts - registrationCompletedAt : null;
+        })(),
       };
       const upserted = await tx.mocaResponse.upsert({
         where: { sessionId_itemKey: { sessionId, itemKey } },

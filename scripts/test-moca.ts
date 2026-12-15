@@ -159,6 +159,10 @@ import { validateAiEvaluationResult, validateReviewDecision } from "../src/lib/m
 import { generateInterpretationDraft } from "../src/lib/moca/interpretation";
 import { summarizeAiPerformance, summarizeAiSubgroups } from "../src/lib/moca/ai-monitor";
 import { detectTranscriptionFlags, hasRepeatedLoop, transcriptsDisagree } from "../src/lib/moca/transcription-quality";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { sniffAudio } from "../src/lib/applicant";
+import { DEFAULT_AUDITORY_ATTENTION_CONFIG } from "../src/lib/moca/attention-audio";
 import {
   aggregateWerByGroup,
   allocateSequenceStream,
@@ -2478,5 +2482,48 @@ describe("فاز ۶: شبیه‌سازی سناریوهای جامع A تا H", 
         assert.ok(!entry.filePath.startsWith("/moca-assets/"), entry.assetId);
       }
     }
+  });
+
+  it("فاز ۱۱: هر ۷ MP3 غیربالینی روی دیسک موجود و با sniff صوتی معتبر است", () => {
+    const mp3Entries = ALL_MULTIMEDIA_ENTRIES.filter((e) => e.assetType === "audio" && e.usage !== "authorized");
+    assert.equal(mp3Entries.length, 7);
+    for (const entry of mp3Entries) {
+      const disk = join(process.cwd(), "public", entry.filePath);
+      assert.ok(existsSync(disk), entry.filePath);
+      const bytes = readFileSync(disk);
+      assert.ok(bytes.length > 10_000, `${entry.assetId} suspiciously small`);
+      const sniffed = sniffAudio(new Uint8Array(bytes));
+      assert.equal(sniffed?.ext, "mp3", entry.assetId);
+      assert.equal(entry.clinicalApproval, false);
+    }
+  });
+
+  it("فاز ۱۱: زمان‌بندی تن‌ها قطعی و یکنوا است (ISI ثابت)", () => {
+    const seq = buildAuditoryToneSequence("moca-vigilance-demo");
+    const again = buildAuditoryToneSequence("moca-vigilance-demo");
+    assert.deepEqual(seq, again);
+    for (let i = 1; i < seq.length; i++) {
+      assert.equal(seq[i].startMs - seq[i - 1].startMs, DEFAULT_AUDITORY_ATTENTION_CONFIG.intervalMs);
+    }
+    assert.ok(seq.some((t) => t.isTarget));
+    assert.ok(seq.every((t) => t.startMs >= 0));
+  });
+
+  it("فاز ۱۱: رکورد کلامی با مُهر زمانی معتبر می‌ماند (مبنای تأخیر یادآوری)", () => {
+    const rec = {
+      itemKey: "delayed-recall-word-1",
+      domain: "delayedRecall" as const,
+      sessionId: null,
+      mode: "text" as const,
+      transcriptOriginal: "مداد",
+      transcriptNormalized: "مداد",
+      recordingUploadId: null,
+      durationMs: null,
+      missing: false,
+      cueLevel: "spontaneous" as const,
+      qualityFlags: [],
+      recordedAt: new Date().toISOString(),
+    };
+    assert.equal(validateMocaVerbalResponse(rec).ok, true);
   });
 });
