@@ -14,6 +14,8 @@ export type MocaDomainTaskResult = {
   attentionTrace?: AuditoryAttentionResult;
   /** فراداده محرک آزمایشی نمایش‌داده‌شده (فاز ۱۰) — بدون پاسخ درست. */
   stimulus?: { assetIds: string[]; presentationMode: string; stimulusVersion: string };
+  /** نتیجه تعاملی Trail Making (فاز ۱۲) — هندسه نسخه‌دار از فرم مرجع. */
+  trail?: import("../MocaTrailMaking").TrailMakingResult;
   /** قلم‌های بعدی فهرست اجرا که این تکلیف گروهی پوشش داده است (مثلاً تلاش‌های ثبت فوری). */
   skipNext?: number;
 };

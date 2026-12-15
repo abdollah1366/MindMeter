@@ -143,6 +143,15 @@ import {
   buildAuditoryToneSequence,
   evaluateToneTaps,
 } from "../src/lib/moca/attention-audio";
+import {
+  TRAIL_CORRECT_SEQUENCE,
+  TRAIL_DEMONSTRATION_LINKS,
+  TRAIL_END_NODE_ID,
+  TRAIL_NODES,
+  TRAIL_START_NODE_ID,
+  trailNodeById,
+} from "../src/lib/moca/trail-geometry";
+import { SUPPLIED_CUBE_ASSET } from "../src/lib/moca/multimedia";
 import { memoryTaskSchedule } from "../src/lib/moca/verbal-tasks";
 import { transcriptionJobKey } from "../src/lib/moca/stt";
 import { analyzeClockDrawing } from "../src/lib/moca/ai/analyzers/clock-drawing";
@@ -2446,7 +2455,7 @@ describe("فاز ۶: شبیه‌سازی سناریوهای جامع A تا H", 
       assert.ok(!/lion|camel|rhino/i.test(token), token);
     }
     assert.equal(stimulusTokenForAsset("moca.naming.camel.color.v1"), "s3");
-    assert.equal(stimulusTokenForAsset("moca.visuospatial.cube.v1"), "cube1");
+    assert.equal(stimulusTokenForAsset("moca.visuospatial.cube.v1"), "cube2"); // فاز ۱۲: cube1 = SVG عرضه‌شده مالک
   });
 
   it("فاز ۱۰: مکعب بازسازی‌شده آزمایشی است و هرگز بالینی نمی‌شود", () => {
@@ -2525,5 +2534,31 @@ describe("فاز ۶: شبیه‌سازی سناریوهای جامع A تا H", 
       recordedAt: new Date().toISOString(),
     };
     assert.equal(validateMocaVerbalResponse(rec).ok, true);
+  });
+
+  it("فاز ۱۲: هندسه Trail از فرم مرجع — ۱۰ گره، توالی درست و اتصال نمایشی", () => {
+    assert.equal(TRAIL_NODES.length, 10);
+    assert.deepEqual([...TRAIL_CORRECT_SEQUENCE], ["n1", "alef", "n2", "beh", "n3", "peh", "n4", "teh", "n5", "seh"]);
+    assert.equal(TRAIL_START_NODE_ID, "n1");
+    assert.equal(TRAIL_END_NODE_ID, "seh");
+    assert.deepEqual(TRAIL_DEMONSTRATION_LINKS, [["n1", "alef"], ["alef", "n2"]]);
+    for (const node of TRAIL_NODES) {
+      assert.ok(node.x >= 0 && node.x <= 1 && node.y >= 0 && node.y <= 1, node.id);
+      assert.ok(node.r > 0.05 && node.r < 0.1, node.id);
+      assert.ok(node.labelFa.length >= 1);
+    }
+    assert.equal(trailNodeById("n1")?.labelFa, "۱");
+    assert.equal(trailNodeById("seh")?.labelFa, "ث");
+    // همه گره‌های توالی در هندسه وجود دارند
+    for (const id of TRAIL_CORRECT_SEQUENCE) assert.ok(trailNodeById(id), id);
+  });
+
+  it("فاز ۱۲: مکعب عرضه‌شده روی cube1 است و نسخه بازسازی‌شده cube2 باقی می‌ماند", () => {
+    assert.equal(STIMULUS_TOKEN_TO_ASSET["cube1"], "moca.visuospatial.cube.supplied.v1");
+    assert.equal(STIMULUS_TOKEN_TO_ASSET["cube2"], "moca.visuospatial.cube.v1");
+    assert.equal(SUPPLIED_CUBE_ASSET.clinicalApproval, false);
+    assert.equal(SUPPLIED_CUBE_ASSET.width, 640);
+    assert.equal(validateMultimediaEntry(SUPPLIED_CUBE_ASSET).ok, true);
+    assert.equal(isClinicallyUsableMultimedia(SUPPLIED_CUBE_ASSET), false);
   });
 });

@@ -4,6 +4,7 @@ import MocaDrawingCanvas from "../MocaDrawingCanvas";
 import MocaPointConnection from "../MocaPointConnection";
 import MocaStimulusRenderer from "../MocaStimulusRenderer";
 import MocaStimulusImage from "../MocaStimulusImage";
+import MocaTrailMaking from "../MocaTrailMaking";
 import type { MocaDomainTaskProps } from "./task-types";
 
 /**
@@ -12,6 +13,19 @@ import type { MocaDomainTaskProps } from "./task-types";
  * تا رفتار پروتکل‌محور از همین ابتدا در رابط دیده شود؛ تمرین در صفحه‌ی تمرین مجاز است.
  */
 export default function VisuospatialTask({ asset, itemKey, sessionId, onComplete }: MocaDomainTaskProps) {
+  if (itemKey === "trail-making-b" && sessionId) {
+    return (
+      <MocaTrailMaking
+        onComplete={(trail) =>
+          onComplete({
+            answered: true,
+            trail,
+            stimulus: { assetIds: ["moca.trail.fa-7.1"], presentationMode: "interactive-svg", stimulusVersion: trail.geometryVersion },
+          })
+        }
+      />
+    );
+  }
   if (asset.kind === "drawing") {
     const isCubeCopy = itemKey === "cube-copy";
     return (
@@ -31,7 +45,7 @@ export default function VisuospatialTask({ asset, itemKey, sessionId, onComplete
               answered: true,
               drawing,
               ...(isCubeCopy
-                ? { stimulus: { assetIds: ["moca.visuospatial.cube.v1"], presentationMode: "reference-above-canvas", stimulusVersion: "v1" } }
+                ? { stimulus: { assetIds: ["moca.visuospatial.cube.supplied.v1"], presentationMode: "reference-above-canvas", stimulusVersion: "v1" } }
                 : {}),
             })
           }

@@ -23,6 +23,7 @@ type ExecutionResultInput = {
   attentionTrace?: unknown;
   pointOrder?: unknown;
   stimulus?: unknown;
+  trail?: unknown;
 };
 
 function trimmed(form: FormData, key: string, max = 500) {
@@ -124,6 +125,21 @@ export async function saveMocaExecutionResultsAction(form: FormData) {
         verbalRecords: Array.isArray(result.verbalRecords) ? result.verbalRecords : [],
         attentionTrace: result.attentionTrace ?? null,
         pointOrder: Array.isArray(result.pointOrder) ? result.pointOrder : null,
+        trail:
+          result.trail && typeof result.trail === "object"
+            ? {
+                sequence: Array.isArray((result.trail as { sequence?: unknown }).sequence)
+                  ? (result.trail as { sequence: string[] }).sequence.slice(0, 20)
+                  : [],
+                selectionTimesMs: (result.trail as { selectionTimesMs?: unknown }).selectionTimesMs ?? null,
+                incorrectConnections: (result.trail as { incorrectConnections?: number }).incorrectConnections ?? 0,
+                corrections: (result.trail as { corrections?: number }).corrections ?? 0,
+                completionMs: (result.trail as { completionMs?: number }).completionMs ?? null,
+                pathLength: (result.trail as { pathLength?: number }).pathLength ?? null,
+                pointerTypes: (result.trail as { pointerTypes?: unknown }).pointerTypes ?? [],
+                geometryVersion: (result.trail as { geometryVersion?: string }).geometryVersion ?? null,
+              }
+            : null,
         stimulus:
           result.stimulus && typeof result.stimulus === "object"
             ? {

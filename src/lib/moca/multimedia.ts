@@ -271,12 +271,25 @@ export const CUBE_STIMULUS_ASSETS: readonly MocaMultimediaEntry[] = [
  * توکن‌های مات مسیر محرک آزمایشی — نام حیوان در URL/DOM نمی‌آید تا پاسخ فاش نشود.
  * s1/s2/s3 به ترتیب شیر/کرگدن/شتر؛ cube1 مکعب SVG‏؛ cube2 مکعب PNG‏.
  */
+/** SVG مکعب عرضه‌شده توسط مالک (فاز ۱۲) — روی هندسه‌ی بازسازی‌شده‌ی فاز ۱۰ ارجح است، هر دو حفظ می‌شوند. */
+export const SUPPLIED_CUBE_ASSET: MocaMultimediaEntry = {
+  assetId: "moca.visuospatial.cube.supplied.v1", assessmentVersion: V, assetType: "image",
+  filePath: "moca-experimental/visuospatial/moca-cube-supplied.svg", language: "fa-IR",
+  contentHash: "47b98207c3387c11d1eb3eFBF174FF9CAD70EB8252DD020163F400E330526DDE".toLowerCase(),
+  durationMs: null, width: 640, height: 640,
+  usage: "experimental", licenseStatus: "OWNER_SUPPLIED_UNLICENSED", clinicalApproval: false,
+  required: true, version: "v1", sourceType: "RECONSTRUCTED_GEOMETRIC_STIMULUS",
+  assetCategory: "visuospatial-stimulus-supplied", presentationMode: "reference-above-canvas",
+  altTextFa: "مکعب مرجع برای کپی‌کردن",
+};
+
 export const STIMULUS_TOKEN_TO_ASSET: Record<string, string> = {
   s1: "moca.naming.lion.color.v1",
   s2: "moca.naming.rhinoceros.color.v1",
   s3: "moca.naming.camel.color.v1",
-  cube1: "moca.visuospatial.cube.v1",
-  cube2: "moca.visuospatial.cube.png.v1",
+  cube1: "moca.visuospatial.cube.supplied.v1",
+  cube2: "moca.visuospatial.cube.v1",
+  cube3: "moca.visuospatial.cube.png.v1",
 };
 
 export function stimulusTokenForAsset(assetId: string): string | null {
@@ -330,6 +343,7 @@ export const ALL_MULTIMEDIA_ENTRIES: readonly MocaMultimediaEntry[] = [
   ...CLINICAL_AUDIO_REQUIREMENTS,
   ...NAMING_STIMULUS_ASSETS,
   ...CUBE_STIMULUS_ASSETS,
+  SUPPLIED_CUBE_ASSET,
 ];
 
 export type MultimediaValidation = { ok: true } | { ok: false; errors: string[] };

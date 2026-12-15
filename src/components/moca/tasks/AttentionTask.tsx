@@ -35,6 +35,7 @@ function AuditoryVigilanceTask({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const timersRef = useRef<number[]>([]);
   const doneRef = useRef(false);
+  const startedRef = useRef(false);
   const eventsRef = useRef<AuditoryPlaybackEvent[]>([]);
   const baseTimeRef = useRef(0);
 
@@ -71,7 +72,8 @@ function AuditoryVigilanceTask({
   };
 
   const start = () => {
-    if (started) return;
+    if (startedRef.current) return;
+    startedRef.current = true;
     const ctx = ensureCtx();
     if (!ctx) {
       onTechnicalFailure?.("playback-failed");
@@ -91,9 +93,14 @@ function AuditoryVigilanceTask({
     // UI counter از روی ساعت صوت (نه تایمرهای زنجیره‌ای) و پایان در موعد صوتی.
     const tick = window.setInterval(() => {
       const elapsed = (ctx.currentTime - baseTimeRef.current) * 1000;
+      const wallElapsed = performance.now() - startedAtRef.current;
       const idx = tones.reduce((acc, t) => (elapsed >= t.startMs ? t.index : acc), -1);
       setCurrentIndex(idx);
-      if (elapsed >= totalMs) {
+      // Safety: if the audio clock is suspended (headless/blocked device), wall time still ends the task.
+      if (elapsed >= totalMs || wallElapsed >= totalMs + 5000) {
+        if (wallElapsed >= totalMs + 5000 && elapsed < totalMs) {
+          eventsRef.current.push({ type: "playback-interrupted", atMs: Math.round(wallElapsed) });
+        }
         window.clearInterval(tick);
         finish();
       }
@@ -114,7 +121,7 @@ function AuditoryVigilanceTask({
       }
     };
     const onVisibility = () => {
-      if (document.hidden && started && !doneRef.current) {
+      if (document.hidden && startedRef.current && !doneRef.current) {
         eventsRef.current.push({
           type: "playback-interrupted",
           atMs: Math.round(performance.now() - startedAtRef.current),
@@ -131,7 +138,7 @@ function AuditoryVigilanceTask({
       void audioCtxRef.current?.close().catch(() => undefined);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [started]);
+  }, []);
 
   return (
     <div className="space-y-4 text-center">

@@ -278,6 +278,8 @@ export default function MocaAssessmentFlow({ sessionId }: { sessionId?: string }
                         drawing: result.drawing ?? null,
                         attentionTrace: result.attentionTrace ?? null,
                         pointOrder: result.pointOrder ?? null,
+                        trail: result.trail ?? null,
+                        stimulus: result.stimulus ?? null,
                       })),
                     )}
                   />
