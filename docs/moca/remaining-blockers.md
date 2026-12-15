@@ -29,3 +29,11 @@
 - Screenshots unavailable in this environment (visible-window requirement).
 
 None of the above block the non-clinical beta; all of 1–4 + security sign-off block clinical use.
+
+## Phase 13 addendum
+
+- Upload-buffering MEDIUM (Phase 6 F3) is **closed** (bounded streaming reader).
+- Playwright viewport emulation passes at 6 sizes; physical Android/iOS/Firefox/Edge/Safari
+  remain NOT_TESTED and still gate any clinical pilot.
+- Specialist dashboard, audio review, memory profile, experimental metrics, and longitudinal
+  comparison are implemented; no new clinical claims were introduced.

@@ -9,7 +9,7 @@ import { validateMocaContentManifest, type MocaContentManifest } from "@/lib/moc
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, basename } from "node:path";
 import { createHash } from "node:crypto";
-import { ALL_MULTIMEDIA_ENTRIES, sniffImageKind } from "@/lib/moca/multimedia";
+import { ALL_MULTIMEDIA_ENTRIES, sanitizeSvg, sniffImageKind } from "@/lib/moca/multimedia";
 import { sniffAudio } from "@/lib/applicant";
 import { UPLOAD_DIR } from "@/lib/uploads";
 
@@ -166,12 +166,19 @@ export async function uploadMocaMediaAssetAction(form: FormData) {
     }
   }
 
+  let toWrite: Uint8Array = bytes;
+  if (registeredExt === "svg") {
+    const text = new TextDecoder("utf-8").decode(bytes);
+    const sanitized = sanitizeSvg(text);
+    if (!sanitized.ok) back({ error: "فایل SVG معتبر نیست یا پاک‌سازی ممکن نشد؛ آپلود رد شد." });
+    toWrite = new TextEncoder().encode(sanitized.svg);
+  }
   const destination = entry.filePath.startsWith("/moca-assets/")
     ? join(process.cwd(), "public", entry.filePath)
     : join(UPLOAD_DIR, entry.filePath);
   await mkdir(dirname(destination), { recursive: true });
-  await writeFile(destination, bytes);
-  const hash = createHash("sha256").update(bytes).digest("hex");
+  await writeFile(destination, toWrite);
+  const hash = createHash("sha256").update(toWrite).digest("hex");
   await audit(admin.id, "moca.asset.upload", {
     targetType: "MocaMultimediaAsset",
     targetId: entry.assetId,

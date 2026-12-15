@@ -6,6 +6,7 @@ import { audit } from "@/lib/audit";
 import { canAccessMocaSession } from "@/lib/moca/access";
 import { resolveMocaActor } from "@/lib/moca/access.server";
 import { enqueueTranscriptionJob } from "@/lib/moca/stt-job.server";
+import { BodyTooLargeError, readBodyWithLimit } from "@/lib/moca/upload-guard";
 
 const MAX_BODY = 30 * 1024 * 1024;
 const ITEM_KEY = /^[a-z0-9-]{1,80}$/;
@@ -24,8 +25,13 @@ export async function POST(req: NextRequest) {
 
   let form: FormData;
   try {
-    form = await req.formData();
-  } catch {
+    // سقف واقعی روی جریان (فاز ۱۳): هدر به‌تنهایی قابل اعتماد نیست.
+    const buffered = await readBodyWithLimit(req.body, MAX_BODY);
+    form = await new Response(new Uint8Array(buffered)).formData();
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) {
+      return NextResponse.json({ ok: false, error: "too-large" }, { status: 413 });
+    }
     return NextResponse.json({ ok: false, error: "invalid-form" }, { status: 400 });
   }
   const file = form.get("file");

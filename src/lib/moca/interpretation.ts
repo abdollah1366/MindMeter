@@ -34,6 +34,9 @@ export function generateInterpretationDraft(input: {
   protocolDeviations?: readonly string[];
   interruptionFlagged?: boolean;
   previousAdjustedTotal?: number | null;
+  /** فاز ۱۳: شمارش اقلام بازبینی‌شده/نشده برای شفافیت پیش‌نویس */
+  reviewedItemCount?: number;
+  unreviewedItemCount?: number;
 }): MocaInterpretationDraftContent {
   const descriptiveProfile = input.domains.map((row) => {
     const spec = MOCHA_SCORED_DOMAINS.find((domain) => domain.key === row.domain);
@@ -79,10 +82,14 @@ export function generateInterpretationDraft(input: {
     suggestedReviewTopics.push("ثبت مبنای مقایسه برای نوبت‌های بعدی (نسخه و شیوه‌ی اجرا یکسان نگه داشته شود)");
   }
 
+  const reviewNote =
+    input.reviewedItemCount !== undefined && input.unreviewedItemCount !== undefined && (input.reviewedItemCount > 0 || input.unreviewedItemCount > 0)
+      ? ` از اقلام نمره‌دار، ${input.reviewedItemCount} قلم بازبینی و تأیید شده و ${input.unreviewedItemCount} قلم هنوز بازبینی نشده است.`
+      : "";
   const summaryFa =
     input.adjustedTotalScore === null
-      ? `نتیجه‌ی این جلسه (${input.contentVersion}) هنوز کامل نشده است و مجموع نهایی ندارد؛ حوزه‌های ثبت‌شده به‌صورت توصیفی در پروفایل آمده‌اند.`
-      : `در این جلسه با نسخه‌ی ${input.contentVersion}، نمره‌ی خام ${input.rawTotalScore} و پس از اصلاح تحصیلات (${input.educationAdjustment}) نمره‌ی نهایی ${input.adjustedTotalScore} از ۳۰ ثبت شد (با تأیید متخصص). شرح حوزه‌ها در پروفایل زیر صرفاً توصیفی است.`;
+      ? `نتیجه‌ی این جلسه (${input.contentVersion}) هنوز کامل نشده است و مجموع نهایی ندارد؛ حوزه‌های ثبت‌شده به‌صورت توصیفی در پروفایل آمده‌اند.${reviewNote}`
+      : `در این جلسه با نسخه‌ی ${input.contentVersion}، نمره‌ی خام ${input.rawTotalScore} و پس از اصلاح تحصیلات (${input.educationAdjustment}) نمره‌ی نهایی ${input.adjustedTotalScore} از ۳۰ ثبت شد (با تأیید متخصص).${reviewNote} شرح حوزه‌ها در پروفایل زیر صرفاً توصیفی است.`;
 
   return {
     summaryFa,

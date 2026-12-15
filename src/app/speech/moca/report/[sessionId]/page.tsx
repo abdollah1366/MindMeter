@@ -19,6 +19,7 @@ import {
   saveFollowUpNotesAction,
 } from "@/server/moca-report";
 import MocaRadarChart from "@/components/moca/MocaRadarChart";
+import { buildMemoryProfile } from "@/lib/moca/memory-profile";
 import PrintButton from "@/components/PrintButton";
 
 export const metadata: Metadata = { title: "گزارش ارزیابی موکا", robots: { index: false, follow: false } };
@@ -75,6 +76,7 @@ export default async function MocaReportPage({
         include: { finalizedBy: { select: { firstName: true, lastName: true, username: true } } },
       },
       domainScores: true,
+      responses: { select: { itemKey: true, domain: true, missing: true, rawResponseJson: true } },
       reportRevisions: { orderBy: { revisionNo: "asc" }, select: { id: true, revisionNo: true, reportType: true, createdAt: true } },
       interpretationDrafts: { orderBy: { createdAt: "desc" }, take: 5 },
     },
@@ -377,6 +379,48 @@ export default async function MocaReportPage({
             <p className="text-center text-xs text-slate-400">این درصدها نسبت به سقفِ در دسترسِ همین حوزه‌اند، نه نمره‌ی هنجاری جمعیتی.</p>
           </div>
         </section>
+
+        {(() => {
+          const memory = buildMemoryProfile(session.responses, { interruptionFlagged: session.interruptionFlagged });
+          const presentations = new Map<string, number>();
+          for (const r of session.responses) {
+            try {
+              const raw = JSON.parse(r.rawResponseJson) as { stimulus?: { presentationMode?: string } | null };
+              const mode = raw.stimulus?.presentationMode;
+              if (mode) presentations.set(mode, (presentations.get(mode) ?? 0) + 1);
+            } catch {
+              // ignore corrupt raw
+            }
+          }
+          return (
+            <>
+              <section>
+                <h2 className="font-extrabold">شرایط ارائه و محرک‌ها</h2>
+                <p className="mt-2 text-base leading-8 text-slate-700">
+                  {presentations.size
+                    ? [...presentations.entries()].map(([mode, count]) => `${mode}: ${toPersianDigits(count)} قلم`).join(" ـ ")
+                    : "فراداده‌ی ارائه‌ی محرک در این جلسه ثبت نشده است."}
+                  {" "}ـ نسخه‌ی محتوا: <span dir="ltr">{session.version.contentVersion}</span>
+                </p>
+                <p className="mt-1 text-xs leading-6 text-slate-500">
+                  محرک‌های آزمایشی (رنگی/ترتیبی) با فرم کاغذی یا دیجیتال استاندارد معادل فرض نمی‌شوند.
+                </p>
+              </section>
+              <section>
+                <h2 className="font-extrabold">پروفایل حافظه</h2>
+                <p className="mt-2 text-base leading-8 text-slate-700">
+                  تلاش‌های ثبت فوری: {memory.learningTrials.map((t) => (t.missing ? "غایب" : "ثبت‌شده")).join("، ")}
+                  {" "}ـ یادآوری خودانگیخته: {memory.spontaneousRecall ? "ثبت‌شده" : "ثبت‌نشده"}
+                  {" "}ـ سرنخ: {memory.cuedRecall ? "ثبت‌شده (مرحله جدا)" : "ثبت‌نشده"}
+                  {" "}ـ تأخیر اندازه‌گیری‌شده: {memory.recallDelayMs === null ? "—" : `${toPersianDigits(Math.round(memory.recallDelayMs / 1000))} ثانیه`}
+                </p>
+                <p className="mt-1 text-xs leading-6 text-slate-500">
+                  ثبت فوری در نمره کل ۳۰ نمره‌ای وارد نمی‌شود. انطباق زمانی بدون پروتکل مجاز قابل تأیید نیست.
+                </p>
+              </section>
+            </>
+          );
+        })()}
 
         <section>
           <h2 className="font-extrabold">تفسیر متخصص</h2>

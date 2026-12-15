@@ -1,6 +1,6 @@
 {
-  "phase": 12,
-  "baselineCommit": "dc54c26",
+  "phase": 13,
+  "baselineCommit": "0b2d4e3",
   "clinicalModeEnabled": false,
   "researchParticipationEnabled": false,
   "remoteEnabled": false,
@@ -12,7 +12,7 @@
     },
     "userInterface": {
       "status": "PARTIAL",
-      "note": "Desktop browser verified incl. RTL, trail/cube/naming screens; mobile/tablet viewports and physical devices NOT_TESTED."
+      "note": "Desktop browser verified; Playwright viewport emulation PASS at 6 sizes (0 overflow, screenshots saved); physical devices NOT_TESTED."
     },
     "deployment": {
       "status": "PARTIAL",
@@ -20,7 +20,7 @@
     },
     "security": {
       "status": "PASS",
-      "note": "Phase 6/8/10/11 fixes intact and regression-tested; one MEDIUM residual (upload pre-parse buffering, authenticated-only). No independent certification."
+      "note": "Phase 6/8/10/11 fixes intact; Phase 13 closed the upload-buffering MEDIUM via bounded streaming reads. LOW residuals remain. No independent certification."
     },
     "research": {
       "status": "PARTIAL",
@@ -45,11 +45,12 @@
     "privateAssetPackage": "PASS (zip + manifest verify OK; recordings excluded)"
   },
   "tests": {
-    "moca": "154/154",
+    "moca": "157/157",
     "research": "26/26",
     "pythonStt": "7 passed, 1 skipped",
     "pythonCv": "6 passed, 1 skipped",
     "typescript": "clean",
-    "build": "pass"
+    "build": "pass",
+    "playwrightViewports": "6/6 PASS (emulation; screenshots in docs/moca/screenshots/phase-13/)"
   }
 }

@@ -10,6 +10,10 @@ import { resolveMocaActor } from "@/lib/moca/access.server";
 import { MOCHA_REGISTRATION_DOMAIN, MOCHA_SCORED_DOMAINS, type MocaDomainKey } from "@/lib/moca/types";
 import type { MocaStroke } from "@/lib/moca/drawing";
 import MocaDrawingReplay from "@/components/moca/MocaDrawingReplay";
+import MocaAudioReview from "@/components/moca/MocaAudioReview";
+import { buildCognitiveMetrics, type StrokeLike } from "@/lib/moca/cognitive-metrics";
+import { buildMemoryProfile } from "@/lib/moca/memory-profile";
+import { TRAIL_NODES } from "@/lib/moca/trail-geometry";
 import MocaEvidenceOverlay from "@/components/moca/MocaEvidenceOverlay";
 import {
   correctMocaTranscriptAction,
@@ -119,6 +123,7 @@ export default async function MocaReviewPage({
     where: { id: sessionId },
     include: {
       version: { select: { id: true, contentVersion: true } },
+      domainScores: true,
     },
   });
   if (!session) notFound();
@@ -151,6 +156,37 @@ export default async function MocaReviewPage({
       return result.itemId === itemKey || (responseId !== null && evaluations.find((e) => e.id === evaluation.id)?.responseId === responseId);
     });
 
+  const memoryProfile = buildMemoryProfile(
+    responses.map((r) => ({ itemKey: r.itemKey, domain: r.domain, missing: r.missing, rawResponseJson: r.rawResponseJson })),
+    { interruptionFlagged: session.interruptionFlagged },
+  );
+  const firstDrawingStrokes: StrokeLike[] = drawings.length ? parseStrokes(drawings[0].strokesJson) : [];
+  const trailResponse = responses.find((r) => r.itemKey === "trail-making-b");
+  const trailRaw = trailResponse ? parseObject(trailResponse.rawResponseJson) : {};
+  const trailData = (trailRaw.trail && typeof trailRaw.trail === "object" ? trailRaw.trail : null) as {
+    sequence?: string[];
+    incorrectConnections?: number;
+    completionMs?: number | null;
+  } | null;
+  const sessionDurationMs =
+    session.startedAt && session.completedAt
+      ? Math.max(0, session.completedAt.getTime() - session.startedAt.getTime())
+      : null;
+  const cognitiveMetrics = buildCognitiveMetrics({
+    strokes: firstDrawingStrokes.length ? firstDrawingStrokes : null,
+    speechDurationMs: recordings[0]?.durationMs ?? null,
+    transcriptNormalized: (() => {
+      const withTranscript = responses.find((r) => {
+        const raw = parseObject(r.rawResponseJson);
+        return typeof raw.transcriptNormalized === "string" && raw.transcriptNormalized.trim();
+      });
+      const raw = withTranscript ? parseObject(withTranscript.rawResponseJson) : {};
+      return typeof raw.transcriptNormalized === "string" ? raw.transcriptNormalized : null;
+    })(),
+    trail: trailData,
+    sessionDurationMs,
+  });
+
   return (
     <div className="mx-auto max-w-5xl space-y-5">
       <nav aria-label="مسیر" className="flex flex-wrap gap-2 text-sm text-slate-500">
@@ -168,6 +204,87 @@ export default async function MocaReviewPage({
           {session.interruptionFlagged ? " ـ پرچم وقفه‌ی فنی فعال است" : ""}
         </p>
       </header>
+
+      {session.domainScores.length > 0 && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-5">
+          <h2 className="font-extrabold">پروفایل حوزه‌ها (نمره خام از سقف حوزه)</h2>
+          <div className="mt-2 space-y-1.5 text-sm">
+            {session.domainScores.map((row) => {
+              const spec = MOCHA_SCORED_DOMAINS.find((d) => d.key === row.domain);
+              const pct = row.score !== null && row.maxScore > 0 ? Math.round((row.score / row.maxScore) * 100) : null;
+              return (
+                <div key={row.domain} className="flex items-center gap-3">
+                  <span className="w-44 shrink-0 font-bold">{spec?.titleFa ?? row.domain}</span>
+                  <span className="w-20 shrink-0">{row.score === null ? "—" : `${toPersianDigits(row.score)} از ${toPersianDigits(row.maxScore)}`}</span>
+                  <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-200">
+                    <span className="block h-full bg-brand-600" style={{ width: `${pct ?? 0}%` }} />
+                  </span>
+                  <span className="w-24 shrink-0 text-xs text-slate-500">{pct === null ? "—" : `${toPersianDigits(pct)}٪ از سقف حوزه`}</span>
+                </div>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-xs leading-6 text-slate-500">
+            ثبت فوری (حافظه آنی) با سقف ۰ از نمره کل مستثناست و جداگانه در پروفایل حافظه زیر می‌آید. درصدها توصیفی‌اند، نه نمره جمعیتی.
+          </p>
+        </section>
+      )}
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5">
+        <h2 className="font-extrabold">پروفایل حافظه</h2>
+        <dl className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
+          {memoryProfile.learningTrials.map((t) => (
+            <div key={t.itemKey} className="rounded-xl bg-slate-50 p-3">
+              <dt className="text-slate-500">{t.itemKey}</dt>
+              <dd className="font-bold">{!t.present ? "ثبت نشده" : t.missing ? "غایب" : "ثبت شده"}{t.recordedAt ? ` ـ ${formatTehran(new Date(t.recordedAt))}` : ""}</dd>
+            </div>
+          ))}
+          <div className="rounded-xl bg-slate-50 p-3">
+            <dt className="text-slate-500">یادآوری خودانگیخته</dt>
+            <dd className="font-bold">{memoryProfile.spontaneousRecall ? "ثبت شده" : "ثبت نشده"}</dd>
+          </div>
+          <div className="rounded-xl bg-slate-50 p-3">
+            <dt className="text-slate-500">سرنخ (در صورت اجرای پروتکل)</dt>
+            <dd className="font-bold">{memoryProfile.cuedRecall ? "ثبت شده (مرحله جدا)" : "ثبت نشده"}</dd>
+          </div>
+          <div className="rounded-xl bg-slate-50 p-3">
+            <dt className="text-slate-500">تأخیر واقعی یادآوری (از مُهر رویدادها)</dt>
+            <dd className="font-bold">{memoryProfile.recallDelayMs === null ? "— (قابل محاسبه نیست)" : `${toPersianDigits(Math.round(memoryProfile.recallDelayMs / 1000))} ثانیه`}</dd>
+          </div>
+        </dl>
+        {memoryProfile.deviations.length > 0 && (
+          <ul className="mt-2 space-y-1 text-sm text-amber-800">
+            {memoryProfile.deviations.map((d, i) => <li key={i} className="rounded-lg bg-amber-50 px-3 py-1.5">{d}</li>)}
+          </ul>
+        )}
+        <p className="mt-2 text-xs leading-6 text-slate-500">
+          انطباق زمانی با پروتکل مجاز بدون متن پروتکل قابل تأیید نیست؛ تأخیر اندازه‌گیری‌شده است، نه گواهی انطباق.
+        </p>
+      </section>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5">
+        <h2 className="font-extrabold">شاخص‌های دیجیتال پژوهشی</h2>
+        <p className="mt-1 text-xs leading-6 text-slate-500">
+          اکتشافی و اعتبارسنجی‌نشده؛ هرگز جزئی از نمره استاندارد ۳۰ نیستند. مقدار غایب «—» است، نه صفر.
+        </p>
+        <div className="mt-2 overflow-x-auto">
+          <table className="min-w-full text-sm">
+            <thead className="text-right text-xs text-slate-500">
+              <tr><th className="py-1.5">شاخص</th><th className="py-1.5">مقدار</th><th className="py-1.5">واحد</th><th className="py-1.5">روش محاسبه / منبع</th></tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {cognitiveMetrics.map((m) => (
+                <tr key={m.id}>
+                  <td className="py-1.5 font-bold">{m.labelFa}</td>
+                  <td className="py-1.5">{m.value === null ? "—" : toPersianDigits(m.value)}</td>
+                  <td className="py-1.5 text-slate-500">{m.unit}</td>
+                  <td className="py-1.5 text-xs text-slate-500">{m.methodFa} ({m.dataSource})</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       {ok && <p className="rounded-xl bg-emerald-50 p-3 text-base text-emerald-800">{ok}</p>}
       {error && <p className="rounded-xl bg-rose-50 p-3 text-base leading-7 text-rose-800">{error}</p>}
@@ -264,7 +381,26 @@ export default async function MocaReviewPage({
               {recording?.uploadId && (
                 <div>
                   <p className="mb-1 text-sm font-bold text-slate-600">ضبط اصلی پاسخ:</p>
-                  <audio controls src={`/api/files/${recording.uploadId}`} className="w-full" aria-label="ضبط صوتی پاسخ" />
+                  <MocaAudioReview
+                    src={`/api/files/${recording.uploadId}`}
+                    durationMs={recording.durationMs}
+                    confidence={typeof parseObject(response?.transcriptionJson).confidence === "number" ? (parseObject(response?.transcriptionJson).confidence as number) : null}
+                    qualityFlags={Array.isArray(parseObject(response?.transcriptionJson).qualityFlags) ? (parseObject(response?.transcriptionJson).qualityFlags as string[]) : []}
+                    vadSpeechMs={typeof (parseObject(response?.transcriptionJson).vad as { speechMs?: number } | undefined)?.speechMs === "number" ? ((parseObject(response?.transcriptionJson).vad as { speechMs: number }).speechMs) : null}
+                  />
+                </div>
+              )}
+              {item.key === "trail-making-b" && trailData && (
+                <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
+                  <p className="font-bold">توالی Trail ثبت‌شده:</p>
+                  <p className="mt-1">
+                    {(trailData.sequence ?? []).map((id) => TRAIL_NODES.find((n) => n.id === id)?.labelFa ?? id).join(" ← ")}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    اتصال نادرست: {toPersianDigits(trailData.incorrectConnections ?? 0)} ـ زمان تکمیل:{" "}
+                    {trailData.completionMs ? `${toPersianDigits(Math.round(trailData.completionMs / 1000))} ثانیه` : "—"} ـ
+                    هندسه از فرم مرجع ۷٫۱ استخراج شده و آزمایشی است.
+                  </p>
                 </div>
               )}
               {transcriptOriginal && (

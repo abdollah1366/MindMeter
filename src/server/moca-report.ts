@@ -99,8 +99,22 @@ export async function generateInterpretationDraftAction(form: FormData) {
   });
   const evaluations = await db.mocaAiEvaluation.findMany({
     where: { sessionId },
-    select: { rationaleJson: true },
+    select: { rationaleJson: true, status: true },
   });
+  const reviewedItems = new Set<string>();
+  const unreviewedItems = new Set<string>();
+  for (const evaluation of evaluations) {
+    try {
+      const parsed = JSON.parse(evaluation.rationaleJson) as { result?: { itemId?: string } };
+      const key = parsed.result?.itemId;
+      if (!key) continue;
+      if (evaluation.status === "APPROVED") reviewedItems.add(key);
+      else if (evaluation.status === "PENDING" || evaluation.status === "UNRESOLVED") unreviewedItems.add(key);
+    } catch {
+      // rationale نامعتبر نادیده گرفته می‌شود
+    }
+  }
+  for (const key of reviewedItems) unreviewedItems.delete(key);
   const flags = new Set<string>();
   for (const evaluation of evaluations) {
     try {
@@ -131,6 +145,8 @@ export async function generateInterpretationDraftAction(form: FormData) {
     protocolDeviations: deviations,
     interruptionFlagged: session.interruptionFlagged,
     previousAdjustedTotal: previous?.finalResult?.adjustedTotalScore ?? null,
+    reviewedItemCount: reviewedItems.size,
+    unreviewedItemCount: unreviewedItems.size,
   });
   const draft = await db.mocaInterpretationDraft.create({
     data: { sessionId, status: "DRAFT", contentJson: JSON.stringify(content), createdById: user.id },

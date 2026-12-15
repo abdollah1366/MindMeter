@@ -152,6 +152,9 @@ import {
   trailNodeById,
 } from "../src/lib/moca/trail-geometry";
 import { SUPPLIED_CUBE_ASSET } from "../src/lib/moca/multimedia";
+import { buildCognitiveMetrics, drawingMetrics, speechRateWpm, maxRepeatedTokenRun } from "../src/lib/moca/cognitive-metrics";
+import { buildMemoryProfile } from "../src/lib/moca/memory-profile";
+import { BodyTooLargeError, readBodyWithLimit } from "../src/lib/moca/upload-guard";
 import { memoryTaskSchedule } from "../src/lib/moca/verbal-tasks";
 import { transcriptionJobKey } from "../src/lib/moca/stt";
 import { analyzeClockDrawing } from "../src/lib/moca/ai/analyzers/clock-drawing";
@@ -2560,5 +2563,75 @@ describe("فاز ۶: شبیه‌سازی سناریوهای جامع A تا H", 
     assert.equal(SUPPLIED_CUBE_ASSET.width, 640);
     assert.equal(validateMultimediaEntry(SUPPLIED_CUBE_ASSET).ok, true);
     assert.equal(isClinicallyUsableMultimedia(SUPPLIED_CUBE_ASSET), false);
+  });
+
+  it("فاز ۱۳: شاخص‌های آزمایشی فقط از داده موجود محاسبه می‌شوند و غایب null می‌ماند", () => {
+    const strokes = [
+      { points: [{ x: 0, y: 0, t: 0 }, { x: 0.5, y: 0, t: 500 }, { x: 0.5, y: 0.5, t: 1000 }] },
+      { points: [{ x: 0.5, y: 0.5, t: 1500 }, { x: 1, y: 0.5, t: 2000 }] },
+    ];
+    const dm = drawingMetrics(strokes);
+    assert.equal(dm.strokeCount, 2);
+    assert.equal(dm.penLifts, 1);
+    assert.equal(dm.durationMs, 2000);
+    assert.ok(dm.pathLength !== null && Math.abs(dm.pathLength - 1.5) < 1e-9);
+    assert.deepEqual(drawingMetrics(null), { durationMs: null, strokeCount: null, penLifts: null, pathLength: null });
+    assert.equal(speechRateWpm("سلام دنیا امروز فردا", 60000), 4);
+    assert.equal(speechRateWpm(null, 60000), null);
+    assert.equal(maxRepeatedTokenRun("آب آب آب"), 3);
+    const rows = buildCognitiveMetrics({ strokes, speechDurationMs: 60000, transcriptNormalized: "سلام دنیا", trail: null, sessionDurationMs: 600000 });
+    const byId = new Map(rows.map((r) => [r.id, r.value]));
+    assert.equal(byId.get("stroke-count"), 2);
+    assert.equal(byId.get("trail-completion-time"), null);
+    assert.equal(byId.get("task-completion-time"), 600000);
+    for (const row of rows) assert.equal(row.validationStatus, "exploratory-not-validated");
+  });
+
+  it("فاز ۱۳: پروفایل حافظه — تأخیر از مُهرها، انحراف فقط برای داده ناقص/وقفه", () => {
+    const t0 = new Date("2026-01-01T10:00:00.000Z");
+    const rec = (itemKey: string, atSec: number, cueLevel: string | null = null, missing = false) => ({
+      itemKey,
+      domain: "registration",
+      missing,
+      rawResponseJson: JSON.stringify({
+        verbalRecords: [{ itemKey, cueLevel, recordedAt: new Date(t0.getTime() + atSec * 1000).toISOString() }],
+      }),
+    });
+    const profile = buildMemoryProfile([rec("registration-trial-1", 0), rec("registration-trial-2", 20), rec("registration-trial-3", 40)], {});
+    assert.equal(profile.recallDelayMs, null);
+    assert.ok(profile.deviations.some((d) => d.includes("یادآوری خودانگیخته")));
+    const withRecall = buildMemoryProfile(
+      [
+        rec("registration-trial-1", 0),
+        rec("registration-trial-2", 20),
+        rec("registration-trial-3", 40),
+        {
+          itemKey: "delayed-recall-word-1",
+          domain: "delayedRecall",
+          missing: false,
+          rawResponseJson: JSON.stringify({
+            verbalRecords: [
+              { itemKey: "delayed-recall-word-1", cueLevel: "spontaneous", recordedAt: new Date(t0.getTime() + 40000 + 46000).toISOString() },
+            ],
+            recallDelayMs: 46000,
+          }),
+        },
+      ],
+      { interruptionFlagged: true },
+    );
+    assert.equal(withRecall.recallDelayMs, 46000);
+    assert.ok(withRecall.deviations.some((d) => d.includes("وقفه")));
+    assert.equal(withRecall.spontaneousRecall?.present, true);
+  });
+
+  it("فاز ۱۳: گارد آپلود جریانی سقف را اعمال می‌کند", async () => {
+    const small = new ReadableStream<Uint8Array>({
+      start(c) { c.enqueue(new Uint8Array([1, 2, 3])); c.close(); },
+    });
+    assert.equal((await readBodyWithLimit(small, 10)).length, 3);
+    const big = new ReadableStream<Uint8Array>({
+      start(c) { c.enqueue(new Uint8Array(100)); c.enqueue(new Uint8Array(100)); c.close(); },
+    });
+    await assert.rejects(readBodyWithLimit(big, 150), BodyTooLargeError);
   });
 });
