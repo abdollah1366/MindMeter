@@ -1,0 +1,55 @@
+{
+  "phase": 12,
+  "baselineCommit": "dc54c26",
+  "clinicalModeEnabled": false,
+  "researchParticipationEnabled": false,
+  "remoteEnabled": false,
+  "externalAiEnabled": false,
+  "dimensions": {
+    "technical": {
+      "status": "PASS",
+      "note": "Full demo pipeline runs end-to-end (run→save→STT→evaluate→approve→report) on production build; 154/154 moca tests."
+    },
+    "userInterface": {
+      "status": "PARTIAL",
+      "note": "Desktop browser verified incl. RTL, trail/cube/naming screens; mobile/tablet viewports and physical devices NOT_TESTED."
+    },
+    "deployment": {
+      "status": "PARTIAL",
+      "note": "PM2/health/package tooling ready and verified locally; not deployed anywhere."
+    },
+    "security": {
+      "status": "PASS",
+      "note": "Phase 6/8/10/11 fixes intact and regression-tested; one MEDIUM residual (upload pre-parse buffering, authenticated-only). No independent certification."
+    },
+    "research": {
+      "status": "PARTIAL",
+      "note": "Study/participant/consent/speech-benchmark infrastructure implemented and live-verified with a deleted fixture; zero human data, no approvals recorded."
+    },
+    "clinical": {
+      "status": "BLOCKED",
+      "note": "No licensed content, no human validation, no ethics approval, no device matrix, no security sign-off. Clinical mode off by construction."
+    }
+  },
+  "components": {
+    "trailMaking": "PASS (geometry extracted from supplied 7.1 PDF; interactive SVG; experimental status)",
+    "cubeCopying": "PARTIAL (supplied SVG preferred + reconstructed preserved; NOT_VALIDATED experimental)",
+    "clockDrawing": "PASS (blank canvas; CV evidence path verified)",
+    "animalNaming": "PARTIAL (experimental row presentation integrated; not clinical)",
+    "speechRecognition": "PARTIAL (real Whisper pipeline verified; human Persian accuracy NOT_TESTED)",
+    "auditoryAttention": "PASS (audio-clock scheduling; hang defect found and fixed in E2E)",
+    "memoryTiming": "PASS (recordedAt stamps + server recallDelayMs measured live)",
+    "specialistReview": "PASS (evaluate→approve with reason→audit log verified in browser)",
+    "reports": "PASS (specialist/patient/research views; demo banner; no diagnosis)",
+    "multimediaAssets": "PASS (21 available, 0 non-clinical missing; 25 clinical identifiers UNAUTHORIZED by design)",
+    "privateAssetPackage": "PASS (zip + manifest verify OK; recordings excluded)"
+  },
+  "tests": {
+    "moca": "154/154",
+    "research": "26/26",
+    "pythonStt": "7 passed, 1 skipped",
+    "pythonCv": "6 passed, 1 skipped",
+    "typescript": "clean",
+    "build": "pass"
+  }
+}

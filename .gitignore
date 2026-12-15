@@ -21,7 +21,8 @@ prisma/*.db-journal
 uploads/
 
 # MoCA Phase-10 owner-supplied originals (optimized copies live in public/ and uploads/)
-Moca/
+# Anchored to repo root so src/lib/moca/ etc. are NOT ignored:
+/Moca/
 
 # Phase-11 deployment packages (generated, never commit)
 dist/

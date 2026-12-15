@@ -1,0 +1,338 @@
+[
+ {
+  "originalFilename": "Color-Coded Human Brain Anatomy.png",
+  "finalFilename": "moca-cover.webp",
+  "category": "interface",
+  "intendedUse": "MoCA assessment cover (brain illustration)",
+  "sourceType": "GENERATED_INTERFACE_ASSET",
+  "clinicalApproved": false,
+  "researchApproved": false,
+  "validationStatus": "UNVALIDATED_INTERFACE",
+  "storagePath": "/moca-assets/interface/moca-cover.webp",
+  "width": 1536,
+  "height": 1024,
+  "optimizedWidth": 1200,
+  "optimizedHeight": 800,
+  "originalBytes": 1825154,
+  "optimizedBytes": 70564,
+  "sha256": "4bcaa6d9849cd66eac2a6e16aa2fd1b942a72c32c8b4d65b4a3999d96726eb9c",
+  "originalSha256": "2db1eca7cd37404543ef44fc4dda8dbfd469884505443e562d51b85da2bcbc6e"
+ },
+ {
+  "originalFilename": "Teal Studio Microphone with Sound Waves.png",
+  "finalFilename": "microphone-guide.webp",
+  "category": "interface",
+  "intendedUse": "Microphone guide",
+  "sourceType": "GENERATED_INTERFACE_ASSET",
+  "clinicalApproved": false,
+  "researchApproved": false,
+  "validationStatus": "UNVALIDATED_INTERFACE",
+  "storagePath": "/moca-assets/interface/microphone-guide.webp",
+  "width": 1254,
+  "height": 1254,
+  "optimizedWidth": 1200,
+  "optimizedHeight": 1200,
+  "originalBytes": 1612026,
+  "optimizedBytes": 83614,
+  "sha256": "9c72cac14385bc08af5b2896e713aad89a788283d5a5443caeb949ba550f488d",
+  "originalSha256": "5dc54e83e6c5a56e62d8268664a6bc89870cdde733c734a915d2f0c59ba5d9f6"
+ },
+ {
+  "originalFilename": "Teal Speaker with Radiating Sound Waves.png",
+  "finalFilename": "speaker-guide.webp",
+  "category": "interface",
+  "intendedUse": "Speaker/audio guide",
+  "sourceType": "GENERATED_INTERFACE_ASSET",
+  "clinicalApproved": false,
+  "researchApproved": false,
+  "validationStatus": "UNVALIDATED_INTERFACE",
+  "storagePath": "/moca-assets/interface/speaker-guide.webp",
+  "width": 1254,
+  "height": 1254,
+  "optimizedWidth": 1200,
+  "optimizedHeight": 1200,
+  "originalBytes": 1548480,
+  "optimizedBytes": 55338,
+  "sha256": "3f7b648da4d5f812a551eb86690c2083f8f7cd5d7eceefb79954d847457ae01a",
+  "originalSha256": "1371033676fc5f4c80f8543a832e1f65551b6e7e89897fc4d2f4be5eb6e616f0"
+ },
+ {
+  "originalFilename": "Stylus Drawing a Blue Wave.png",
+  "finalFilename": "drawing-guide.webp",
+  "category": "interface",
+  "intendedUse": "Drawing guide (generic wave, no scored shape)",
+  "sourceType": "GENERATED_INTERFACE_ASSET",
+  "clinicalApproved": false,
+  "researchApproved": false,
+  "validationStatus": "UNVALIDATED_INTERFACE",
+  "storagePath": "/moca-assets/interface/drawing-guide.webp",
+  "width": 1254,
+  "height": 1254,
+  "optimizedWidth": 1200,
+  "optimizedHeight": 1200,
+  "originalBytes": 1572613,
+  "optimizedBytes": 57350,
+  "sha256": "1e79f6684ca673a65d19b0ff79bcdbe6eff77675c7325d5c869a9ad88e010865",
+  "originalSha256": "be1690433433b4e3fe4f15d02cb8774d5bdc9ddfe97872e1921e745719b93dd0"
+ },
+ {
+  "originalFilename": "Tap the Teal Dot.png",
+  "finalFilename": "touch-guide.webp",
+  "category": "interface",
+  "intendedUse": "Touch interaction guide",
+  "sourceType": "GENERATED_INTERFACE_ASSET",
+  "clinicalApproved": false,
+  "researchApproved": false,
+  "validationStatus": "UNVALIDATED_INTERFACE",
+  "storagePath": "/moca-assets/interface/touch-guide.webp",
+  "width": 1254,
+  "height": 1254,
+  "optimizedWidth": 1200,
+  "optimizedHeight": 1200,
+  "originalBytes": 1532537,
+  "optimizedBytes": 61566,
+  "sha256": "6144176d7a7a112dfcccb9293289896c900cc14c0a354f038b92c5b0639b5d31",
+  "originalSha256": "7ccbea2e2474a67223266fa25ebeacb08875349a420677baa10863adb3bacd70"
+ },
+ {
+  "originalFilename": "Persian Attention Test Interface.png",
+  "finalFilename": "attention-guide.webp",
+  "category": "interface",
+  "intendedUse": "Attention guide (intro/preparation only; contains sample UI text)",
+  "sourceType": "GENERATED_INTERFACE_ASSET",
+  "clinicalApproved": false,
+  "researchApproved": false,
+  "validationStatus": "UNVALIDATED_INTERFACE",
+  "storagePath": "/moca-assets/interface/attention-guide.webp",
+  "width": 1254,
+  "height": 1254,
+  "optimizedWidth": 1200,
+  "optimizedHeight": 1200,
+  "originalBytes": 1708716,
+  "optimizedBytes": 86660,
+  "sha256": "bfab7abc64fbc6ef184e0d3687ef3023c405a38fd46e7208d3de2c5f63ef27de",
+  "originalSha256": "6b8e8a7c4f33a2621445025d6109dede170e68695a3e2ade0709f15cf963b98d"
+ },
+ {
+  "originalFilename": "Brainpower Checklist Timer.png",
+  "finalFilename": "assessment-complete.webp",
+  "category": "interface",
+  "intendedUse": "Assessment completion / preparation checklist",
+  "sourceType": "GENERATED_INTERFACE_ASSET",
+  "clinicalApproved": false,
+  "researchApproved": false,
+  "validationStatus": "UNVALIDATED_INTERFACE",
+  "storagePath": "/moca-assets/interface/assessment-complete.webp",
+  "width": 1254,
+  "height": 1254,
+  "optimizedWidth": 1200,
+  "optimizedHeight": 1200,
+  "originalBytes": 1784061,
+  "optimizedBytes": 84304,
+  "sha256": "c85a3f64e8f8f49d57a11173b5447c7c51516aad67d3dccded6edac2d2044e9b",
+  "originalSha256": "d6f30450e55ba875a37e9a15dd3dd5e67793b1528e3e3418bafd10bb94346c39"
+ },
+ {
+  "originalFilename": "lion.png",
+  "finalFilename": "lion.webp",
+  "category": "experimental-naming-stimulus",
+  "intendedUse": "Experimental naming stimulus moca.naming.lion.color.v1 (not official/clinical)",
+  "sourceType": "AI_GENERATED_EXPERIMENTAL_STIMULUS",
+  "assetId": "moca.naming.lion.color.v1",
+  "clinicalApproved": false,
+  "researchApproved": false,
+  "validationStatus": "NOT_VALIDATED",
+  "storagePath": "moca-experimental/naming/lion.webp",
+  "width": 1672,
+  "height": 941,
+  "optimizedWidth": 1400,
+  "optimizedHeight": 1050,
+  "originalBytes": 1960928,
+  "optimizedBytes": 139800,
+  "sha256": "9fa9c27c4b1403e126792ac62b77e4e78076cec9f962c62dcdd35d44f8a40f21",
+  "originalSha256": "83f4ef7c36434dabfcb5f29496e9f44f1feaddb04168cc944eab544b7d997db9"
+ },
+ {
+  "originalFilename": "rhinoceros.png",
+  "finalFilename": "rhinoceros.webp",
+  "category": "experimental-naming-stimulus",
+  "intendedUse": "Experimental naming stimulus moca.naming.rhinoceros.color.v1 (not official/clinical)",
+  "sourceType": "AI_GENERATED_EXPERIMENTAL_STIMULUS",
+  "assetId": "moca.naming.rhinoceros.color.v1",
+  "clinicalApproved": false,
+  "researchApproved": false,
+  "validationStatus": "NOT_VALIDATED",
+  "storagePath": "moca-experimental/naming/rhinoceros.webp",
+  "width": 1536,
+  "height": 1024,
+  "optimizedWidth": 1400,
+  "optimizedHeight": 1050,
+  "originalBytes": 2274182,
+  "optimizedBytes": 171844,
+  "sha256": "780107217379c22bdc2c95bbd64dd53d46d2fd93965b3a6b11dd242bf292fb9c",
+  "originalSha256": "199ce2f04918914b43c03e1402310e79610d1b3ebdc07838bfba71bb67865cac"
+ },
+ {
+  "originalFilename": "camel.png",
+  "finalFilename": "camel.webp",
+  "category": "experimental-naming-stimulus",
+  "intendedUse": "Experimental naming stimulus moca.naming.camel.color.v1 (not official/clinical)",
+  "sourceType": "AI_GENERATED_EXPERIMENTAL_STIMULUS",
+  "assetId": "moca.naming.camel.color.v1",
+  "clinicalApproved": false,
+  "researchApproved": false,
+  "validationStatus": "NOT_VALIDATED",
+  "storagePath": "moca-experimental/naming/camel.webp",
+  "width": 1536,
+  "height": 1024,
+  "optimizedWidth": 1400,
+  "optimizedHeight": 1050,
+  "originalBytes": 1718457,
+  "optimizedBytes": 115598,
+  "sha256": "7fed7f1f53b3ceea1b5054b8ea0ceeb1e657239f7c8c96f72297238a620da005",
+  "originalSha256": "eab5ce1bd1093d7417cb73ac3cfbcabc83dc30c245d63b001ca2f74ca9d0f0e2"
+ },
+ {
+  "originalFilename": "moca-cube.png",
+  "finalFilename": "moca-cube.webp",
+  "category": "experimental-visuospatial-stimulus",
+  "intendedUse": "Reconstructed cube-copy reference (PNG fallback; SVG preferred)",
+  "sourceType": "RECONSTRUCTED_GEOMETRIC_STIMULUS",
+  "assetId": "moca.visuospatial.cube.v1",
+  "clinicalApproved": false,
+  "researchApproved": false,
+  "validationStatus": "NOT_VALIDATED",
+  "storagePath": "moca-experimental/visuospatial/moca-cube.webp",
+  "width": 1024,
+  "height": 1024,
+  "optimizedWidth": 1024,
+  "optimizedHeight": 1024,
+  "originalBytes": 24401,
+  "optimizedBytes": 8808,
+  "sha256": "29c960a0eef49d0ecedfa837fdca75427015d3fa455952d059f32d1bcb3cce2b",
+  "originalSha256": "b9b079e28f947f97ca1aa33800b01f2e9540b05fd317a4d548d0942df8217f99"
+ },
+ {
+  "originalFilename": "moca-cube.png (vectorized)",
+  "finalFilename": "moca-cube.svg",
+  "category": "experimental-visuospatial-stimulus",
+  "intendedUse": "Reconstructed cube-copy reference (preferred SVG; geometry measured from supplied PNG)",
+  "sourceType": "RECONSTRUCTED_GEOMETRIC_STIMULUS",
+  "assetId": "moca.visuospatial.cube.v1",
+  "clinicalApproved": false,
+  "researchApproved": false,
+  "validationStatus": "NOT_VALIDATED",
+  "storagePath": "moca-experimental/visuospatial/moca-cube.svg",
+  "width": 1024,
+  "height": 1024,
+  "optimizedWidth": 1024,
+  "optimizedHeight": 1024,
+  "originalBytes": 24401,
+  "optimizedBytes": 1114,
+  "sha256": "f1b643703ec2fc6a8a3da9fe773afcf8ef372d20af3a8bb374f1279aba6da595",
+  "originalSha256": "b9b079e28f947f97ca1aa33800b01f2e9540b05fd317a4d548d0942df8217f99",
+  "geometry": {
+   "measuredVertices": {
+    "outerSquare": [
+     [
+      95,
+      78
+     ],
+     [
+      725,
+      90
+     ],
+     [
+      725,
+      731
+     ],
+     [
+      90,
+      752
+     ]
+    ],
+    "innerSquare": [
+     [
+      292,
+      295
+     ],
+     [
+      926,
+      275
+     ],
+     [
+      933,
+      938
+     ],
+     [
+      272,
+      938
+     ]
+    ],
+    "connectorPairs": [
+     [
+      [
+       95,
+       78
+      ],
+      [
+       292,
+       295
+      ]
+     ],
+     [
+      [
+       725,
+       90
+      ],
+      [
+       926,
+       275
+      ]
+     ],
+     [
+      [
+       725,
+       731
+      ],
+      [
+       933,
+       938
+      ]
+     ],
+     [
+      [
+       90,
+       752
+      ],
+      [
+       272,
+       938
+      ]
+     ]
+    ]
+   },
+   "svgBytes": 1114,
+   "svgSha256": "f1b643703ec2fc6a8a3da9fe773afcf8ef372d20af3a8bb374f1279aba6da595"
+  }
+ },
+ {
+  "originalFilename": "Digital Cube Assessment Interface.png",
+  "finalFilename": null,
+  "category": "unclassified",
+  "intendedUse": "Not integrated (see asset-integration-report.md)",
+  "sourceType": "GENERATED_INTERFACE_ASSET",
+  "clinicalApproved": false,
+  "researchApproved": false,
+  "validationStatus": "NOT_VALIDATED",
+  "storagePath": null,
+  "width": null,
+  "height": null,
+  "optimizedWidth": null,
+  "optimizedHeight": null,
+  "originalBytes": 1756774,
+  "optimizedBytes": 0,
+  "sha256": null,
+  "originalSha256": "aa9c6a9a399eb4f64e9c70f5285e3d6d0b6872aff38ed51e094716e6a10a32b1"
+ }
+]
