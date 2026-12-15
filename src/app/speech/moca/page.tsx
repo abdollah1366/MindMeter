@@ -11,6 +11,7 @@ import {
   MOCHA_TOTAL_MAX_SCORE,
 } from "@/lib/moca/types";
 import { DEMO_MOKA_MANIFEST, canAdministerMoca } from "@/lib/moca/content";
+import MocaGuideImage from "@/components/moca/MocaGuideImage";
 
 export const metadata: Metadata = {
   title: "ارزیابی شناختی مونترال (موکا)",
@@ -49,10 +50,9 @@ export default async function MocaPage() {
       </nav>
 
       <header className="relative overflow-hidden rounded-3xl bg-gradient-to-bl from-brand-600 via-brand-700 to-calm-700 px-6 py-8 text-white sm:px-10">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/moca-assets/interface/moca-cover.svg"
-          alt="تصویر رنگی مغز برای صفحه‌ی معرفی ارزیابی شناختی مونترال"
+        <MocaGuideImage
+          assetId="moca-cover-webp"
+          eager
           className="pointer-events-none absolute -left-4 top-1/2 hidden w-56 -translate-y-1/2 rounded-3xl opacity-90 md:block lg:w-72"
         />
         <div className="relative md:me-64">

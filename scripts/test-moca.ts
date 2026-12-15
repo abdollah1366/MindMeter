@@ -174,6 +174,12 @@ import {
 import { isTransientSttError, sttRetryDelayMs } from "../src/lib/moca/stt";
 import {
   ALL_MULTIMEDIA_ENTRIES,
+  CUBE_STIMULUS_ASSETS,
+  NAMING_STIMULUS_ASSETS,
+  NAMING_STIMULUS_ORDER,
+  STIMULUS_TOKEN_TO_ASSET,
+  sanitizeSvg,
+  stimulusTokenForAsset,
   CLINICAL_AUDIO_REQUIREMENTS,
   INTERFACE_IMAGE_PROMPTS,
   INTERFACE_IMAGE_REQUIREMENTS,
@@ -2415,5 +2421,62 @@ describe("فاز ۶: شبیه‌سازی سناریوهای جامع A تا H", 
     assert.equal(flags.externalAiEnabled, false);
     assert.equal(canPromoteStimulusToClinical(PRACTICE_ILLUSTRATION_ASSET, "LICENSE-REF-1").allowed, false);
     assert.equal(DEMO_MOKA_MANIFEST.approvedForClinicalUse, false);
+  });
+
+  it("فاز ۱۰: محرک‌های نام‌گذاری آزمایشی — ترتیب مرجع، شناسه کاننیکال و عدم افشای پاسخ", () => {
+    assert.deepEqual([...NAMING_STIMULUS_ORDER], ["lion", "rhinoceros", "camel"]);
+    assert.deepEqual(
+      NAMING_STIMULUS_ASSETS.map((a) => a.assetId),
+      ["moca.naming.lion.color.v1", "moca.naming.rhinoceros.color.v1", "moca.naming.camel.color.v1"],
+    );
+    for (const entry of NAMING_STIMULUS_ASSETS) {
+      assert.equal(entry.clinicalApproval, false);
+      assert.equal(entry.licenseStatus, "AI_GENERATED_EXPERIMENTAL");
+      assert.equal(entry.sourceType, "AI_GENERATED_EXPERIMENTAL_STIMULUS");
+      assert.equal(validateMultimediaEntry(entry).ok, true);
+      assert.equal(isClinicallyUsableMultimedia(entry), false);
+      assert.ok(entry.filePath.startsWith("moca-experimental/"));
+      assert.ok(!entry.filePath.startsWith("/moca-assets/"));
+    }
+    for (const token of Object.keys(STIMULUS_TOKEN_TO_ASSET)) {
+      assert.ok(!/lion|camel|rhino/i.test(token), token);
+    }
+    assert.equal(stimulusTokenForAsset("moca.naming.camel.color.v1"), "s3");
+    assert.equal(stimulusTokenForAsset("moca.visuospatial.cube.v1"), "cube1");
+  });
+
+  it("فاز ۱۰: مکعب بازسازی‌شده آزمایشی است و هرگز بالینی نمی‌شود", () => {
+    assert.equal(CUBE_STIMULUS_ASSETS.length, 2);
+    for (const entry of CUBE_STIMULUS_ASSETS) {
+      assert.equal(entry.clinicalApproval, false);
+      assert.equal(entry.sourceType, "RECONSTRUCTED_GEOMETRIC_STIMULUS");
+      assert.equal(validateMultimediaEntry(entry).ok, true);
+      assert.equal(isClinicallyUsableMultimedia(entry), false);
+    }
+    const fakeClinicalCube = { ...CUBE_STIMULUS_ASSETS[0], clinicalApproval: true };
+    assert.equal(validateMultimediaEntry(fakeClinicalCube).ok, false);
+  });
+
+  it("فاز ۱۰: پاک‌سازی SVG اسکریپت و ارجاع خارجی را حذف و هندسه را نگه می‌دارد", () => {
+    const dirty = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><script>alert(1)</script><line x1="0" y1="0" x2="9" y2="9" onload="steal()" href="javascript:evil()"/><a href="https://example.com/x"><rect width="5" height="5"/></a></svg>`;
+    const { ok, svg, removed } = sanitizeSvg(dirty);
+    assert.equal(ok, true);
+    assert.ok(!svg.includes("<script"));
+    assert.ok(!svg.includes("onload"));
+    assert.ok(!svg.includes("javascript:"));
+    assert.ok(!svg.includes("example.com"));
+    assert.ok(svg.includes("<line"));
+    assert.ok(removed.length >= 3);
+    assert.equal(sanitizeSvg("not an svg").ok, false);
+  });
+
+  it("فاز ۱۰: شناسه‌های مانیفست یکتا و مسیرهای عمومی/خصوصی جدا هستند", () => {
+    const ids = ALL_MULTIMEDIA_ENTRIES.map((e) => e.assetId);
+    assert.equal(new Set(ids).size, ids.length);
+    for (const entry of ALL_MULTIMEDIA_ENTRIES) {
+      if (entry.usage === "experimental" || entry.usage === "authorized") {
+        assert.ok(!entry.filePath.startsWith("/moca-assets/"), entry.assetId);
+      }
+    }
   });
 });

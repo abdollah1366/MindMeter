@@ -14,7 +14,14 @@ import { DEMO_MOKA_ITEMS, DEMO_MOKA_MANIFEST } from "./content";
 import { DEMO_VERBAL_TASKS } from "./verbal-tasks";
 
 export type MocaMultimediaAssetType = "image" | "audio";
-export type MocaMultimediaUsage = "interface" | "practice" | "demo" | "authorized";
+export type MocaMultimediaUsage = "interface" | "practice" | "demo" | "authorized" | "experimental";
+
+export type MocaMultimediaSourceType =
+  | "GENERATED_INTERFACE_ASSET"
+  | "AI_GENERATED_EXPERIMENTAL_STIMULUS"
+  | "RECONSTRUCTED_GEOMETRIC_STIMULUS"
+  | "OFFICIAL_LICENSED_STIMULUS"
+  | "REFERENCE_DOCUMENT";
 
 export type MocaMultimediaEntry = {
   assetId: string;
@@ -32,6 +39,10 @@ export type MocaMultimediaEntry = {
   clinicalApproval: boolean;
   required: boolean;
   version: string;
+  /** فاز ۱۰: نوع منبع و دسته دارایی */
+  sourceType?: MocaMultimediaSourceType;
+  assetCategory?: string;
+  presentationMode?: string;
   altTextFa?: string;
   /** متن جایگزین بزرگ و ساده هنگام نبود فایل (برای تصاویر راهنما). */
   fallbackTextFa?: string;
@@ -198,6 +209,105 @@ export function clinicalAudioFilePath(itemKey: string): string {
   return `moca-authorized/audio/${clinicalAudioRequirementId(itemKey)}.mp3`;
 }
 
+/* ---------------- محرک‌های آزمایشی نام‌گذاری (فاز ۱۰) ---------------- */
+
+/** ترتیب ارائه‌ی مرجع فارسی ۷٫۱: شیر، کرگدن، شتر — چپ‌به‌راست در چیدمان مرجع؛ در RTL آینه نمی‌شود مگر پروتکل بگوید. */
+export const NAMING_STIMULUS_ORDER = ["lion", "rhinoceros", "camel"] as const;
+export type NamingPresentationMode = "row" | "sequential";
+
+export const NAMING_STIMULUS_ASSETS: readonly MocaMultimediaEntry[] = [
+  {
+    assetId: "moca.naming.lion.color.v1", assessmentVersion: V, assetType: "image",
+    filePath: "moca-experimental/naming/lion.webp", language: "fa-IR",
+    contentHash: null, durationMs: null, width: 1400, height: 1050,
+    usage: "experimental", licenseStatus: "AI_GENERATED_EXPERIMENTAL", clinicalApproval: false,
+    required: true, version: "v1", sourceType: "AI_GENERATED_EXPERIMENTAL_STIMULUS",
+    assetCategory: "naming-stimulus", presentationMode: "row|sequential",
+    altTextFa: "تصویر محرک",
+  },
+  {
+    assetId: "moca.naming.rhinoceros.color.v1", assessmentVersion: V, assetType: "image",
+    filePath: "moca-experimental/naming/rhinoceros.webp", language: "fa-IR",
+    contentHash: null, durationMs: null, width: 1400, height: 1050,
+    usage: "experimental", licenseStatus: "AI_GENERATED_EXPERIMENTAL", clinicalApproval: false,
+    required: true, version: "v1", sourceType: "AI_GENERATED_EXPERIMENTAL_STIMULUS",
+    assetCategory: "naming-stimulus", presentationMode: "row|sequential",
+    altTextFa: "تصویر محرک",
+  },
+  {
+    assetId: "moca.naming.camel.color.v1", assessmentVersion: V, assetType: "image",
+    filePath: "moca-experimental/naming/camel.webp", language: "fa-IR",
+    contentHash: null, durationMs: null, width: 1400, height: 1050,
+    usage: "experimental", licenseStatus: "AI_GENERATED_EXPERIMENTAL", clinicalApproval: false,
+    required: true, version: "v1", sourceType: "AI_GENERATED_EXPERIMENTAL_STIMULUS",
+    assetCategory: "naming-stimulus", presentationMode: "row|sequential",
+    altTextFa: "تصویر محرک",
+  },
+];
+
+/** مکعب بازسازی‌شده (SVG مرجع + PNG جایگزین) — آزمایشی، هرگز محرک بالینی رسمی نیست. */
+export const CUBE_STIMULUS_ASSETS: readonly MocaMultimediaEntry[] = [
+  {
+    assetId: "moca.visuospatial.cube.v1", assessmentVersion: V, assetType: "image",
+    filePath: "moca-experimental/visuospatial/moca-cube.svg", language: "fa-IR",
+    contentHash: null, durationMs: null, width: 1024, height: 1024,
+    usage: "experimental", licenseStatus: "RECONSTRUCTED_EXPERIMENTAL", clinicalApproval: false,
+    required: true, version: "v1", sourceType: "RECONSTRUCTED_GEOMETRIC_STIMULUS",
+    assetCategory: "visuospatial-stimulus", presentationMode: "reference-above-canvas",
+    altTextFa: "مکعب مرجع برای کپی‌کردن",
+  },
+  {
+    assetId: "moca.visuospatial.cube.png.v1", assessmentVersion: V, assetType: "image",
+    filePath: "moca-experimental/visuospatial/moca-cube.webp", language: "fa-IR",
+    contentHash: null, durationMs: null, width: 1024, height: 1024,
+    usage: "experimental", licenseStatus: "RECONSTRUCTED_EXPERIMENTAL", clinicalApproval: false,
+    required: false, version: "v1", sourceType: "RECONSTRUCTED_GEOMETRIC_STIMULUS",
+    assetCategory: "visuospatial-stimulus", presentationMode: "fallback",
+    altTextFa: "مکعب مرجع برای کپی‌کردن",
+  },
+];
+
+/**
+ * توکن‌های مات مسیر محرک آزمایشی — نام حیوان در URL/DOM نمی‌آید تا پاسخ فاش نشود.
+ * s1/s2/s3 به ترتیب شیر/کرگدن/شتر؛ cube1 مکعب SVG‏؛ cube2 مکعب PNG‏.
+ */
+export const STIMULUS_TOKEN_TO_ASSET: Record<string, string> = {
+  s1: "moca.naming.lion.color.v1",
+  s2: "moca.naming.rhinoceros.color.v1",
+  s3: "moca.naming.camel.color.v1",
+  cube1: "moca.visuospatial.cube.v1",
+  cube2: "moca.visuospatial.cube.png.v1",
+};
+
+export function stimulusTokenForAsset(assetId: string): string | null {
+  for (const [token, id] of Object.entries(STIMULUS_TOKEN_TO_ASSET)) {
+    if (id === assetId) return token;
+  }
+  return null;
+}
+
+/** پاک‌سازی SVG: حذف script/foreignObject، هندلرهای on*، hrefهای جاوااسکریپت و ارجاع خارجی. */
+export function sanitizeSvg(input: string): { ok: boolean; svg: string; removed: string[] } {
+  const removed: string[] = [];
+  let svg = input;
+  const strip = (re: RegExp, label: string) => {
+    const next = svg.replace(re, "");
+    if (next !== svg) removed.push(label);
+    svg = next;
+  };
+  strip(/<script[\s\S]*?<\/script>/gi, "script-element");
+  strip(/<foreignObject[\s\S]*?<\/foreignObject>/gi, "foreign-object");
+  strip(/\son\w+\s*=\s*"[^"]*"/gi, "event-handler");
+  strip(/\son\w+\s*=\s*'[^']*'/gi, "event-handler");
+  strip(/\shref\s*=\s*"javascript:[^"]*"/gi, "javascript-href");
+  strip(/\shref\s*=\s*'javascript:[^']*'/gi, "javascript-href");
+  strip(/\shref\s*=\s*"https?:\/\/[^"]*"/gi, "external-href");
+  strip(/\shref\s*=\s*'https?:\/\/[^']*'/gi, "external-href");
+  strip(/<image[\s\S]*?(?:\/>|<\/image>)/gi, "embedded-image");
+  const ok = /<svg[\s>]/i.test(svg) && svg.length > 40;
+  return { ok, svg, removed };
+}
+
 export const ALL_MULTIMEDIA_ENTRIES: readonly MocaMultimediaEntry[] = [
   ...INTERFACE_IMAGE_REQUIREMENTS,
   ...EXISTING_INTERFACE_ASSETS,
@@ -218,6 +328,8 @@ export const ALL_MULTIMEDIA_ENTRIES: readonly MocaMultimediaEntry[] = [
     version: "1.0.0",
   })),
   ...CLINICAL_AUDIO_REQUIREMENTS,
+  ...NAMING_STIMULUS_ASSETS,
+  ...CUBE_STIMULUS_ASSETS,
 ];
 
 export type MultimediaValidation = { ok: true } | { ok: false; errors: string[] };
@@ -248,7 +360,15 @@ export function validateMultimediaEntry(entry: MocaMultimediaEntry): MultimediaV
     if (!/\.(mp3|wav|ogg|m4a)$/i.test(entry.filePath)) errors.push("پسوند صوت باید mp3/wav/ogg/m4a باشد.");
   }
   const isClinical = entry.usage === "authorized";
-  if (isClinical) {
+  if (entry.usage === "experimental") {
+    if (entry.clinicalApproval) errors.push("دارایی آزمایشی هرگز تأیید بالینی ندارد.");
+    if (!entry.filePath.startsWith("moca-experimental/")) {
+      errors.push("دارایی آزمایشی باید در فضای خصوصی moca-experimental باشد، نه مسیر عمومی.");
+    }
+    if (entry.licenseStatus === "AUTHORIZED") {
+      errors.push("دارایی آزمایشی نباید مجوز AUTHORIZED بالینی داشته باشد.");
+    }
+  } else if (isClinical) {
     if (entry.licenseStatus !== "AUTHORIZED") errors.push("دارایی بالینی مجوز AUTHORIZED می‌خواهد.");
     if (!entry.clinicalApproval) errors.push("دارایی بالینی بدون clinicalApproval پذیرفته نمی‌شود.");
     if (!entry.contentHash) errors.push("دارایی بالینی هش SHA-256 می‌خواهد.");

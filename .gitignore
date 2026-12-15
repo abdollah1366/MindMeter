@@ -20,6 +20,9 @@ prisma/*.db-journal
 # فایل‌های آپلودشده
 uploads/
 
+# MoCA Phase-10 owner-supplied originals (optimized copies live in public/ and uploads/)
+Moca/
+
 # پرسشنامه‌های دارای مجوز تجاری (فقط روی سرور؛ هرگز در گیت منتشر نشود)
 licensed-tests/*.json
 !licensed-tests/*.sample.json

@@ -12,6 +12,8 @@ export type MocaDomainTaskResult = {
   pointConnection?: MocaPointConnectionResult;
   verbalRecords?: MocaVerbalResponseRecord[];
   attentionTrace?: AuditoryAttentionResult;
+  /** فراداده محرک آزمایشی نمایش‌داده‌شده (فاز ۱۰) — بدون پاسخ درست. */
+  stimulus?: { assetIds: string[]; presentationMode: string; stimulusVersion: string };
   /** قلم‌های بعدی فهرست اجرا که این تکلیف گروهی پوشش داده است (مثلاً تلاش‌های ثبت فوری). */
   skipNext?: number;
 };
@@ -20,6 +22,8 @@ export type MocaDomainTaskProps = {
   itemKey: string;
   asset: MocaStimulusAsset;
   sessionId?: string | null;
+  /** حالت ارائه محرک نام‌گذاری آزمایشی: row (مرجع) | sequential (پژوهشی) */
+  presentationMode?: "row" | "sequential";
   onComplete: (result: MocaDomainTaskResult) => void;
   onTechnicalFailure?: (flag: MocaTechnicalFlag) => void;
 };

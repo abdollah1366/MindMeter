@@ -224,6 +224,7 @@ export default function MocaAssessmentFlow({ sessionId }: { sessionId?: string }
             <h2 className="text-2xl font-extrabold text-slate-900">اجرای نمایشی</h2>
             <MocaExecutionScreen
               assets={DEMO_STIMULUS_ASSETS}
+              sessionId={sessionId ?? null}
               onFinish={(result) => {
                 setSummary(result);
                 setStep("completion");

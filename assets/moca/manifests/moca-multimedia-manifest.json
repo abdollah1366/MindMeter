@@ -5,7 +5,7 @@
     "asset_type": "image",
     "file_path": "/moca-assets/interface/moca-cover.webp",
     "language": "fa-IR",
-    "content_hash": null,
+    "content_hash": "4bcaa6d9849cd66eac2a6e16aa2fd1b942a72c32c8b4d65b4a3999d96726eb9c",
     "duration_ms": null,
     "width": 1200,
     "height": 800,
@@ -14,7 +14,7 @@
     "clinical_approval": false,
     "required": true,
     "version": "1.0.0",
-    "status": "MISSING"
+    "status": "AVAILABLE"
   },
   {
     "asset_id": "microphone-guide",
@@ -22,7 +22,7 @@
     "asset_type": "image",
     "file_path": "/moca-assets/interface/microphone-guide.webp",
     "language": "fa-IR",
-    "content_hash": null,
+    "content_hash": "9c72cac14385bc08af5b2896e713aad89a788283d5a5443caeb949ba550f488d",
     "duration_ms": null,
     "width": 1000,
     "height": 750,
@@ -31,7 +31,7 @@
     "clinical_approval": false,
     "required": true,
     "version": "1.0.0",
-    "status": "MISSING"
+    "status": "AVAILABLE"
   },
   {
     "asset_id": "speaker-guide",
@@ -39,7 +39,7 @@
     "asset_type": "image",
     "file_path": "/moca-assets/interface/speaker-guide.webp",
     "language": "fa-IR",
-    "content_hash": null,
+    "content_hash": "3f7b648da4d5f812a551eb86690c2083f8f7cd5d7eceefb79954d847457ae01a",
     "duration_ms": null,
     "width": 1000,
     "height": 750,
@@ -48,7 +48,7 @@
     "clinical_approval": false,
     "required": true,
     "version": "1.0.0",
-    "status": "MISSING"
+    "status": "AVAILABLE"
   },
   {
     "asset_id": "drawing-guide",
@@ -56,7 +56,7 @@
     "asset_type": "image",
     "file_path": "/moca-assets/interface/drawing-guide.webp",
     "language": "fa-IR",
-    "content_hash": null,
+    "content_hash": "1e79f6684ca673a65d19b0ff79bcdbe6eff77675c7325d5c869a9ad88e010865",
     "duration_ms": null,
     "width": 1000,
     "height": 750,
@@ -65,7 +65,7 @@
     "clinical_approval": false,
     "required": true,
     "version": "1.0.0",
-    "status": "MISSING"
+    "status": "AVAILABLE"
   },
   {
     "asset_id": "touch-guide",
@@ -73,7 +73,7 @@
     "asset_type": "image",
     "file_path": "/moca-assets/interface/touch-guide.webp",
     "language": "fa-IR",
-    "content_hash": null,
+    "content_hash": "6144176d7a7a112dfcccb9293289896c900cc14c0a354f038b92c5b0639b5d31",
     "duration_ms": null,
     "width": 1000,
     "height": 750,
@@ -82,7 +82,7 @@
     "clinical_approval": false,
     "required": true,
     "version": "1.0.0",
-    "status": "MISSING"
+    "status": "AVAILABLE"
   },
   {
     "asset_id": "attention-guide",
@@ -90,7 +90,7 @@
     "asset_type": "image",
     "file_path": "/moca-assets/interface/attention-guide.webp",
     "language": "fa-IR",
-    "content_hash": null,
+    "content_hash": "bfab7abc64fbc6ef184e0d3687ef3023c405a38fd46e7208d3de2c5f63ef27de",
     "duration_ms": null,
     "width": 1000,
     "height": 750,
@@ -99,7 +99,7 @@
     "clinical_approval": false,
     "required": true,
     "version": "1.0.0",
-    "status": "MISSING"
+    "status": "AVAILABLE"
   },
   {
     "asset_id": "assessment-complete",
@@ -107,7 +107,7 @@
     "asset_type": "image",
     "file_path": "/moca-assets/interface/assessment-complete.webp",
     "language": "fa-IR",
-    "content_hash": null,
+    "content_hash": "c85a3f64e8f8f49d57a11173b5447c7c51516aad67d3dccded6edac2d2044e9b",
     "duration_ms": null,
     "width": 1000,
     "height": 750,
@@ -116,7 +116,7 @@
     "clinical_approval": false,
     "required": true,
     "version": "1.0.0",
-    "status": "MISSING"
+    "status": "AVAILABLE"
   },
   {
     "asset_id": "moca-cover-svg",
@@ -695,5 +695,90 @@
     "required": true,
     "version": "authorized-pending",
     "status": "UNAUTHORIZED"
+  },
+  {
+    "asset_id": "moca.naming.lion.color.v1",
+    "assessment_version": "fa-demo-1.0.0",
+    "asset_type": "image",
+    "file_path": "moca-experimental/naming/lion.webp",
+    "language": "fa-IR",
+    "content_hash": "9fa9c27c4b1403e126792ac62b77e4e78076cec9f962c62dcdd35d44f8a40f21",
+    "duration_ms": null,
+    "width": 1400,
+    "height": 1050,
+    "usage": "experimental",
+    "license_status": "AI_GENERATED_EXPERIMENTAL",
+    "clinical_approval": false,
+    "required": true,
+    "version": "v1",
+    "status": "AVAILABLE"
+  },
+  {
+    "asset_id": "moca.naming.rhinoceros.color.v1",
+    "assessment_version": "fa-demo-1.0.0",
+    "asset_type": "image",
+    "file_path": "moca-experimental/naming/rhinoceros.webp",
+    "language": "fa-IR",
+    "content_hash": "780107217379c22bdc2c95bbd64dd53d46d2fd93965b3a6b11dd242bf292fb9c",
+    "duration_ms": null,
+    "width": 1400,
+    "height": 1050,
+    "usage": "experimental",
+    "license_status": "AI_GENERATED_EXPERIMENTAL",
+    "clinical_approval": false,
+    "required": true,
+    "version": "v1",
+    "status": "AVAILABLE"
+  },
+  {
+    "asset_id": "moca.naming.camel.color.v1",
+    "assessment_version": "fa-demo-1.0.0",
+    "asset_type": "image",
+    "file_path": "moca-experimental/naming/camel.webp",
+    "language": "fa-IR",
+    "content_hash": "7fed7f1f53b3ceea1b5054b8ea0ceeb1e657239f7c8c96f72297238a620da005",
+    "duration_ms": null,
+    "width": 1400,
+    "height": 1050,
+    "usage": "experimental",
+    "license_status": "AI_GENERATED_EXPERIMENTAL",
+    "clinical_approval": false,
+    "required": true,
+    "version": "v1",
+    "status": "AVAILABLE"
+  },
+  {
+    "asset_id": "moca.visuospatial.cube.v1",
+    "assessment_version": "fa-demo-1.0.0",
+    "asset_type": "image",
+    "file_path": "moca-experimental/visuospatial/moca-cube.svg",
+    "language": "fa-IR",
+    "content_hash": "f1b643703ec2fc6a8a3da9fe773afcf8ef372d20af3a8bb374f1279aba6da595",
+    "duration_ms": null,
+    "width": 1024,
+    "height": 1024,
+    "usage": "experimental",
+    "license_status": "RECONSTRUCTED_EXPERIMENTAL",
+    "clinical_approval": false,
+    "required": true,
+    "version": "v1",
+    "status": "AVAILABLE"
+  },
+  {
+    "asset_id": "moca.visuospatial.cube.png.v1",
+    "assessment_version": "fa-demo-1.0.0",
+    "asset_type": "image",
+    "file_path": "moca-experimental/visuospatial/moca-cube.webp",
+    "language": "fa-IR",
+    "content_hash": "29c960a0eef49d0ecedfa837fdca75427015d3fa455952d059f32d1bcb3cce2b",
+    "duration_ms": null,
+    "width": 1024,
+    "height": 1024,
+    "usage": "experimental",
+    "license_status": "RECONSTRUCTED_EXPERIMENTAL",
+    "clinical_approval": false,
+    "required": false,
+    "version": "v1",
+    "status": "AVAILABLE"
   }
 ]

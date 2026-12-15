@@ -9,8 +9,8 @@
     "purpose": "تصویر رنگی مغز برای صفحه‌ی معرفی",
     "generation_prompt": "Colorful friendly flat illustration of a human brain formed by puzzle pieces, with a speech bubble, a clock and a lightbulb motif around it, teal green gradient background, no text, no letters, calm and warm, homepage hero illustration, 1200x800",
     "clinical_status": "nonclinical",
-    "status": "MISSING",
-    "content_hash": null
+    "status": "AVAILABLE",
+    "content_hash": "4bcaa6d9849cd66eac2a6e16aa2fd1b942a72c32c8b4d65b4a3999d96726eb9c"
   },
   {
     "asset_id": "microphone-guide",
@@ -22,8 +22,8 @@
     "purpose": "راهنمای تصویری استفاده از میکروفون",
     "generation_prompt": "Friendly flat illustration, a hand holding a smartphone with a large microphone icon and sound waves, soft teal and coral palette, clean white background, no text, no letters, simple shapes, suitable for elderly users, instructional UI illustration, 1000x750",
     "clinical_status": "nonclinical",
-    "status": "MISSING",
-    "content_hash": null
+    "status": "AVAILABLE",
+    "content_hash": "9c72cac14385bc08af5b2896e713aad89a788283d5a5443caeb949ba550f488d"
   },
   {
     "asset_id": "speaker-guide",
@@ -35,8 +35,8 @@
     "purpose": "راهنمای تصویری بررسی بلندگو یا هدفون",
     "generation_prompt": "Flat illustration of over-ear headphones with sound waves and a check mark, soft teal and coral palette, white background, no text, simple friendly vector style, 1000x750",
     "clinical_status": "nonclinical",
-    "status": "MISSING",
-    "content_hash": null
+    "status": "AVAILABLE",
+    "content_hash": "3f7b648da4d5f812a551eb86690c2083f8f7cd5d7eceefb79954d847457ae01a"
   },
   {
     "asset_id": "drawing-guide",
@@ -48,8 +48,8 @@
     "purpose": "راهنمای تصویری کشیدن با قلم روی صفحه",
     "generation_prompt": "Flat instructional illustration of a hand drawing a simple house with a stylus on a tablet, dotted guide lines, soft teal and coral palette, white background, no text, minimal clean vector style, 1000x750",
     "clinical_status": "nonclinical",
-    "status": "MISSING",
-    "content_hash": null
+    "status": "AVAILABLE",
+    "content_hash": "1e79f6684ca673a65d19b0ff79bcdbe6eff77675c7325d5c869a9ad88e010865"
   },
   {
     "asset_id": "touch-guide",
@@ -61,8 +61,8 @@
     "purpose": "راهنمای تصویری لمس نقاط روی صفحه",
     "generation_prompt": "Flat illustration of numbered circles connected by a dashed path in zigzag order, a finger tapping the next circle, soft teal and coral palette, white background, numbers only, no words, 1000x750",
     "clinical_status": "nonclinical",
-    "status": "MISSING",
-    "content_hash": null
+    "status": "AVAILABLE",
+    "content_hash": "6144176d7a7a112dfcccb9293289896c900cc14c0a354f038b92c5b0639b5d31"
   },
   {
     "asset_id": "attention-guide",
@@ -74,8 +74,8 @@
     "purpose": "راهنمای تصویری تمرکز و گوش دادن به صداها",
     "generation_prompt": "Flat illustration of a person wearing headphones listening attentively with sound waves and a target symbol, soft teal and coral palette, white background, no text, simple friendly vector style, 1000x750",
     "clinical_status": "nonclinical",
-    "status": "MISSING",
-    "content_hash": null
+    "status": "AVAILABLE",
+    "content_hash": "bfab7abc64fbc6ef184e0d3687ef3023c405a38fd46e7208d3de2c5f63ef27de"
   },
   {
     "asset_id": "assessment-complete",
@@ -87,8 +87,8 @@
     "purpose": "تصویر پایان ارزیابی",
     "generation_prompt": "Flat illustration of a smiling person with a check mark badge and confetti, celebrating completion, soft teal and coral palette, white background, no text, friendly vector style, 1000x750",
     "clinical_status": "nonclinical",
-    "status": "MISSING",
-    "content_hash": null
+    "status": "AVAILABLE",
+    "content_hash": "c85a3f64e8f8f49d57a11173b5447c7c51516aad67d3dccded6edac2d2044e9b"
   },
   {
     "asset_id": "moca-cover-svg",
@@ -115,5 +115,70 @@
     "clinical_status": "nonclinical",
     "status": "AVAILABLE",
     "content_hash": "c342b6c70f3e3c8fbd715c0c99c5b094728b36489ee6e6204224c0cbd9d58101"
+  },
+  {
+    "asset_id": "moca.naming.lion.color.v1",
+    "filename": "lion.webp",
+    "target_path": "moca-experimental/naming/lion.webp",
+    "width": 1400,
+    "height": 1050,
+    "format": "webp",
+    "purpose": "تصویر محرک",
+    "generation_prompt": null,
+    "clinical_status": "nonclinical",
+    "status": "AVAILABLE",
+    "content_hash": "9fa9c27c4b1403e126792ac62b77e4e78076cec9f962c62dcdd35d44f8a40f21"
+  },
+  {
+    "asset_id": "moca.naming.rhinoceros.color.v1",
+    "filename": "rhinoceros.webp",
+    "target_path": "moca-experimental/naming/rhinoceros.webp",
+    "width": 1400,
+    "height": 1050,
+    "format": "webp",
+    "purpose": "تصویر محرک",
+    "generation_prompt": null,
+    "clinical_status": "nonclinical",
+    "status": "AVAILABLE",
+    "content_hash": "780107217379c22bdc2c95bbd64dd53d46d2fd93965b3a6b11dd242bf292fb9c"
+  },
+  {
+    "asset_id": "moca.naming.camel.color.v1",
+    "filename": "camel.webp",
+    "target_path": "moca-experimental/naming/camel.webp",
+    "width": 1400,
+    "height": 1050,
+    "format": "webp",
+    "purpose": "تصویر محرک",
+    "generation_prompt": null,
+    "clinical_status": "nonclinical",
+    "status": "AVAILABLE",
+    "content_hash": "7fed7f1f53b3ceea1b5054b8ea0ceeb1e657239f7c8c96f72297238a620da005"
+  },
+  {
+    "asset_id": "moca.visuospatial.cube.v1",
+    "filename": "moca-cube.svg",
+    "target_path": "moca-experimental/visuospatial/moca-cube.svg",
+    "width": 1024,
+    "height": 1024,
+    "format": "svg",
+    "purpose": "مکعب مرجع برای کپی‌کردن",
+    "generation_prompt": null,
+    "clinical_status": "nonclinical",
+    "status": "AVAILABLE",
+    "content_hash": "f1b643703ec2fc6a8a3da9fe773afcf8ef372d20af3a8bb374f1279aba6da595"
+  },
+  {
+    "asset_id": "moca.visuospatial.cube.png.v1",
+    "filename": "moca-cube.webp",
+    "target_path": "moca-experimental/visuospatial/moca-cube.webp",
+    "width": 1024,
+    "height": 1024,
+    "format": "webp",
+    "purpose": "مکعب مرجع برای کپی‌کردن",
+    "generation_prompt": null,
+    "clinical_status": "nonclinical",
+    "status": "AVAILABLE",
+    "content_hash": "29c960a0eef49d0ecedfa837fdca75427015d3fa455952d059f32d1bcb3cce2b"
   }
 ]

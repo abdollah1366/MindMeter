@@ -3,6 +3,7 @@
 import MocaDrawingCanvas from "../MocaDrawingCanvas";
 import MocaPointConnection from "../MocaPointConnection";
 import MocaStimulusRenderer from "../MocaStimulusRenderer";
+import MocaStimulusImage from "../MocaStimulusImage";
 import type { MocaDomainTaskProps } from "./task-types";
 
 /**
@@ -10,16 +11,32 @@ import type { MocaDomainTaskProps } from "./task-types";
  * در حالت نمایشی اصلاح نقاشی طبق پروتکل مجاز نیست (بدون پاک‌کن/برگشت/پاک‌همه)
  * تا رفتار پروتکل‌محور از همین ابتدا در رابط دیده شود؛ تمرین در صفحه‌ی تمرین مجاز است.
  */
-export default function VisuospatialTask({ asset, onComplete }: MocaDomainTaskProps) {
+export default function VisuospatialTask({ asset, itemKey, sessionId, onComplete }: MocaDomainTaskProps) {
   if (asset.kind === "drawing") {
+    const isCubeCopy = itemKey === "cube-copy";
     return (
-      <MocaDrawingCanvas
-        instruction={asset.textFa}
-        allowErase={false}
-        allowUndo={false}
-        allowClear={false}
-        onCapture={(drawing) => onComplete({ answered: true, drawing })}
-      />
+      <div className="space-y-4">
+        {isCubeCopy && sessionId && (
+          <div className="mx-auto max-w-md rounded-2xl bg-white p-2">
+            <MocaStimulusImage token="cube1" sessionId={sessionId} />
+          </div>
+        )}
+        <MocaDrawingCanvas
+          instruction={asset.textFa}
+          allowErase={false}
+          allowUndo={false}
+          allowClear={false}
+          onCapture={(drawing) =>
+            onComplete({
+              answered: true,
+              drawing,
+              ...(isCubeCopy
+                ? { stimulus: { assetIds: ["moca.visuospatial.cube.v1"], presentationMode: "reference-above-canvas", stimulusVersion: "v1" } }
+                : {}),
+            })
+          }
+        />
+      </div>
     );
   }
   if (asset.kind === "point-connection") {

@@ -38,9 +38,12 @@ function domainLabel(domain: MocaDomainKey): string {
 export default function MocaExecutionScreen({
   assets,
   onFinish,
+  sessionId,
 }: {
   assets: MocaStimulusAsset[];
   onFinish: (summary: MocaExecutionSummary) => void;
+  /** جلسه واقعی (فاز ۱۰): محرک‌های آزمایشی فقط با جلسه از مسیر امن می‌آیند. */
+  sessionId?: string | null;
 }) {
   const [index, setIndex] = useState(0);
   const [flash, setFlash] = useState(false);
@@ -142,6 +145,7 @@ export default function MocaExecutionScreen({
         domain={domain}
         itemKey={asset.itemKey ?? asset.stimulusId}
         asset={asset}
+        sessionId={sessionId ?? null}
         onComplete={advance}
         onTechnicalFailure={handleTechnicalFailure}
       />

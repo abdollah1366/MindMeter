@@ -22,6 +22,7 @@ type ExecutionResultInput = {
   drawing?: unknown;
   attentionTrace?: unknown;
   pointOrder?: unknown;
+  stimulus?: unknown;
 };
 
 function trimmed(form: FormData, key: string, max = 500) {
@@ -106,6 +107,16 @@ export async function saveMocaExecutionResultsAction(form: FormData) {
         verbalRecords: Array.isArray(result.verbalRecords) ? result.verbalRecords : [],
         attentionTrace: result.attentionTrace ?? null,
         pointOrder: Array.isArray(result.pointOrder) ? result.pointOrder : null,
+        stimulus:
+          result.stimulus && typeof result.stimulus === "object"
+            ? {
+                assetIds: Array.isArray((result.stimulus as { assetIds?: unknown }).assetIds)
+                  ? (result.stimulus as { assetIds: string[] }).assetIds.slice(0, 8)
+                  : [],
+                presentationMode: String((result.stimulus as { presentationMode?: unknown }).presentationMode ?? "").slice(0, 40) || null,
+                stimulusVersion: String((result.stimulus as { stimulusVersion?: unknown }).stimulusVersion ?? "").slice(0, 40) || null,
+              }
+            : null,
       };
       const upserted = await tx.mocaResponse.upsert({
         where: { sessionId_itemKey: { sessionId, itemKey } },
