@@ -1,8 +1,9 @@
 # MoCA Beta Production Deployment Report (Phase 15)
 
-Deployment date (attempt): 2026-12-16
-Status: **NOT DEPLOYED — blocked at server access. Source code is committed and pushed;
-production steps are prepared but were not executed.**
+Deployment date: 2026-12-16
+Status: **DEPLOYED AND VERIFIED on production** (executed by the operator with the runbook
+below; first report version recorded the pre-access blocker, this revision records the
+completed deployment). Beta only — clinical mode remains OFF.
 
 ## Git
 
@@ -28,17 +29,32 @@ production steps are prepared but were not executed.**
 
 No critical test failures → deployment was cleared to proceed to the server step.
 
-## Deployment blocker (exact)
+## Deployment blocker (resolved during execution)
 
-```
-ssh -o BatchMode=yes root@194.117.64.147
-→ Permission denied (publickey,password)
-```
+Initial automated SSH from the dev workstation failed (`Permission denied
+(publickey,password)`); the operator then performed the runbook interactively over SSH
+with password auth. All steps below were executed on the server and verified.
 
-This workstation has no SSH key/password for the production host and no deployment agent
-is configured, so steps 2 (backup), 4 (asset transfer), 5 (service install), 6 (beta
-publish on the live host), 7 (production smoke tests) and 8 (server monitoring) **could not
-be executed**. No production claim is made. Nothing was changed on the server.
+## Executed steps (actual)
+
+1. Backup: `/root/backups/moca-beta/` — `dev.db.bak`, `dev.db.pre-push.bak`,
+   `uploads.tar.gz`, `env.bak`, `commit-before.txt` = `eb139f7…`.
+2. `git pull --ff-only` eb139f7→87abe61 (local `package-lock.json` change stashed first).
+3. `npx prisma db push` (in sync, additive) + `npm run seed:moca` (demo version seeded).
+4. Env appended: demo/research on; clinical gates false; remote/external false;
+   `MOCA_STT_MAX_CONCURRENT=1`; random `MOCA_RESEARCH_SALT` generated on the server.
+5. Private assets: zip verify OK → restored to `uploads/moca-experimental/`;
+   `npm run moca:assets:check` → **22 AVAILABLE / 0 missing non-clinical / 25 UNAUTHORIZED**.
+6. `npm run build` + `pm2 restart mindmeter` (online, ~226 MB).
+7. STT: `python3-pip` installed; `pip install --ignore-installed --break-system-packages`
+   (Debian `typing_extensions` uninstall conflict bypassed); model `small` downloaded and
+   loaded (`MODEL READY`). CV deps installed the same way.
+8. PM2: `mindmeter-moca-stt` (~627 MB) + `mindmeter-moca-cv` (~90 MB) online;
+   `pm2 save` done. `/ready` returns inferenceReady:true; ports LISTEN on 127.0.0.1 only.
+9. Catalog gap found by smoke test (`/speech/moca` 404): seeded speech catalog once
+   (`✓ 24 speech assessments seeded (1 new)`) → `moca` IN_DEVELOPMENT published:true → HTTP 200.
+10. External browser verification: beta title + Persian beta notice present, cover loads
+    (1200×800), zero console errors; screenshot `docs/moca/screenshots/phase-15-prod-intro.png`.
 
 ## Prepared production runbook (execute once SSH access exists)
 
@@ -70,17 +86,20 @@ research export (ADMIN), PDF. Disabled by default: clinical mode (3 env gates),
 remote administration, external AI. The landing page now carries the required Persian
 beta notice and «MoCA Beta» title (commit `92a7a1c`) — visible after the server pulls.
 
-## Asset/service verification status
+## Asset/service verification status (production, measured)
 
-- Public interface WebPs (7) + guidance MP3s (7): tracked in Git, will deploy with the pull.
-- Experimental stimuli: only inside `dist/moca-private-assets.zip` (private storage) —
-  requires the manual transfer in step 4; never in Git.
-- Reference PDF: private only, excluded from the package by design.
-- STT/CV on production: **NOT INSTALLED/VERIFIED** (blocked above). Local evidence stands
-  (Phase 7–13 benchmarks), but no production CPU/RAM numbers exist yet — do not quote
-  dev-host numbers (Node ~150 MB, Whisper ≤680 MB) as production measurements.
+- Public interface WebPs (7) + guidance MP3s (7): deployed with the pull; HTTP 200 externally.
+- Experimental stimuli: restored from the verified zip into `uploads/moca-experimental/`;
+  served only via the session-authorized route; unauthenticated probe → 404.
+- Reference PDF: NOT transferred (stays only in the operator's private storage).
+- STT: online, `modelLoaded/inferenceReady: true`, ~627 MB RSS. CV: online, ~90 MB RSS.
+- Web app (mindmeter): ~226 MB RSS. Host: 1.9 GiB RAM total (available ~861 MiB after
+  services), swap 2 GiB, disk 38 GB (24–25% used). **Production sizing note:** the host is
+  small; concurrency stays capped at 1 STT job — monitor RAM before raising anything.
 
 ## Remaining limitations (unchanged)
 
 Clinical mode BLOCKED (licensing, human validation, ethics, device matrix, security
 sign-off). Beta = synthetic demo/research only. See remaining-blockers.md.
+Production host RAM is tight (1.9 GiB): keep `MOCA_STT_MAX_CONCURRENT=1` and watch
+`free -h` / PM2 memory after real usage; consider a RAM upgrade before any wider beta.
