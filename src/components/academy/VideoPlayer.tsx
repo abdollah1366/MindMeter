@@ -9,7 +9,14 @@ export default function VideoPlayer({ url, title }: { url: string | null; title:
         // eslint-disable-next-line jsx-a11y/media-has-caption
         <video src={src.src} controls controlsList="nodownload" preload="metadata" className="h-full w-full" />
       ) : (
-        <iframe src={src.src} title={title} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen className="h-full w-full border-0" />
+        <iframe
+          src={src.src}
+          title={title}
+          allow="autoplay; fullscreen; picture-in-picture"
+          allowFullScreen
+          referrerPolicy="strict-origin-when-cross-origin"
+          className="h-full w-full border-0"
+        />
       )}
     </div>
   );

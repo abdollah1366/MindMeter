@@ -40,7 +40,11 @@ export function liveState(liveAt: Date | null, now = Date.now()): "none" | "upco
   return "past";
 }
 
-export type VideoSource = { type: "file"; src: string } | { type: "embed"; src: string } | null;
+export type VideoSource =
+  | { type: "file"; src: string }
+  | { type: "embed"; src: string }
+  | { type: "arvan"; src: string }
+  | null;
 
 /** تبدیل لینک ویدیو به منبع پخش. فقط لینک‌های https (یا مسیر محلی) پذیرفته می‌شوند. */
 export function videoSource(url: string | null | undefined): VideoSource {
@@ -65,6 +69,15 @@ export function videoSource(url: string | null | undefined): VideoSource {
     if (id && /^[\w-]{6,20}$/.test(id)) return { type: "embed", src: `https://www.youtube-nocookie.com/embed/${id}` };
   }
   if (/\.(mp4|webm|m3u8|ogg)$/i.test(parsed.pathname)) return { type: "file", src: u };
+  // ArvanCloud player page (player.arvancloud.ir/index.html?config=…/origin_config.json):
+  // embed as-is; the config controls playback and the player exposes no download button.
+  if (host === "player.arvancloud.ir" && parsed.pathname.endsWith("index.html")) {
+    const config = parsed.searchParams.get("config") ?? "";
+    if (/^https:\/\//i.test(config) && /origin_config\.json($|\?)/i.test(config)) {
+      return { type: "arvan", src: u };
+    }
+    return null;
+  }
   return null;
 }
 

@@ -118,7 +118,7 @@ export async function saveLesson(_: FormState, form: FormData): Promise<FormStat
   if (!LESSON_KIND[kind]) return { error: "نوع درس معتبر نیست." };
   if (!Number.isInteger(durationMin) || durationMin < 0 || durationMin > 1000) return { error: "مدت درس معتبر نیست." };
   if (kind === "VIDEO" && !videoUrl) return { error: "برای درس ویدیویی لینک ویدیو لازم است." };
-  if (videoUrl && !isValidVideoUrl(videoUrl)) return { error: "لینک ویدیو پشتیبانی نمی‌شود. لینک https فایل mp4/m3u8 یا صفحه‌ی آپارات/یوتیوب وارد کنید." };
+  if (videoUrl && !isValidVideoUrl(videoUrl)) return { error: "لینک ویدیو پشتیبانی نمی‌شود. لینک https فایل mp4/m3u8، صفحه‌ی آپارات/یوتیوب، یا لینک پخش آروان‌کلود (player.arvancloud.ir) وارد کنید." };
   if (liveUrl && !/^https:\/\/\S+$/.test(liveUrl)) return { error: "لینک کلاس زنده باید با https شروع شود." };
   const liveAt = liveRaw ? parseTehranDateTime(liveRaw) : null;
   if (liveRaw && !liveAt) return { error: "زمان کلاس را به شکل ۱۴۰۵/۰۸/۲۰ ۱۸:۳۰ وارد کنید." };

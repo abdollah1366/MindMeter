@@ -41,7 +41,7 @@ export default function LessonFields({ courseId, lesson }: { courseId: string; l
       </div>
       <label>
         <span className="text-xs text-slate-600">لینک ویدیو (برای درس ویدیویی یا ضبط کلاس زنده)</span>
-        <input name="videoUrl" dir="ltr" defaultValue={lesson.videoUrl ?? ""} placeholder="https://www.aparat.com/v/xxxx یا https://.../lesson1.mp4" className={inputCls} />
+        <input name="videoUrl" dir="ltr" defaultValue={lesson.videoUrl ?? ""} placeholder="https://player.arvancloud.ir/index.html?config=... یا https://www.aparat.com/v/xxxx" className={inputCls} />
       </label>
       <div className="grid gap-3 sm:grid-cols-2">
         <label>
