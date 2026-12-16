@@ -62,7 +62,10 @@ export default async function MocaPage() {
             <span className="rounded-full bg-white/15 px-3 py-1">{MOCHA_ESTIMATED_MINUTES}</span>
           </div>
           <h1 className="mt-4 text-2xl font-extrabold leading-relaxed sm:text-3xl">ارزیابی شناختی مونترال (MoCA)</h1>
-          <p className="mt-1 text-xl font-bold text-brand-100">غربالگری هوشمند عملکردهای شناختی</p>
+          <p className="mt-1 text-xl font-bold text-brand-100">آزمون هوشمند شناختی مونترال — MoCA Beta</p>
+          <p className="mt-2 rounded-xl bg-amber-400/20 px-3 py-2 text-base font-bold leading-8 text-amber-50 ring-1 ring-amber-200/40">
+            این نسخه آزمایشی نرم‌افزار است و هنوز اعتبارسنجی بالینی کامل نشده است. نتایج آن نباید مبنای تشخیص یا تصمیم‌گیری درمانی قرار گیرند.
+          </p>
           <p dir="ltr" className="mt-1 text-left text-sm text-brand-100/80">
             Montreal Cognitive Assessment (MoCA) — {MOCHA_CLINICAL_CLASSIFICATION}
           </p>
