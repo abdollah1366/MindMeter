@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requireAdminModule } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import StateForm from "@/components/academy/StateForm";
 import { inputCls } from "@/components/academy/CourseFields";
@@ -9,6 +10,7 @@ import { toPersianDigits } from "@/lib/scoring";
 export const metadata: Metadata = { title: "کدهای تخفیف" };
 
 export default async function CouponsPage() {
+  await requireAdminModule("coupons");
   const [coupons, courses] = await Promise.all([
     db.coupon.findMany({ include: { course: { select: { title: true } } }, orderBy: { createdAt: "desc" } }),
     db.course.findMany({ select: { id: true, title: true }, orderBy: { createdAt: "desc" } }),

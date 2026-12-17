@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import CourseManager from "@/components/academy/CourseManager";
+import { requireAdminModule } from "@/lib/auth/guards";
 
 export const metadata: Metadata = { title: "مدیریت دوره" };
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> };
 
 export default async function AdminCourse({ params, searchParams }: Props) {
+  await requireAdminModule("courses");
   const { id } = await params;
   const { error } = await searchParams;
   return (

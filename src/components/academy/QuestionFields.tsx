@@ -2,10 +2,11 @@ import { inputCls } from "./CourseFields";
 
 type Q = { id?: string; text: string; options: string[]; answer: number };
 
-export default function QuestionFields({ courseId, q }: { courseId: string; q: Q }) {
+export default function QuestionFields({ courseId, q, lessonId }: { courseId: string; q: Q; lessonId?: string }) {
   return (
     <>
       <input type="hidden" name="courseId" value={courseId} />
+      {lessonId && <input type="hidden" name="lessonId" value={lessonId} />}
       {q.id && <input type="hidden" name="id" value={q.id} />}
       <label>
         <span className="text-xs text-slate-600">متن سؤال</span>

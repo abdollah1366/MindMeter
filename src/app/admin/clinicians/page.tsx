@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requireAdminModule } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { CLINICIAN_KIND, CLINICIAN_STATUS, displayName } from "@/lib/clinicians";
 import { formatJalali } from "@/lib/jalali";
@@ -11,6 +12,7 @@ export const metadata: Metadata = { title: "متخصصان" };
 const ORDER: Record<string, number> = { PENDING: 0, APPROVED: 1, REJECTED: 2 };
 
 export default async function AdminClinicians() {
+  await requireAdminModule("clinicians");
   const list = (await db.clinicianProfile.findMany({ include: { user: { include: { uploads: { where: { kind: "DOCUMENT" }, orderBy: { createdAt: "desc" } } } }, _count: { select: { grants: true } } } })).sort(
     (a, b) => ORDER[a.status] - ORDER[b.status] || b.createdAt.getTime() - a.createdAt.getTime(),
   );

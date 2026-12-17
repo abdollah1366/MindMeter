@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requireAdminModule } from "@/lib/auth/guards";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { tests, licensedLoadErrors } from "@/data/tests";
@@ -28,6 +29,7 @@ function Toggle({ slug, field, on }: { slug: string; field: "enabled" | "feature
 }
 
 export default async function AdminTests() {
+  await requireAdminModule("tests");
   const [settings, counts, revenue] = await Promise.all([
     getTestSettingsMap(),
     db.testResult.groupBy({ by: ["testSlug"], _count: { _all: true } }),

@@ -22,8 +22,10 @@ model User {
   phone       String?   @unique
   /// زمان تأیید مالکیت شماره با کد پیامکی؛ برای امکانات پیشرفته لازم است
   phoneVerifiedAt DateTime?
-  /// PATIENT | PSYCHOLOGIST | PHYSICIAN | ADMIN
+  /// PATIENT | PSYCHOLOGIST | PHYSICIAN | SECRETARY | ADMIN
   role        String    @default("PATIENT")
+  /// مجوزهای ریزدانه‌ی پنل مدیریت برای منشی (JSON آرایه‌ای از کلید ماژول‌ها)؛ null = همه‌ی ماژول‌ها (فقط ادمین کامل)
+  adminPermissions String?
   firstName   String?
   lastName    String?
   nationalId  String?   @unique /// کد ملی ۱۰ رقمی
@@ -523,6 +525,8 @@ model Course {
   passingScore Int               @default(70)
   /// رنگ جلد: brand | calm | warm | rose | sky
   theme        String            @default("brand")
+  /// عکس کاور دوره (مسیر /api/files/<uploadId> یا لینک https)؛ خالی یعنی جلد گرافیکی پیش‌فرض
+  coverImage   String?
   publishedAt  DateTime?
   createdAt    DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
@@ -557,6 +561,8 @@ model Lesson {
   createdAt    DateTime         @default(now())
 
   progress LessonProgress[]
+  questions LessonQuestion[]
+  quizAttempts LessonQuizAttempt[]
 
   @@index([courseId, order])
 }
@@ -579,6 +585,7 @@ model Enrollment {
 
   progress     LessonProgress[]
   attempts     QuizAttempt[]
+  lessonAttempts LessonQuizAttempt[]
   payments     Payment[]
   certificate  Certificate?
 
@@ -595,6 +602,38 @@ model LessonProgress {
   completedAt  DateTime   @default(now())
 
   @@unique([enrollmentId, lessonId])
+}
+
+/// سؤال آزمون یک درس (چهارگزینه‌ای) — دانشجو پس از خواندن درس به آن پاسخ می‌دهد؛
+/// تکمیل درس منوط به قبولی در آزمون درس است (اگر برای درس سؤالی تعریف شده باشد).
+model LessonQuestion {
+  id        String   @id @default(cuid())
+  lessonId  String
+  lesson    Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  order     Int      @default(0)
+  text      String
+  /// گزینه‌ها به صورت JSON: ["...", "..."]
+  options   String
+  /// اندیس گزینه‌ی درست (از ۰)
+  answer    Int
+  createdAt DateTime @default(now())
+
+  @@index([lessonId, order])
+}
+
+/// هر بار شرکت در آزمون یک درس
+model LessonQuizAttempt {
+  id           String   @id @default(cuid())
+  lessonId     String
+  lesson       Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  enrollmentId String
+  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  answers      String
+  score        Int
+  passed       Boolean
+  createdAt    DateTime @default(now())
+
+  @@index([enrollmentId, lessonId, createdAt])
 }
 
 /// سؤال آزمون پایان دوره (چهارگزینه‌ای)

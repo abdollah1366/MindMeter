@@ -14,10 +14,15 @@ export function instructorLabel(course: { instructor: { title: string; user: { f
   return course.instructor ? `${course.instructor.title} ${displayName(course.instructor.user)}` : "تیم آموزشی مایندمتر";
 }
 
-/** ادمین یا مدرس همین دوره */
+/** ادمین (کامل یا دارای ماژول آکادمی)، منشیِ دارای ماژول آکادمی، یا مدرس همین دوره */
 export async function canManageCourse(user: MaybeUser, course: { instructorId: string | null }) {
   if (!user) return false;
-  if (user.role === "ADMIN") return true;
+  if (user.role === "ADMIN" || user.role === "SECRETARY") {
+    const full = await db.user.findUnique({ where: { id: user.id }, select: { adminPermissions: true } });
+    const { canAccessAdminModule } = await import("./auth/permissions");
+    if (canAccessAdminModule({ role: user.role, adminPermissions: full?.adminPermissions }, "courses")) return true;
+    if (user.role === "SECRETARY") return false;
+  }
   if (!course.instructorId) return false;
   const p = await db.clinicianProfile.findUnique({ where: { userId: user.id } });
   return Boolean(p && p.status === "APPROVED" && p.id === course.instructorId);
@@ -107,6 +112,7 @@ export async function courseCards(where: Prisma.CourseWhereInput = { status: "PU
     title: c.title,
     summary: c.summary,
     theme: c.theme,
+    coverImage: c.coverImage,
     level: c.level,
     price: c.price,
     status: c.status,
@@ -140,7 +146,7 @@ export async function loadClassroom(slug: string, user: MaybeUser) {
     where: { slug: decodeURIComponent(slug) },
     include: {
       instructor: { include: { user: true } },
-      lessons: { orderBy: [{ order: "asc" }, { createdAt: "asc" }] },
+      lessons: { orderBy: [{ order: "asc" }, { createdAt: "asc" }], include: { questions: { orderBy: { order: "asc" } } } },
       questions: { orderBy: { order: "asc" } },
     },
   });

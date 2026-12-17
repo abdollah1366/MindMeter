@@ -2,11 +2,13 @@ import "server-only";
 import { notFound, redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "./session";
+import { canAccessAdminModule, type AdminModuleKey } from "./permissions";
 
 export const ROLES = {
   PATIENT: "مراجع",
   PSYCHOLOGIST: "روانشناس",
   PHYSICIAN: "پزشک",
+  SECRETARY: "منشی",
   ADMIN: "ادمین",
 } as const;
 export type Role = keyof typeof ROLES;
@@ -44,6 +46,17 @@ export async function requireVerifiedPhone(next: string) {
   if (!user.phone || !user.phoneVerifiedAt) {
     redirect(`/profile?verify=1&next=${encodeURIComponent(next)}`);
   }
+  return user;
+}
+
+/**
+ * دسترسی به یک ماژول پنل مدیریت؛ منشی فقط ماژول‌های اعطاشده را می‌بیند.
+ * بدون مشخص‌کردن ماژول، رفتار requireAdmin حفظ می‌شود (فقط ادمین کامل).
+ */
+export async function requireAdminModule(module: AdminModuleKey, next = "/admin") {
+  const user = await getCurrentUser();
+  if (!user) redirect(`/login?next=${encodeURIComponent(next)}`);
+  if (!canAccessAdminModule(user, module)) notFound();
   return user;
 }
 

@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth/guards";
+import { requireAdminModule } from "@/lib/auth/guards";
 import { audit } from "@/lib/audit";
 import { validateMocaContentManifest, type MocaContentManifest } from "@/lib/moca/content";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -28,7 +28,7 @@ function back(params: Record<string, string> = {}): never {
  * مجوز AUTHORIZED و ارجاع مجوز فعال نمی‌شود.
  */
 export async function importMocaContentAction(form: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("moca");
   const raw = trimmed(form, "manifestJson", 400_000);
   const licenseReference = trimmed(form, "licenseReference", 200);
   const activate = form.get("activate") === "on";
@@ -121,7 +121,7 @@ export async function importMocaContentAction(form: FormData) {
 }
 
 export async function setActiveMocaVersionAction(form: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("moca");
   const versionId = trimmed(form, "versionId", 80);
   const version = await db.mocaAssessmentVersion.findUnique({ where: { id: versionId }, select: { id: true, contentVersion: true } });
   if (!version) back({ error: "نسخه‌ی محتوا یافت نشد." });
@@ -141,7 +141,7 @@ export async function setActiveMocaVersionAction(form: FormData) {
  * بایت‌های واقعی فایل سنجیده می‌شود. همه‌ی آپلودها ممیزی می‌شوند.
  */
 export async function uploadMocaMediaAssetAction(form: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("moca");
   const assetId = trimmed(form, "assetId", 140);
   const licenseReference = trimmed(form, "licenseReference", 200);
   const entry = ALL_MULTIMEDIA_ENTRIES.find((candidate) => candidate.assetId === assetId);

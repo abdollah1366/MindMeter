@@ -154,6 +154,13 @@ import {
 import { SUPPLIED_CUBE_ASSET } from "../src/lib/moca/multimedia";
 import { buildCognitiveMetrics, drawingMetrics, speechRateWpm, maxRepeatedTokenRun } from "../src/lib/moca/cognitive-metrics";
 import { buildMemoryProfile } from "../src/lib/moca/memory-profile";
+import {
+  ADMIN_MODULES,
+  SECRETARY_DEFAULT_MODULES,
+  canAccessAdminModule,
+  parseAdminPermissions,
+  serializeAdminPermissions,
+} from "../src/lib/auth/permissions";
 import { BodyTooLargeError, readBodyWithLimit } from "../src/lib/moca/upload-guard";
 import { memoryTaskSchedule } from "../src/lib/moca/verbal-tasks";
 import { transcriptionJobKey } from "../src/lib/moca/stt";
@@ -2633,5 +2640,21 @@ describe("فاز ۶: شبیه‌سازی سناریوهای جامع A تا H", 
       start(c) { c.enqueue(new Uint8Array(100)); c.enqueue(new Uint8Array(100)); c.close(); },
     });
     await assert.rejects(readBodyWithLimit(big, 150), BodyTooLargeError);
+  });
+
+  it("فاز ۱۴: مجوزهای منشی — پیش‌فرض محدود، ادمین کامل بی‌تغییر", () => {
+    assert.equal(canAccessAdminModule({ role: "ADMIN", adminPermissions: null }, "payouts"), true);
+    assert.equal(canAccessAdminModule({ role: "ADMIN", adminPermissions: JSON.stringify(["users"]) }, "payouts"), false);
+    const secretary = { role: "SECRETARY", adminPermissions: serializeAdminPermissions(SECRETARY_DEFAULT_MODULES) };
+    assert.equal(canAccessAdminModule(secretary, "users"), true);
+    assert.equal(canAccessAdminModule(secretary, "courses"), true);
+    assert.equal(canAccessAdminModule(secretary, "payouts"), false);
+    assert.equal(canAccessAdminModule(secretary, "audit"), false);
+    assert.equal(canAccessAdminModule({ role: "SECRETARY", adminPermissions: null }, "users"), false);
+    assert.equal(canAccessAdminModule({ role: "PATIENT", adminPermissions: serializeAdminPermissions(["users"]) }, "users"), false);
+    assert.deepEqual(parseAdminPermissions(JSON.stringify(["users", "bogus", 42])), ["users"]);
+    assert.equal(parseAdminPermissions("not-json"), null);
+    assert.equal(serializeAdminPermissions(["bogus"]), null);
+    assert.ok(Object.keys(ADMIN_MODULES).length >= 15);
   });
 });

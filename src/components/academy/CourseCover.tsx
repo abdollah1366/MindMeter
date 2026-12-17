@@ -1,8 +1,16 @@
 import { themeOf } from "@/lib/academy";
 
-/** جلد گرافیکی دوره (بدون تصویر؛ گرادیان رنگ و حرف اول عنوان) */
-export default function CourseCover({ title, theme, className = "h-36" }: { title: string; theme: string; className?: string }) {
+/** جلد دوره: عکس واقعی کاور اگر باشد، وگرنه جلد گرافیکی رنگی */
+export default function CourseCover({ title, theme, coverImage, className = "h-36" }: { title: string; theme: string; coverImage?: string | null; className?: string }) {
   const t = themeOf(theme);
+  if (coverImage) {
+    return (
+      <div className={`relative overflow-hidden ${className}`}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={coverImage} alt={`کاور ${title}`} loading="lazy" className="h-full w-full object-cover" />
+      </div>
+    );
+  }
   return (
     <div className={`relative overflow-hidden bg-gradient-to-br ${t.cover} ${className}`}>
       <svg viewBox="0 0 200 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full opacity-25" aria-hidden>

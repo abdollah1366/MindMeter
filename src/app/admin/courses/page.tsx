@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requireAdminModule } from "@/lib/auth/guards";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { courseCards } from "@/lib/academy-server";
@@ -8,6 +9,7 @@ import { toPersianDigits } from "@/lib/scoring";
 export const metadata: Metadata = { title: "دوره‌های آکادمی" };
 
 export default async function AdminCourses() {
+  await requireAdminModule("courses");
   const [courses, students, sales] = await Promise.all([
     courseCards({}),
     db.enrollment.groupBy({ by: ["courseId"], where: { status: "ACTIVE" }, _count: { _all: true }, _sum: { price: true } }),

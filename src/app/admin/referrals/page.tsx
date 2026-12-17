@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requireAdminModule } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { CLINICIAN_KIND, displayName } from "@/lib/clinicians";
 import { REFERRAL_STATUS } from "@/lib/scheduling";
@@ -8,6 +9,7 @@ import { toPersianDigits } from "@/lib/scoring";
 export const metadata: Metadata = { title: "ارجاع‌ها" };
 
 export default async function AdminReferrals() {
+  await requireAdminModule("referrals");
   const referrals = await db.referral.findMany({
     include: { patient: true, fromClinician: { include: { user: true } }, toClinician: { include: { user: true } } },
     orderBy: { createdAt: "desc" },

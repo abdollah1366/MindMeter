@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requireAdminModule } from "@/lib/auth/guards";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { AUDIT_LABEL } from "@/lib/audit";
@@ -12,6 +13,7 @@ type Props = { searchParams: Promise<{ action?: string; patient?: string; page?:
 const PAGE = 50;
 
 export default async function AuditPage({ searchParams }: Props) {
+  await requireAdminModule("audit");
   const { action, patient, page: pageRaw } = await searchParams;
   const page = Math.max(1, Number(pageRaw) || 1);
   const where = { ...(action && AUDIT_LABEL[action] ? { action } : {}), ...(patient ? { patientId: patient } : {}) };

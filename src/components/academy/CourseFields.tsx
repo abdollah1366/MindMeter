@@ -11,6 +11,7 @@ type Course = {
   audience: string;
   level: string;
   theme: string;
+  coverImage?: string | null;
   price: number;
   status: string;
   instructorId: string | null;
@@ -71,7 +72,15 @@ export default function CourseFields({ course, isAdmin, instructors }: { course:
           </select>
         </label>
         <label>
-          <span className="text-sm text-slate-600">رنگ جلد</span>
+          <span className="text-sm text-slate-600">عکس کاور — آدرس تصویر (https یا /api/files/...)</span>
+          <input name="coverImage" dir="ltr" defaultValue={course.coverImage ?? ""} placeholder="https://.../cover.jpg" className={inputCls} />
+        </label>
+        <label>
+          <span className="text-sm text-slate-600">یا آپلود عکس کاور</span>
+          <input type="file" name="coverFile" accept="image/png,image/jpeg,image/webp" className={inputCls} />
+        </label>
+        <label>
+          <span className="text-sm text-slate-600">رنگ جلد (اگر عکس نباشد)</span>
           <select name="theme" defaultValue={course.theme} className={inputCls}>
             {Object.entries(COURSE_THEMES).map(([k, v]) => (
               <option key={k} value={k}>{v.label}</option>

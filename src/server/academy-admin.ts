@@ -4,7 +4,9 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
-import { requireAdmin } from "@/lib/auth/guards";
+import { requireAdminModule } from "@/lib/auth/guards";
+import { safeImageSrc } from "@/lib/blog";
+import { saveUpload } from "@/lib/uploads";
 import { canManageCourse } from "@/lib/academy-server";
 import { COURSE_LEVEL, COURSE_THEMES, LESSON_KIND, isValidVideoUrl } from "@/lib/academy";
 import { parseTehranDateTime } from "@/lib/academy-time";
@@ -18,7 +20,7 @@ const num = (form: FormData, k: string) => Number(toEnglishDigits(str(form, k)).
 
 /** مسیر پنل مدیریت دوره بسته به نقش */
 function manageBase(role: string) {
-  return role === "ADMIN" ? "/admin/courses" : "/panel/courses";
+  return role === "ADMIN" || role === "SECRETARY" ? "/admin/courses" : "/panel/courses";
 }
 
 async function managerOf(courseId: string) {
@@ -41,7 +43,7 @@ export async function saveCourse(_: FormState, form: FormData): Promise<FormStat
   const id = str(form, "id");
   const user = await getCurrentUser();
   if (!user) return { error: "ابتدا وارد شوید." };
-  const isAdmin = user.role === "ADMIN";
+  const isAdmin = user.role === "ADMIN" && !(await db.user.findUnique({ where: { id: user.id }, select: { adminPermissions: true } }))?.adminPermissions;
   const existing = id ? await db.course.findUnique({ where: { id } }) : null;
   if (id && (!existing || !(await canManageCourse(user, existing)))) return { error: "دسترسی ندارید." };
   if (!id && !isAdmin) return { error: "فقط ادمین می‌تواند دوره‌ی جدید بسازد." };
@@ -60,6 +62,16 @@ export async function saveCourse(_: FormState, form: FormData): Promise<FormStat
   if (!Number.isInteger(passingScore) || passingScore < 0 || passingScore > 100) return { error: "حد نصاب قبولی باید بین ۰ تا ۱۰۰ باشد." };
   if (await db.course.findFirst({ where: { slug, NOT: id ? { id } : undefined } })) return { error: "این نامک قبلاً استفاده شده است." };
 
+  const coverImageRaw = str(form, "coverImage");
+  let coverImage = coverImageRaw ? safeImageSrc(coverImageRaw) : null;
+  if (coverImageRaw && !coverImage) return { error: "آدرس عکس کاور معتبر نیست." };
+  const coverFile = form.get("coverFile");
+  if (coverFile instanceof File && coverFile.size > 0) {
+    const saved = await saveUpload({ ownerId: user.id, kind: "BLOG_IMAGE", file: coverFile, allowPdf: false, maxMb: 5 });
+    if ("error" in saved) return { error: saved.error };
+    coverImage = `/api/files/${saved.upload.id}`;
+  }
+
   const data: Record<string, unknown> = {
     title,
     slug,
@@ -70,6 +82,7 @@ export async function saveCourse(_: FormState, form: FormData): Promise<FormStat
     theme,
     passingScore,
     certificate: form.get("certificate") === "on",
+    coverImage,
   };
 
   if (isAdmin) {
@@ -93,7 +106,7 @@ export async function saveCourse(_: FormState, form: FormData): Promise<FormStat
 }
 
 export async function deleteCourse(form: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("courses");
   const id = str(form, "id");
   const paid = await db.enrollment.count({ where: { courseId: id, status: "ACTIVE" } });
   if (paid > 0) redirect(`/admin/courses/${id}?error=has-students`);
@@ -191,7 +204,7 @@ export async function deleteQuestion(form: FormData) {
 
 /** ثبت‌نام دستی یک کاربر (مثلاً پرداخت حضوری) توسط ادمین */
 export async function enrollManually(_: FormState, form: FormData): Promise<FormState> {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("courses");
   const courseId = str(form, "courseId");
   const phone = normalizeIranMobile(str(form, "phone"));
   if (!phone) return { error: "شماره موبایل معتبر نیست." };
@@ -209,7 +222,7 @@ export async function enrollManually(_: FormState, form: FormData): Promise<Form
 
 /** کد تخفیف */
 export async function saveCoupon(_: FormState, form: FormData): Promise<FormState> {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("courses");
   const code = str(form, "code").toUpperCase();
   const percent = num(form, "percent");
   const maxUsesRaw = str(form, "maxUses");
@@ -230,16 +243,55 @@ export async function saveCoupon(_: FormState, form: FormData): Promise<FormStat
 }
 
 export async function toggleCoupon(form: FormData) {
-  await requireAdmin();
+  await requireAdminModule("courses");
   const id = str(form, "id");
   const c = await db.coupon.findUnique({ where: { id } });
   if (c) await db.coupon.update({ where: { id }, data: { active: !c.active } });
   revalidatePath("/admin/coupons");
 }
 
+function parseQuestionData(form: FormData) {
+  const text = str(form, "text");
+  const options = [0, 1, 2, 3].map((i) => str(form, `opt${i}`)).filter(Boolean);
+  const answer = num(form, "answer");
+  if (text.length < 5) return { error: "متن سؤال را بنویسید." } as const;
+  if (options.length < 2) return { error: "حداقل دو گزینه لازم است." } as const;
+  if (new Set(options).size !== options.length) return { error: "گزینه‌ها نباید تکراری باشند." } as const;
+  if (!Number.isInteger(answer) || answer < 0 || answer >= options.length) return { error: "گزینه‌ی درست را از میان گزینه‌های پرشده انتخاب کنید." } as const;
+  return { data: { text, options: JSON.stringify(options), answer } } as const;
+}
+
+/** سؤال آزمون یک درس (قبولی در آن شرط تکمیل درس است) */
+export async function saveLessonQuestion(_: FormState, form: FormData): Promise<FormState> {
+  const m = await managerOf(str(form, "courseId"));
+  if (!m) return { error: "دسترسی ندارید." };
+  const id = str(form, "id");
+  const lessonId = str(form, "lessonId");
+  const lesson = await db.lesson.findUnique({ where: { id: lessonId }, select: { id: true, courseId: true } });
+  if (!lesson || lesson.courseId !== m.course.id) return { error: "درس پیدا نشد." };
+  const parsed = parseQuestionData(form);
+  if ("error" in parsed) return { error: parsed.error };
+  if (id) {
+    await db.lessonQuestion.updateMany({ where: { id, lessonId }, data: parsed.data });
+  } else {
+    const last = await db.lessonQuestion.findFirst({ where: { lessonId }, orderBy: { order: "desc" } });
+    await db.lessonQuestion.create({ data: { ...parsed.data, lessonId, order: (last?.order ?? 0) + 1 } });
+  }
+  refresh(m.course.slug, m.course.id);
+  if (!id) redirect(`${manageBase(m.user.role)}/${m.course.id}#lessons`);
+  return { ok: true };
+}
+
+export async function deleteLessonQuestion(form: FormData) {
+  const m = await managerOf(str(form, "courseId"));
+  if (!m) return;
+  await db.lessonQuestion.deleteMany({ where: { id: str(form, "id"), lesson: { courseId: m.course.id } } });
+  refresh(m.course.slug, m.course.id);
+}
+
 /** ابطال یا بازگرداندن گواهی */
 export async function toggleCertificate(form: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("courses");
   const id = str(form, "id");
   const c = await db.certificate.findUnique({ where: { id } });
   if (!c) return;

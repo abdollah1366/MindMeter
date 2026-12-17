@@ -16,6 +16,8 @@ import {
   moveLesson,
   saveQuestion,
   deleteQuestion,
+  saveLessonQuestion,
+  deleteLessonQuestion,
   deleteCourse,
   enrollManually,
   toggleCertificate,
@@ -28,7 +30,7 @@ export default async function CourseManager({ courseId, isAdmin, error }: { cour
   const course = await db.course.findUnique({
     where: { id: courseId },
     include: {
-      lessons: { orderBy: [{ order: "asc" }, { createdAt: "asc" }] },
+      lessons: { orderBy: [{ order: "asc" }, { createdAt: "asc" }], include: { questions: { orderBy: { order: "asc" } } } },
       questions: { orderBy: { order: "asc" } },
       enrollments: { include: { user: true, certificate: true, _count: { select: { progress: true } } }, orderBy: { createdAt: "desc" } },
     },
@@ -103,6 +105,28 @@ export default async function CourseManager({ courseId, isAdmin, error }: { cour
                   <StateForm action={saveLesson} className="grid gap-3">
                     <LessonFields courseId={course.id} lesson={l} />
                   </StateForm>
+                  <div className="mt-4 border-t border-slate-100 pt-3">
+                    <p className="text-sm font-bold">آزمون این درس ({toPersianDigits(l.questions.length)} سؤال)</p>
+                    <p className="mt-1 text-xs text-slate-400">دانشجو برای تکمیل درس باید در این آزمون قبول شود (حداقل قبولی ۷۰٪).</p>
+                    <ol className="mt-2 space-y-1.5">
+                      {l.questions.map((q, qi) => (
+                        <li key={q.id} className="rounded-xl border border-slate-100 p-3">
+                          <p className="text-sm font-bold">{toPersianDigits(qi + 1)}. {q.text} <span className="text-xs font-normal text-emerald-600">(پاسخ درست مشخص شده)</span></p>
+                          <StateForm action={saveLessonQuestion} className="mt-2 grid gap-2">
+                            <QuestionFields courseId={course.id} q={{ id: q.id, text: q.text, options: JSON.parse(q.options) as string[], answer: q.answer }} lessonId={l.id} />
+                          </StateForm>
+                          <form action={deleteLessonQuestion} className="mt-2">
+                            <input type="hidden" name="courseId" value={course.id} />
+                            <input type="hidden" name="id" value={q.id} />
+                            <button className={smallBtn + " text-rose-600"}>حذف سؤال درس</button>
+                          </form>
+                        </li>
+                      ))}
+                    </ol>
+                    <StateForm action={saveLessonQuestion} className="mt-2 grid gap-2" submit="افزودن سؤال به این درس">
+                      <QuestionFields courseId={course.id} q={{ text: "", options: [], answer: 0 }} lessonId={l.id} />
+                    </StateForm>
+                  </div>
                 </div>
               </details>
             </li>

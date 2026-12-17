@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
-import { requireAdmin } from "@/lib/auth/guards";
+import { requireAdminModule } from "@/lib/auth/guards";
 import { audit } from "@/lib/audit";
 import { notifyLater } from "@/lib/notify";
 import { balanceOf } from "@/lib/wallet";
@@ -127,7 +127,7 @@ export async function checkoutSubscription(form: FormData) {
 
 /** ذخیره یا ویرایش پلن توسط مدیر */
 export async function savePlan(_: SubscriptionActionState, form: FormData): Promise<SubscriptionActionState> {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("subscriptions");
   const code = String(form.get("code") ?? "").trim().toLowerCase();
   const name = String(form.get("name") ?? "").trim();
   const days = Number(toEnglishDigits(String(form.get("days") ?? "")).replace(/[,،\s]/g, ""));
@@ -159,7 +159,7 @@ export async function savePlan(_: SubscriptionActionState, form: FormData): Prom
 
 /** اعطای اشتراک دستی توسط مدیر (مثلاً برای مهمان یا جبران اختلال) */
 export async function grantSubscription(form: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("subscriptions");
   const clinicianId = String(form.get("clinicianId") ?? "");
   const days = Number(toEnglishDigits(String(form.get("days") ?? "")).replace(/[,،\s]/g, ""));
   const testQuota = Number(toEnglishDigits(String(form.get("testQuota") ?? "0")).replace(/[,،\s]/g, "")) || 0;

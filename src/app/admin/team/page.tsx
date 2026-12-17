@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requireAdminModule } from "@/lib/auth/guards";
 import Link from "next/link";
 import { DeleteTeamMemberForm, TeamMemberForm } from "@/components/team/TeamMemberForm";
 import { db } from "@/lib/db";
@@ -11,6 +12,7 @@ export const metadata: Metadata = { title: "تیم و همراهان" };
 type Props = { searchParams: Promise<{ edit?: string }> };
 
 export default async function AdminTeam({ searchParams }: Props) {
+  await requireAdminModule("team");
   const { edit } = await searchParams;
   const members = await db.teamMember.findMany({ orderBy: [{ order: "asc" }, { createdAt: "asc" }] });
   const editing = edit ? members.find((member) => member.id === edit) : undefined;

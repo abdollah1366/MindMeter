@@ -4,7 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth/guards";
+import { requireAdminModule } from "@/lib/auth/guards";
 import { audit } from "@/lib/audit";
 import { normalizeIranMobile, toEnglishDigits } from "@/lib/validation";
 import { deleteUpload, saveApplicantAudio } from "@/lib/uploads";
@@ -194,7 +194,7 @@ export type ScoreState = { error?: string; ok?: boolean };
  * امتیاز نهایی و اولویت در سرور از روی وزن‌های ثابت محاسبه می‌شوند.
  */
 export async function saveApplicationScore(_: ScoreState, form: FormData): Promise<ScoreState> {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("applications");
 
   const id = str(form, "id");
   if (!id) return { error: "شناسه‌ی درخواست نامعتبر است." };

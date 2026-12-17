@@ -51,7 +51,7 @@ export default function LoginForm({ next }: { next: string }) {
           onClick={() => setMode("signup")}
           className={`rounded-lg py-2 text-sm font-bold transition ${mode === "signup" ? "bg-white text-brand-700 shadow-sm" : "text-slate-500"}`}
         >
-          ثبتنام آسان
+          ثبت‌نام آسان
         </button>
       </div>
 

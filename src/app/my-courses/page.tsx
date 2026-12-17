@@ -75,7 +75,7 @@ export default async function MyCoursesPage() {
             const pct = total ? Math.round((Math.min(e._count.progress, total) / total) * 100) : 0;
             return (
               <div key={e.id} className="overflow-hidden rounded-3xl border border-slate-200 bg-white">
-                <CourseCover title={e.course.title} theme={e.course.theme} className="h-24" />
+                <CourseCover title={e.course.title} theme={e.course.theme} coverImage={e.course.coverImage} className="h-24" />
                 <div className="p-5">
                   <h2 className="font-extrabold">{e.course.title}</h2>
                   <div className="mt-3 h-2 rounded-full bg-slate-100">

@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { requireAdmin, ROLES } from "@/lib/auth/guards";
+import { requireAdmin, requireAdminModule, ROLES } from "@/lib/auth/guards";
 import { getTest } from "@/data/tests";
 import { audit } from "@/lib/audit";
 import { notifyLater } from "@/lib/notify";
@@ -11,19 +11,111 @@ import { blocksToPlainText, categoryFields, isValidSlug, MAX_CATEGORIES, safeIma
 import { MAX_TEAM_MEMBERS, teamMemberFields } from "@/lib/team";
 import { aboutPeople } from "@/data/about-people";
 import { ensureTrial } from "@/lib/subscriptions";
+import { hashPassword } from "@/lib/auth/password";
+import { sendTextSms } from "@/lib/sms";
+import { normalizeIranMobile } from "@/lib/validation";
+import { ADMIN_MODULES, SECRETARY_DEFAULT_MODULES, serializeAdminPermissions, type AdminModuleKey } from "@/lib/auth/permissions";
 
 export async function setUserRole(form: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("users");
   const userId = String(form.get("userId"));
   const role = String(form.get("role"));
   if (!(role in ROLES) || userId === admin.id) return; // ادمین نقش خودش را تغییر نمی‌دهد
-  const before = await db.user.update({ where: { id: userId }, data: { role } });
-  await audit(admin.id, "role.change", { targetType: "User", targetId: userId, meta: { role, phoneTail: before.phone?.slice(-4) ?? "" } });
+  const target = await db.user.findUnique({ where: { id: userId }, select: { id: true, role: true } });
+  if (!target) return;
+  // فقط ادمین کامل می‌تواند نقش ADMIN/SECRETARY بدهد؛ منشی حداکثر نقش‌های عادی را تنظیم می‌کند.
+  const actorPerms = (await db.user.findUnique({ where: { id: admin.id }, select: { adminPermissions: true } }))?.adminPermissions;
+  const isFullAdmin = admin.role === "ADMIN" && !actorPerms;
+  if ((role === "ADMIN" || role === "SECRETARY") && !isFullAdmin) return;
+  const data: Record<string, unknown> = { role };
+  if (role === "SECRETARY") {
+    const granted = Array.isArray(form.getAll("modules")) ? (form.getAll("modules") as string[]) : [];
+    data.adminPermissions = serializeAdminPermissions(granted.length ? granted : SECRETARY_DEFAULT_MODULES);
+  } else if (role === "ADMIN") {
+    data.adminPermissions = null;
+  } else if (target.role === "SECRETARY") {
+    data.adminPermissions = null;
+  }
+  const before = await db.user.update({ where: { id: userId }, data });
+  await audit(admin.id, "role.change", { targetType: "User", targetId: userId, meta: { role, phoneTail: before.phone?.slice(-4) ?? "", modules: data.adminPermissions ?? null } });
   revalidatePath("/admin/users");
 }
 
+/** تنظیم مجوزهای یک حساب منشی (فقط ادمین کامل). */
+export async function setSecretaryPermissions(form: FormData) {
+  const admin = await requireAdminModule("users");
+  const actorPerms = (await db.user.findUnique({ where: { id: admin.id }, select: { adminPermissions: true } }))?.adminPermissions;
+  if (admin.role !== "ADMIN" || actorPerms) return;
+  const userId = String(form.get("userId"));
+  const granted = (form.getAll("modules") as string[]).filter((m): m is AdminModuleKey => m in ADMIN_MODULES);
+  const updated = await db.user.updateMany({
+    where: { id: userId, role: "SECRETARY" },
+    data: { adminPermissions: serializeAdminPermissions(granted) },
+  });
+  if (!updated.count) return;
+  await audit(admin.id, "secretary.permissions", { targetType: "User", targetId: userId, meta: { modules: granted } });
+  revalidatePath("/admin/users");
+}
+
+function randomTempPassword(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+  let out = "";
+  for (let i = 0; i < 10; i++) out += alphabet[Math.floor(Math.random() * alphabet.length)];
+  return `Mm!${out}`;
+}
+
+/**
+ * ریست رمز توسط مدیر: رمز موقت می‌سازد، هش آن را ثبت می‌کند و (در صورت وجود موبایل)
+ * با پیامک برای مراجع ارسال می‌کند. رمز اصلی هرگز در دیتابیس به‌صورت متن خوانا نیست.
+ */
+export async function adminResetUserPassword(form: FormData) {
+  const admin = await requireAdminModule("users");
+  const userId = String(form.get("userId"));
+  const user = await db.user.findUnique({ where: { id: userId }, select: { id: true, phone: true, username: true, role: true } });
+  if (!user || user.id === admin.id) return;
+  const temp = randomTempPassword();
+  await db.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(temp) } });
+  let sent = false;
+  if (user.phone) {
+    sent = await sendTextSms(user.phone, `رمز موقت ورود شما به مایندمتر: ${temp}\nلطفاً پس از ورود آن را تغییر دهید.`, { sensitive: true });
+  }
+  await audit(admin.id, "password.admin_reset", { targetType: "User", targetId: userId, meta: { sentBySms: sent } });
+  revalidatePath("/admin/users");
+}
+
+/**
+ * ساخت دستی کاربر (مراجع) توسط منشی/مدیر: نام کاربری و رمز موقت ساخته می‌شود و
+ * رمز موقت با پیامک به موبایل اعلام می‌شود (اگر موبایل تأییدشده باشد خودش وارد می‌شود).
+ */
+export async function createUserManually(form: FormData) {
+  const actor = await requireAdminModule("users");
+  const str = (k: string) => String(form.get(k) ?? "").trim();
+  const firstName = str("firstName");
+  const lastName = str("lastName");
+  const phone = normalizeIranMobile(str("phone"));
+  const usernameRaw = str("username").toLowerCase().replace(/^@/, "");
+  const fail = async (message: string): Promise<never> => {
+    redirect(`/admin/users?error=${encodeURIComponent(message)}`);
+  };
+  if (firstName.length < 2 || lastName.length < 2) await fail("نام و نام خانوادگی را کامل وارد کنید.");
+  if (!phone) await fail("شماره موبایل معتبر نیست.");
+  const validPhone = phone as string;
+  if (usernameRaw && !/^[a-z0-9_]{3,30}$/.test(usernameRaw)) await fail("نام کاربری باید ۳ تا ۳۰ حرف لاتین، عدد یا زیرخط باشد.");
+  if (await db.user.findUnique({ where: { phone: validPhone } })) await fail("حسابی با این شماره موبایل وجود دارد.");
+  const username = usernameRaw || `user_${validPhone.slice(-6)}${Math.floor(Math.random() * 900 + 100)}`;
+  if (await db.user.findUnique({ where: { username } })) await fail("این نام کاربری قبلاً انتخاب شده است.");
+  const temp = randomTempPassword();
+  const user = await db.user.create({
+    data: { firstName, lastName, phone: validPhone, username, passwordHash: await hashPassword(temp), role: "PATIENT" },
+  });
+  const sent = await sendTextSms(validPhone, `حساب مایندمتر شما ساخته شد.\nنام کاربری: ${username}\nرمز موقت: ${temp}\nلطفاً پس از ورود رمز را تغییر دهید.`, { sensitive: true });
+  await audit(actor.id, "user.manual_create", { targetType: "User", targetId: user.id, meta: { sentBySms: sent, username } });
+  revalidatePath("/admin/users");
+  redirect(`/admin/users?ok=${encodeURIComponent(sent ? `حساب ساخته شد و رمز موقت پیامک شد (نام کاربری: ${username}).` : "حساب ساخته شد؛ ارسال پیامک رمز موقت ناموفق بود، از بخش ریست رمز دوباره اعلام کنید.")}`);
+}
+
 export async function reviewClinician(form: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("clinicians");
   const id = String(form.get("id"));
   const decision = String(form.get("decision"));
   const note = String(form.get("note") ?? "").trim() || null;
@@ -56,7 +148,7 @@ export async function reviewClinician(form: FormData) {
 export type ArticleState = { error?: string };
 
 export async function saveArticle(_: ArticleState, form: FormData): Promise<ArticleState> {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("blog");
   const str = (k: string) => String(form.get(k) ?? "").trim();
   const id = str("id");
   const title = str("title");
@@ -140,7 +232,7 @@ export async function saveArticle(_: ArticleState, form: FormData): Promise<Arti
 }
 
 export async function duplicateArticle(form: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("blog");
   const source = await db.article.findUnique({ where: { id: String(form.get("id")) } });
   if (!source) return;
 
@@ -185,7 +277,7 @@ export async function duplicateArticle(form: FormData) {
 }
 
 export async function deleteArticle(form: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("blog");
   const id = String(form.get("id"));
   const article = await db.article.findUnique({ where: { id }, select: { slug: true } });
   await db.article.delete({ where: { id } });
@@ -203,7 +295,7 @@ export type CategoryState = { error?: string; ok?: boolean; savedAt?: number };
 
 /** ساخت یا ویرایش گروه مقالات؛ ادمین کامل مدیریت می‌کند. */
 export async function saveCategory(_: CategoryState, form: FormData): Promise<CategoryState> {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("blog");
   const id = String(form.get("id") ?? "").trim();
   const fields = categoryFields(form.get("name"), form.get("slug"));
   if ("error" in fields) return { error: fields.error };
@@ -248,7 +340,7 @@ export async function saveCategory(_: CategoryState, form: FormData): Promise<Ca
 
 /** حذف گروه؛ مقاله‌های آن بدون گروه می‌شوند (حذف نمی‌شوند). */
 export async function deleteCategory(form: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("blog");
   const id = String(form.get("id"));
   const category = await db.articleCategory.findUnique({
     where: { id },
@@ -270,7 +362,7 @@ export type TeamState = { error?: string; ok?: boolean; savedAt?: number };
 
 /** ساخت یا ویرایش عضو تیم صفحه‌ی درباره‌ما؛ فقط ادمین. */
 export async function saveTeamMember(_: TeamState, form: FormData): Promise<TeamState> {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("team");
   const id = String(form.get("id") ?? "").trim();
   const parsed = teamMemberFields({
     name: form.get("name"),
@@ -303,7 +395,7 @@ export async function saveTeamMember(_: TeamState, form: FormData): Promise<Team
 }
 
 export async function deleteTeamMember(form: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("team");
   const id = String(form.get("id"));
   const member = await db.teamMember.findUnique({ where: { id }, select: { name: true } });
   if (!member) return;
@@ -315,7 +407,7 @@ export async function deleteTeamMember(form: FormData) {
 
 /** اگر هنوز عضوی در پایگاه داده نباشد، همراهان فعلی صفحه‌ی درباره‌ما را برای ویرایش وارد می‌کند. */
 export async function importDefaultTeam() {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("team");
   if ((await db.teamMember.count()) > 0) return;
   await db.teamMember.createMany({
     data: aboutPeople.map((person, index) => ({
@@ -333,7 +425,7 @@ export async function importDefaultTeam() {
 }
 
 export async function updateTestSetting(form: FormData) {
-  await requireAdmin();
+  await requireAdminModule("tests");
   const slug = String(form.get("slug"));
   if (!getTest(slug)) return;
   const field = String(form.get("field"));
@@ -345,7 +437,7 @@ export async function updateTestSetting(form: FormData) {
 }
 
 export async function updateTestPrice(form: FormData) {
-  await requireAdmin();
+  await requireAdminModule("tests");
   const slug = String(form.get("slug"));
   if (!getTest(slug)) return;
   const raw = String(form.get("price") ?? "").replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).replace(/[^\d]/g, "");
@@ -359,7 +451,7 @@ export async function updateTestPrice(form: FormData) {
 
 /** اجرای دستی یادآوری‌ها از داشبورد (در production باید cron هم تنظیم شود) */
 export async function runRemindersNow() {
-  await requireAdmin();
+  await requireAdminModule("dashboard");
   const { runReminders } = await import("@/lib/reminders");
   const r = await runReminders();
   redirect(`/admin?reminders=${r.sent}`);

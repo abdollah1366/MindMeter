@@ -143,7 +143,7 @@ export default function Header({
                     </Link>
                   ))}
                   <div className="my-1 border-t border-slate-100" />
-                  <form action={logout} onSubmit={closeAccount}>
+                  <form action={logout}>
                     <button
                       type="submit"
                       onClick={closeAccount}

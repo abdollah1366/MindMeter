@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requireAdminModule } from "@/lib/auth/guards";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { getTest } from "@/data/tests";
@@ -43,6 +44,7 @@ function Bars({ rows, color = "bg-brand-500" }: { rows: { label: string; value: 
 }
 
 export default async function AnalyticsPage({ searchParams }: Props) {
+  await requireAdminModule("analytics");
   const raw = Number((await searchParams).days);
   const days = (RANGES as readonly number[]).includes(raw) ? raw : 30;
   const since = tehranMidnight(new Date(), -(days - 1));

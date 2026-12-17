@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requireAdminModule } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { displayName } from "@/lib/clinicians";
 import { commissionPercent } from "@/lib/wallet";
@@ -11,6 +12,7 @@ import { adjustBalance, decidePayout, saveCommission } from "@/server/wallet";
 export const metadata: Metadata = { title: "تسویه با متخصصان" };
 
 export default async function PayoutsPage() {
+  await requireAdminModule("payouts");
   const [percent, requested, recent, balances, clinicians, totals] = await Promise.all([
     commissionPercent(),
     db.payout.findMany({ where: { status: "REQUESTED" }, include: { clinician: { include: { user: true } } }, orderBy: { createdAt: "asc" } }),

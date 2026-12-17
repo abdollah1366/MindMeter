@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
-import { requireAdmin } from "@/lib/auth/guards";
+import { requireAdminModule } from "@/lib/auth/guards";
 import { MIN_PAYOUT, balanceOf, normalizeIban, setCommissionPercent } from "@/lib/wallet";
 import { notifyLater } from "@/lib/notify";
 import { audit } from "@/lib/audit";
@@ -61,7 +61,7 @@ export async function requestPayout(_: WalletState, form: FormData): Promise<Wal
 
 /** پرداخت یا رد درخواست تسویه توسط ادمین */
 export async function decidePayout(form: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("payouts");
   const id = String(form.get("id") ?? "");
   const decision = String(form.get("decision") ?? "");
   const reference = String(form.get("reference") ?? "").trim().slice(0, 60) || null;
@@ -84,7 +84,7 @@ export async function decidePayout(form: FormData) {
 }
 
 export async function saveCommission(_: WalletState, form: FormData): Promise<WalletState> {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("payouts");
   const v = amountOf(form.get("percent"));
   if (!Number.isFinite(v) || v < 0 || v > 100) return { error: "درصد باید بین ۰ تا ۱۰۰ باشد." };
   await setCommissionPercent(v);
@@ -95,7 +95,7 @@ export async function saveCommission(_: WalletState, form: FormData): Promise<Wa
 
 /** اصلاح دستی موجودی (مثلاً جبران یا کسر بابت بازپرداخت به مراجع) */
 export async function adjustBalance(_: WalletState, form: FormData): Promise<WalletState> {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("payouts");
   const clinicianId = String(form.get("clinicianId") ?? "");
   const raw = toEnglishDigits(String(form.get("amount") ?? "")).replace(/[,،\s]/g, "");
   const amount = Number(raw);

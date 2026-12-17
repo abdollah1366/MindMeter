@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requireAdminModule } from "@/lib/auth/guards";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
@@ -13,6 +14,7 @@ export const metadata: Metadata = { title: "مدیریت وبلاگ" };
 type Props = { searchParams: Promise<{ q?: string; status?: string; category?: string }> };
 
 export default async function AdminBlog({ searchParams }: Props) {
+  await requireAdminModule("blog");
   const { q = "", status = "", category = "" } = await searchParams;
 
   const where: Prisma.ArticleWhereInput = {};

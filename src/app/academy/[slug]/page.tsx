@@ -72,7 +72,7 @@ export default async function CoursePage({ params, searchParams }: Props) {
       <div className="mt-3 grid gap-6 lg:grid-cols-[1fr_320px]">
         <div className="min-w-0">
           <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white">
-            <CourseCover title={course.title} theme={course.theme} className="h-44" />
+            <CourseCover title={course.title} theme={course.theme} coverImage={course.coverImage} className="h-44" />
             <div className="p-6">
               <div className="flex flex-wrap gap-2 text-xs">
                 <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600">سطح {COURSE_LEVEL[course.level]}</span>

@@ -76,6 +76,10 @@ export async function completeLesson(form: FormData) {
   const e = await activeEnrollment(user.id, lesson.courseId);
   if (!e) redirect(base);
   if (lesson.kind === "LIVE" && liveState(lesson.liveAt) === "upcoming") redirect(`${base}/lessons/${lessonId}`);
+  const questionCount = await db.lessonQuestion.count({ where: { lessonId } });
+  if (!(await lessonQuizPassed(e.id, lessonId, questionCount))) {
+    redirect(`${base}/lessons/${lessonId}?quiz=required`);
+  }
 
   await db.lessonProgress.upsert({
     where: { enrollmentId_lessonId: { enrollmentId: e.id, lessonId } },
@@ -89,6 +93,57 @@ export async function completeLesson(form: FormData) {
 }
 
 const ATTEMPTS_PER_DAY = 3;
+const LESSON_PASSING_SCORE = 70;
+
+export type LessonQuizState = { error?: string; score?: number; passed?: boolean; correct?: number; total?: number };
+
+/** آیا دانشجو در آزمون این درس قبول شده است؟ (بدون سؤال = قبول فرض می‌شود) */
+export async function lessonQuizPassed(enrollmentId: string, lessonId: string, questionCount: number): Promise<boolean> {
+  if (questionCount === 0) return true;
+  const attempt = await db.lessonQuizAttempt.findFirst({
+    where: { enrollmentId, lessonId, passed: true },
+    select: { id: true },
+  });
+  return Boolean(attempt);
+}
+
+/** آزمون یک درس: پس از قبولی، درس خودکار تمام‌شده علامت می‌خورد. */
+export async function submitLessonQuiz(_: LessonQuizState, form: FormData): Promise<LessonQuizState> {
+  const lessonId = String(form.get("lessonId") ?? "");
+  const user = await getCurrentUser();
+  if (!user) return { error: "ابتدا وارد شوید." };
+  const lesson = await db.lesson.findUnique({
+    where: { id: lessonId },
+    include: { questions: true, course: { select: { slug: true, id: true } } },
+  });
+  if (!lesson) return { error: "درس پیدا نشد." };
+  if (lesson.questions.length === 0) return { error: "این درس آزمون ندارد." };
+  const e = await activeEnrollment(user.id, lesson.course.id);
+  if (!e) return { error: "شما در این دوره ثبت‌نام نکرده‌اید." };
+  const recent = await db.lessonQuizAttempt.count({
+    where: { enrollmentId: e.id, lessonId, createdAt: { gte: new Date(Date.now() - 24 * 3600_000) } },
+  });
+  if (recent >= ATTEMPTS_PER_DAY) return { error: `در هر ۲۴ ساعت حداکثر ${ATTEMPTS_PER_DAY.toLocaleString("fa-IR")} بار می‌توانید در آزمون این درس شرکت کنید.` };
+  const answers: Record<string, number> = {};
+  for (const q of lesson.questions) {
+    const v = form.get(`q_${q.id}`);
+    if (v == null) return { error: "به همه‌ی سؤال‌ها پاسخ دهید." };
+    answers[q.id] = Number(v);
+  }
+  const correct = lesson.questions.filter((q) => answers[q.id] === q.answer).length;
+  const score = Math.round((correct / lesson.questions.length) * 100);
+  const passed = score >= LESSON_PASSING_SCORE;
+  await db.lessonQuizAttempt.create({ data: { enrollmentId: e.id, lessonId, answers: JSON.stringify(answers), score, passed } });
+  if (passed) {
+    await db.lessonProgress.upsert({
+      where: { enrollmentId_lessonId: { enrollmentId: e.id, lessonId } },
+      create: { enrollmentId: e.id, lessonId },
+      update: {},
+    });
+    revalidatePath(`/academy/${lesson.course.slug}`, "layout");
+  }
+  return { score, passed, correct, total: lesson.questions.length };
+}
 
 export type QuizState = { error?: string; score?: number; passed?: boolean; correct?: number; total?: number; code?: string };
 
@@ -105,6 +160,17 @@ export async function submitQuiz(_: QuizState, form: FormData): Promise<QuizStat
 
   const done = await db.lessonProgress.count({ where: { enrollmentId: e.id } });
   if (done < course.lessons.length) return { error: "ابتدا همه‌ی درس‌ها را به پایان برسانید." };
+
+  // آزمون جامع فقط وقتی باز می‌شود که دانشجو به آزمون همه‌ی درس‌های سؤال‌دار پاسخ داده و قبول شده باشد.
+  const lessonsWithQuiz = await db.lesson.findMany({
+    where: { courseId, questions: { some: {} } },
+    select: { id: true, questions: { select: { id: true } } },
+  });
+  for (const lesson of lessonsWithQuiz) {
+    if (!(await lessonQuizPassed(e.id, lesson.id, lesson.questions.length))) {
+      return { error: "ابتدا در آزمون درس‌های دوره قبول شوید؛ سپس آزمون جامع در دسترس قرار می‌گیرد." };
+    }
+  }
 
   const recent = await db.quizAttempt.count({ where: { enrollmentId: e.id, createdAt: { gte: new Date(Date.now() - 24 * 3600_000) } } });
   if (recent >= ATTEMPTS_PER_DAY) return { error: `در هر ۲۴ ساعت حداکثر ${ATTEMPTS_PER_DAY.toLocaleString("fa-IR")} بار می‌توانید در آزمون شرکت کنید.` };
@@ -142,6 +208,13 @@ export async function claimCertificate(form: FormData) {
   if (!e || course._count.questions > 0) redirect(back);
   const done = await db.lessonProgress.count({ where: { enrollmentId: e.id } });
   if (done < course._count.lessons) redirect(back);
+  const lessonsWithQuiz = await db.lesson.findMany({
+    where: { courseId, questions: { some: {} } },
+    select: { id: true, questions: { select: { id: true } } },
+  });
+  for (const lesson of lessonsWithQuiz) {
+    if (!(await lessonQuizPassed(e.id, lesson.id, lesson.questions.length))) redirect(back);
+  }
   const cert = await issueCertificate(e.id, null);
   revalidatePath("/my-courses");
   redirect(cert ? `/certificates/${cert.code}` : back);

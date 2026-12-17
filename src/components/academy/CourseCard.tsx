@@ -9,6 +9,7 @@ export type CourseCardData = {
   title: string;
   summary: string;
   theme: string;
+  coverImage?: string | null;
   level: string;
   price: number;
   instructor: string;
@@ -20,7 +21,7 @@ export type CourseCardData = {
 export default function CourseCard({ c }: { c: CourseCardData }) {
   return (
     <Link href={`/academy/${c.slug}`} className="group flex flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white transition hover:-translate-y-0.5 hover:shadow-md">
-      <CourseCover title={c.title} theme={c.theme} />
+      <CourseCover title={c.title} theme={c.theme} coverImage={c.coverImage} />
       <div className="flex flex-1 flex-col p-5">
         <div className="flex flex-wrap gap-1.5 text-[11px]">
           <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600">{COURSE_LEVEL[c.level]}</span>

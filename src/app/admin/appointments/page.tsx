@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requireAdminModule } from "@/lib/auth/guards";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { displayName } from "@/lib/clinicians";
@@ -15,6 +16,7 @@ const PAY_STATUS: Record<string, { label: string; style: string }> = {
 };
 
 export default async function AdminAppointments({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+  await requireAdminModule("appointments");
   const { status } = await searchParams;
   await releaseStaleHolds();
   const [appointments, payments, revenue] = await Promise.all([

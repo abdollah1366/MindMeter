@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requireAdminModule } from "@/lib/auth/guards";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
@@ -9,6 +10,7 @@ import { toPersianDigits } from "@/lib/scoring";
 export const metadata: Metadata = { title: "مدیریت اعتبار کاربران", robots: { index: false } };
 
 export default async function AdminCreditsPage() {
+  await requireAdminModule("credits");
   await requireAdmin();
   const users = await db.user.findMany({
     where: { creditBalance: { not: 0 } },

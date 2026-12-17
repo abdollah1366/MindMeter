@@ -9,14 +9,17 @@ import { toPersianDigits } from "@/lib/scoring";
 import ArticleBody from "@/components/ArticleBody";
 import LessonNav from "@/components/academy/LessonNav";
 import VideoPlayer from "@/components/academy/VideoPlayer";
+import LessonQuizForm from "@/components/academy/LessonQuizForm";
 import { completeLesson } from "@/server/academy";
+import { db } from "@/lib/db";
 
 export const metadata: Metadata = { title: "درس", robots: { index: false } };
 
 type Props = { params: Promise<{ slug: string; lessonId: string }> };
 
-export default async function LessonPage({ params }: Props) {
+export default async function LessonPage({ params, searchParams }: Props & { searchParams: Promise<{ quiz?: string }> }) {
   const { slug, lessonId } = await params;
+  const { quiz } = await searchParams;
   const user = await getCurrentUser();
   const room = await loadClassroom(slug, user);
   if (!room) notFound();
@@ -74,6 +77,30 @@ export default async function LessonPage({ params }: Props) {
           {lesson.body && (
             <div className="mt-6">
               <ArticleBody body={lesson.body} />
+            </div>
+          )}
+
+          {enrollment && lesson.questions.length > 0 && (
+            <div className="mt-8">
+              {done.has(lesson.id) ? (
+                <p className="rounded-2xl bg-emerald-50 p-4 text-sm font-bold text-emerald-700">✓ در آزمون این درس قبول شده‌اید.</p>
+              ) : (
+                <>
+                  {quiz === "required" && (
+                    <p className="mb-4 rounded-2xl bg-amber-50 p-4 text-sm font-bold text-amber-800">
+                      برای تکمیل این درس ابتدا در آزمون آن قبول شوید.
+                    </p>
+                  )}
+                  <LessonQuizForm
+                    lessonId={lesson.id}
+                    questions={lesson.questions.map((q) => ({
+                      id: q.id,
+                      text: q.text,
+                      options: (JSON.parse(q.options) as string[]).map((label, value) => ({ label, value })),
+                    }))}
+                  />
+                </>
+              )}
             </div>
           )}
 

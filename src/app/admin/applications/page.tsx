@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requireAdminModule } from "@/lib/auth/guards";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth/guards";
@@ -15,6 +16,7 @@ function fa(value: number | string) {
 type Props = { searchParams: Promise<{ q?: string; status?: string }> };
 
 export default async function AdminApplications({ searchParams }: Props) {
+  await requireAdminModule("applications");
   await requireAdmin();
   const { q = "", status = "" } = await searchParams;
   const term = toEnglishDigits(q.trim());

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { requireAdminModule } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { formatTehran } from "@/lib/tehran-time";
 import { toPersianDigits } from "@/lib/scoring";
@@ -16,6 +17,7 @@ export default async function AdminMocaPage({
 }: {
   searchParams: Promise<{ ok?: string; error?: string }>;
 }) {
+  await requireAdminModule("moca");
   const { ok, error } = await searchParams;
   const flags = resolveMocaFeatureFlags();
   const missing = clinicalModeMissingRequirements(flags);

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requireAdminModule } from "@/lib/auth/guards";
 import Link from "next/link";
 import PlanForm from "@/components/subscription/PlanForm";
 import { db } from "@/lib/db";
@@ -22,6 +23,7 @@ const STATUS_LABEL: Record<string, { label: string; style: string }> = {
 type Props = { searchParams: Promise<{ plan?: string }> };
 
 export default async function AdminSubscriptions({ searchParams }: Props) {
+  await requireAdminModule("subscriptions");
   await ensurePlans();
   const { plan: planCode } = await searchParams;
   const [plans, subscriptions, clinicians] = await Promise.all([

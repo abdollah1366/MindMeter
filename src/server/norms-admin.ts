@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth/guards";
+import { requireAdminModule } from "@/lib/auth/guards";
 import { participantSamples, stats, MIN_GROUP } from "@/lib/norms";
 import { getTest } from "@/data/tests";
 import { toEnglishDigits } from "@/lib/validation";
@@ -12,7 +12,7 @@ const num = (v: FormDataEntryValue | null) => Number(toEnglishDigits(String(v ??
 
 /** ثبت دستی یک ردیف هنجار داخلی (مثلاً از یک پژوهش هنجاریابی) */
 export async function addNorm(form: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("norms");
   const testSlug = String(form.get("testSlug") ?? "");
   const test = getTest(testSlug);
   const scaleKey = String(form.get("scaleKey") ?? "total");
@@ -27,7 +27,7 @@ export async function addNorm(form: FormData) {
 }
 
 export async function deleteNorm(form: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("norms");
   const id = String(form.get("id") ?? "");
   const n = await db.testNorm.findUnique({ where: { id } });
   await db.testNorm.deleteMany({ where: { id } });
@@ -37,7 +37,7 @@ export async function deleteNorm(form: FormData) {
 
 /** تبدیل آمار شرکت‌کنندگان یک گروه به هنجار داخلی (برای همه‌ی مقیاس‌های تست) */
 export async function adoptParticipantNorm(form: FormData) {
-  const admin = await requireAdmin();
+  const admin = await requireAdminModule("norms");
   const testSlug = String(form.get("testSlug") ?? "");
   const test = getTest(testSlug);
   const sex = String(form.get("sex") ?? "ALL");

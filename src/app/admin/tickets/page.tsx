@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requireAdminModule } from "@/lib/auth/guards";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { SUPPORT_TOPICS } from "@/data/support-topics";
@@ -9,6 +10,7 @@ import { displayUser } from "@/lib/support";
 export const metadata: Metadata = { title: "تیکتهای پشتیبانی" };
 
 export default async function AdminTickets({ searchParams }: { searchParams: Promise<{ topic?: string; status?: string }> }) {
+  await requireAdminModule("tickets");
   const { topic, status } = await searchParams;
   const topicFilter = SUPPORT_TOPICS.some((t) => t.key === topic) ? topic : undefined;
   const statusFilter = ["OPEN", "ANSWERED", "CLOSED"].includes(status ?? "") ? status : undefined;

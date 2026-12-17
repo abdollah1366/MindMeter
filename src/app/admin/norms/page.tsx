@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requireAdminModule } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { tests } from "@/data/tests";
 import { AGE_BANDS, MIN_GROUP, SEX_GROUP_LABEL, bandLabel, participantSamples, stats } from "@/lib/norms";
@@ -10,6 +11,7 @@ export const metadata: Metadata = { title: "هنجارها" };
 const fa = (n: number) => toPersianDigits(Math.round(n * 10) / 10);
 
 export default async function AdminNorms({ searchParams }: { searchParams: Promise<{ test?: string }> }) {
+  await requireAdminModule("norms");
   const ability = tests.filter((t) => t.kind === "ability");
   const { test: slug = ability[0]?.slug } = await searchParams;
   const test = ability.find((t) => t.slug === slug) ?? ability[0];
