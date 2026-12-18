@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
 import { readUploadFile } from "@/lib/uploads";
 import { audit } from "@/lib/audit";
+import { canAccessAdminModule } from "@/lib/auth/permissions";
 import { canAccessMocaSession } from "@/lib/moca/access";
 import { resolveMocaActor } from "@/lib/moca/access.server";
 
@@ -38,6 +39,28 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     const user = await getCurrentUser();
     if (!user || user.role !== "ADMIN") return new NextResponse("Not found", { status: 404 });
     await audit(user.id, "application.audio.view", { targetType: "Upload", targetId: u.id });
+  } else if (u.kind === "CAREER_DOCUMENT") {
+    // مدرک/نمونه‌کار متقاضی: فقط صاحب فایل یا مدیر دارای مجوز ماژول همکاری
+    const user = await getCurrentUser();
+    if (!user) return new NextResponse("Not found", { status: 404 });
+    const owner = user.id === u.ownerId;
+    const careersAdmin = canAccessAdminModule(user, "careers");
+    if (!owner && !careersAdmin) return new NextResponse("Not found", { status: 404 });
+    if (!owner) {
+      await db.careerAuditLog
+        .create({
+          data: {
+            actorId: user.id,
+            actorRole: user.role,
+            action: "document.view",
+            entityType: "Upload",
+            entityId: u.id,
+            metaJson: JSON.stringify({ ownerId: u.ownerId }),
+          },
+        })
+        .catch(() => {});
+      await audit(user.id, "career.document.view", { targetType: "Upload", targetId: u.id });
+    }
   } else if (u.kind !== "AVATAR" && u.kind !== "BLOG_IMAGE" && u.kind !== "TEAM_IMAGE") {
     const user = await getCurrentUser();
     let ok = Boolean(user && (user.id === u.ownerId || (u.kind === "DOCUMENT" && user.role === "ADMIN")));

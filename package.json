@@ -22,6 +22,8 @@
     "test:oases": "node --import tsx --test scripts/test-oases.ts",
     "test:visit": "node --import tsx --test scripts/test-visit.ts",
     "test:applicant": "node --import tsx --test scripts/test-applicant.ts",
+    "test:careers": "node --import tsx --test scripts/test-careers.ts",
+    "seed:careers": "tsx scripts/seed-careers.ts",
     "test:blog": "node --import tsx --test scripts/test-blog.ts",
     "test:team": "node --import tsx --test scripts/test-team.ts",
     "test:phone": "node --import tsx --test scripts/test-phone.ts",

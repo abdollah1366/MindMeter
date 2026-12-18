@@ -25,6 +25,7 @@ export default async function AdminApplications({ searchParams }: Props) {
   const [list, total, fresh, scored, shortlisted] = await Promise.all([
     db.jobApplication.findMany({
       where: {
+        source: "LEGACY",
         ...(statusFilter ? { status: statusFilter } : {}),
         ...(term
           ? {
@@ -40,10 +41,10 @@ export default async function AdminApplications({ searchParams }: Props) {
       orderBy: { createdAt: "desc" },
       take: 200,
     }),
-    db.jobApplication.count(),
-    db.jobApplication.count({ where: { status: "NEW" } }),
-    db.jobApplicationScore.count(),
-    db.jobApplication.count({ where: { status: "SHORTLISTED" } }),
+    db.jobApplication.count({ where: { source: "LEGACY" } }),
+    db.jobApplication.count({ where: { source: "LEGACY", status: "NEW" } }),
+    db.jobApplicationScore.count({ where: { application: { source: "LEGACY" } } }),
+    db.jobApplication.count({ where: { source: "LEGACY", status: "SHORTLISTED" } }),
   ]);
 
   const cards = [
@@ -60,6 +61,11 @@ export default async function AdminApplications({ searchParams }: Props) {
           <h1 className="text-2xl font-extrabold">درخواست‌های همکاری</h1>
           <p className="mt-1 text-xs leading-6 text-slate-500">
             امتیازها و یادداشت‌های این صفحه محرمانه‌اند و فقط برای ادمین نمایش داده می‌شوند؛ متقاضی هیچ‌کدام را نمی‌بیند.
+            این صفحه فقط رکوردهای قدیمی (۳۸ سؤالی) را نشان می‌دهد؛{" "}
+            <Link href="/admin/careers/applications" className="font-bold text-brand-700 hover:underline">
+              درخواست‌های سامانه‌ی جدید همکاری
+            </Link>{" "}
+            در پنل فرصت‌های همکاری است.
           </p>
         </div>
       </div>

@@ -324,7 +324,10 @@ describe("عدم افشای امتیاز به متقاضی", () => {
     assert.ok(readSource("src/app/admin/applications/page.tsx").includes("requireAdmin"));
     assert.ok(readSource("src/app/admin/applications/[id]/page.tsx").includes("requireAdmin"));
     const actions = readSource("src/server/applications.ts");
-    assert.ok(actions.includes("const admin = await requireAdmin()"));
+    assert.ok(
+      actions.includes("const admin = await requireAdminModule(\"applications\")") ||
+        actions.includes("const admin = await requireAdmin()"),
+    );
     assert.ok(actions.includes('return { ok: true, reference }'));
   });
 

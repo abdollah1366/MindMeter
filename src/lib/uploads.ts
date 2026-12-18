@@ -11,7 +11,7 @@ export const UPLOAD_DIR = process.env.UPLOAD_DIR ? path.resolve(process.env.UPLO
 
 export const MAX_UPLOAD_MB = 5;
 
-type Kind = "AVATAR" | "DOCUMENT" | "CHAT" | "APPLICANT_AUDIO" | "BLOG_IMAGE" | "TEAM_IMAGE";
+type Kind = "AVATAR" | "DOCUMENT" | "CHAT" | "APPLICANT_AUDIO" | "BLOG_IMAGE" | "TEAM_IMAGE" | "CAREER_DOCUMENT";
 
 /** نوع واقعی فایل از روی بایت‌های ابتدایی (به پسوند یا نوع اعلام‌شده‌ی مرورگر اعتماد نمی‌کنیم) */
 export function sniff(buf: Buffer): "image/png" | "image/jpeg" | "image/webp" | "application/pdf" | null {

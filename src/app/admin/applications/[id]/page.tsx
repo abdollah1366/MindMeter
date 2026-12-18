@@ -42,6 +42,11 @@ export default async function AdminApplicationDetail({ params }: Props) {
     include: { score: true, audioUpload: true },
   });
   if (!application) notFound();
+  // رکوردهای سامانه‌ی جدید در صفحه‌ی اختصاصی خودشان بررسی می‌شوند
+  if (application.source !== "LEGACY") {
+    const { redirect } = await import("next/navigation");
+    redirect(`/admin/careers/applications/${application.id}`);
+  }
 
   const behavioral = parseJsonNumbers(application.behavioral);
   const skills = parseJsonNumbers(application.skills);

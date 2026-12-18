@@ -56,6 +56,15 @@ model User {
   uploads       Upload[]
   /// امتیازدهی‌های محرمانه‌ی درخواست‌های همکاری (فقط ادمین)
   jobApplicationScores JobApplicationScore[] @relation("ApplicationScorer")
+  /// پروفایل همکاری و درخواست‌های سامانه‌ی فرصت‌های شغلی (فاز careers)
+  careerProfile CareerProfile?
+  careerApplications JobApplication[] @relation("CareerApplicant")
+  careerDrafts CareerDraft[]
+  careerConsents CareerConsent[]
+  careerAttachments CareerAttachment[]
+  careerTalentPool CareerTalentPool?
+  careerDataRequests CareerDataRequest[]
+  careerNotifications CareerNotification[]
   tickets       Ticket[]
   ticketMessages TicketMessage[]
   /// تستهایی که متخصص برای این مراجع اجرا کرده است
@@ -807,6 +816,8 @@ model Upload {
 
   /// فایل صوتی متقاضی همکاری (یک‌به‌یک)
   jobApplication JobApplication?
+  /// پیوست مدارک/رزومه‌ی درخواست همکاری careers
+  careerAttachment CareerAttachment?
   /// ضبط صوتی MoCA متصل به این فایل
   mocaAudio   MocaAudioRecording?
   /// تصویر نقاشی MoCA متصل به این فایل
@@ -1141,7 +1152,8 @@ model JobApplication {
   /// کد پیگیری کوتاه که فقط برای تأیید دریافت به متقاضی نشان داده می‌شود
   reference    String   @unique
   fullName     String
-  age          Int
+  /// در فرم‌های جدید careers سن جمع‌آوری نمی‌شود؛ رکوردهای قدیمی مقدار خود را حفظ می‌کنند
+  age          Int    @default(0)
   education    String
   workHistory  String   @default("")
   phone        String
@@ -1175,14 +1187,51 @@ model JobApplication {
   /// هش IP برای محدودسازی ارسال‌های تکراری (خود IP ذخیره نمی‌شود)
   ipHash    String?
 
+  /// ───── توسعه‌ی careers (فاز ۲)؛ برای رکوردهای قدیمی null می‌ماند ─────
+  /// کاربر صاحب درخواست (احراز هویت‌شده با موبایل تأییدشده)
+  userId        String?
+  user          User?              @relation("CareerApplicant", fields: [userId], references: [id], onDelete: SetNull)
+  /// موقعیت شغلی انتخاب‌شده
+  positionId    String?
+  position      CareerPosition?    @relation(fields: [positionId], references: [id], onDelete: SetNull)
+  /// نسخه‌ی تغییرناپذیر فرم در زمان ثبت (definitionJson/scoringJson)
+  formVersionId String?
+  formVersion   CareerFormVersion? @relation(fields: [formVersionId], references: [id], onDelete: SetNull)
+  /// پروفایل همکاری استفاده‌شده در زمان ثبت
+  profileId     String?
+  profile       CareerProfile?     @relation(fields: [profileId], references: [id], onDelete: SetNull)
+  /// LEGACY | CAREERS
+  source        String             @default("LEGACY")
+  /// کد پیگیری یکتای نمایشی برای رکوردهای جدید (قدیمی‌ها null)
+  trackingCode  String?            @unique
+  /// برای جلوگیری از درخواست فعال تکراری در یک موقعیت: userId:positionId؛ در وضعیت‌های پایانی null
+  activeSlot    String?            @unique
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   score JobApplicationScore?
 
+  careerAnswers        CareerAnswer[]
+  careerAssessments    CareerAssessment[]
+  careerAIAnalyses     CareerAIAnalysis[]
+  careerAttachments    CareerAttachment[]
+  careerConsents       CareerConsent[]
+  careerInterviews     CareerInterview[]
+  careerPracticalTests CareerPracticalAssessment[]
+  careerTrialPeriods   CareerTrialPeriod[]
+  careerStatusHistory  CareerStatusHistory[]
+  careerAdminNotes     CareerAdminNote[]
+  careerTalentPool     CareerTalentPool?
+  careerDataRequests   CareerDataRequest[]
+  careerAuditLogs      CareerAuditLog[]
+  careerNotifications  CareerNotification[]
+
   @@index([createdAt])
   @@index([status, createdAt])
   @@index([ipHash, createdAt])
+  @@index([userId, createdAt])
+  @@index([positionId, status])
 }
 
 /**
@@ -2002,3 +2051,583 @@ model MocaInterpretationDraft {
   @@index([sessionId, status])
 }
 
+// ═══════════════ سامانه‌ی جامع فرصت‌های شغلی و همکاری (Careers) ═══════════════
+// مدل‌های این بخش افزایشی‌اند و رکوردهای قدیمی JobApplication را دست‌نخورده نگه می‌دارند.
+// تعریف کامل فرم و قواعد امتیازدهی در CareerFormVersion به‌صورت JSON تغییرناپذیر
+// نگهداری می‌شود و هر درخواست به نسخه‌ی فرم و نتیجه‌ی ارزیابی زمان خود متصل است.
+
+model CareerCategory {
+  id          String           @id @default(cuid())
+  slug        String           @unique
+  title       String
+  description String           @default("")
+  icon        String           @default("💼")
+  sortOrder   Int              @default(0)
+  active      Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  positions   CareerPosition[]
+
+  @@index([active, sortOrder])
+}
+
+model CareerForm {
+  id          String              @id @default(cuid())
+  key         String              @unique
+  title       String
+  description String              @default("")
+  /// STANDARD | SUPPORT_LEGACY | SPECIALIZED
+  kind        String              @default("STANDARD")
+  active      Boolean             @default(true)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  versions    CareerFormVersion[]
+  positions   CareerPosition[]
+}
+
+model CareerFormVersion {
+  id             String                      @id @default(cuid())
+  formId         String
+  form           CareerForm                  @relation(fields: [formId], references: [id], onDelete: Cascade)
+  version        Int
+  /// DRAFT | PUBLISHED | ARCHIVED
+  status         String                      @default("DRAFT")
+  /// JSON کامل تعریف فرم (sections/questions/options/visibility/AI criteria)
+  definitionJson String
+  /// JSON قواعد امتیازدهی (dimensions/bands/weights/ruleVersion)
+  scoringJson    String
+  createdById    String?
+  createdAt      DateTime                    @default(now())
+  publishedAt    DateTime?
+  sections       CareerFormSection[]
+  dimensions     CareerAssessmentDimension[]
+  scoringRules   CareerScoringRule[]
+  applications   JobApplication[]
+
+  @@unique([formId, version])
+  @@index([formId, status])
+}
+
+model CareerFormSection {
+  id          String            @id @default(cuid())
+  versionId   String
+  version     CareerFormVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  key         String
+  title       String
+  description String            @default("")
+  sortOrder   Int               @default(0)
+  questions   CareerQuestion[]
+
+  @@unique([versionId, key])
+  @@index([versionId, sortOrder])
+}
+
+model CareerQuestion {
+  id             String                 @id @default(cuid())
+  sectionId      String
+  section        CareerFormSection      @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  key            String
+  /// SINGLE_CHOICE | MULTI_CHOICE | FOUR_OPTION | LIKERT_5 | NUMERIC_SCALE | YES_NO | TEXT | TEXTAREA | FILE | AUDIO | SKILL_RATING
+  type           String
+  text           String
+  helpText       String?
+  required       Boolean                @default(false)
+  weight         Float                  @default(1)
+  dimensionKey   String?
+  reverse        Boolean                @default(false)
+  orderNumber    Int?
+  configJson     String                 @default("{}")
+  aiCriteriaJson String                 @default("[]")
+  visibilityJson String                 @default("[]")
+  active         Boolean                @default(true)
+  sortOrder      Int                    @default(0)
+  options        CareerQuestionOption[]
+  answers        CareerAnswer[]
+
+  @@unique([sectionId, key])
+  @@index([dimensionKey])
+}
+
+model CareerQuestionOption {
+  id         String         @id @default(cuid())
+  questionId String
+  question   CareerQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  key        String
+  label      String
+  score      Float          @default(0)
+  rationale  String?
+  sortOrder  Int            @default(0)
+  active     Boolean        @default(true)
+
+  @@unique([questionId, key])
+}
+
+model CareerProfile {
+  id                   String           @id @default(cuid())
+  userId               String           @unique
+  user                 User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName             String
+  email                String?
+  country              String           @default("ایران")
+  province             String
+  city                 String
+  educationLevel       String
+  fieldOfStudy         String
+  university           String           @default("")
+  graduationStatus     String
+  workHistory          String           @default("")
+  researchHistory      String           @default("")
+  teachingHistory      String           @default("")
+  /// JSON آرایه‌ای از {language, level}
+  languagesJson        String           @default("[]")
+  skillsJson           String           @default("[]")
+  computerSkillsJson   String           @default("[]")
+  availabilityHours    String
+  cooperationType      String
+  startDate            String?
+  expectedCompensation String?
+  resumeText           String           @default("")
+  portfolioUrl         String?
+  websiteUrl           String?
+  linkedinUrl          String?
+  referralSource       String?
+  extraJson            String           @default("{}")
+  completedAt          DateTime?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+  applications         JobApplication[]
+}
+
+model CareerPosition {
+  id               String           @id @default(cuid())
+  slug             String           @unique
+  title            String
+  categoryId       String
+  category         CareerCategory   @relation(fields: [categoryId], references: [id])
+  formId           String
+  form             CareerForm       @relation(fields: [formId], references: [id])
+  icon             String           @default("💼")
+  summary          String
+  duties           String
+  requirements     String
+  skills           String
+  /// JSON آرایه‌ای از مدل‌های همکاری
+  cooperationTypes String           @default("[]")
+  /// JSON آرایه‌ای از مدل‌های پرداخت/درآمد
+  paymentModels    String           @default("[]")
+  paymentTerms     String           @default("")
+  remotePolicy     String           @default("")
+  capacity         Int?
+  /// RECRUITING | LIMITED | TALENT_BANK | COMING_SOON | FULL | INACTIVE
+  status           String           @default("COMING_SOON")
+  active           Boolean          @default(true)
+  featured         Boolean          @default(false)
+  sortOrder        Int              @default(0)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  applications     JobApplication[]
+
+  @@index([categoryId, status])
+  @@index([formId])
+  @@index([active, status, sortOrder])
+}
+
+model CareerDraft {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  formId      String
+  positionId  String?
+  scopeKey    String   @unique
+  answersJson String   @default("{}")
+  currentStep Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId, updatedAt])
+}
+
+model CareerAnswer {
+  id            String          @id @default(cuid())
+  applicationId String
+  application   JobApplication  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  questionId    String?
+  question      CareerQuestion? @relation(fields: [questionId], references: [id], onDelete: SetNull)
+  questionKey   String
+  valueJson     String
+  createdAt     DateTime        @default(now())
+
+  @@unique([applicationId, questionKey])
+  @@index([applicationId])
+}
+
+model CareerAssessmentDimension {
+  id         String            @id @default(cuid())
+  versionId  String
+  version    CareerFormVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  key        String
+  label      String
+  weightPct  Float
+  sortOrder  Int               @default(0)
+  configJson String            @default("{}")
+
+  @@unique([versionId, key])
+}
+
+model CareerScoringRule {
+  id          String            @id @default(cuid())
+  versionId   String
+  version     CareerFormVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  ruleVersion String
+  configJson  String
+  active      Boolean           @default(true)
+  createdAt   DateTime          @default(now())
+
+  @@unique([versionId, ruleVersion])
+}
+
+model CareerAssessment {
+  id                 String                   @id @default(cuid())
+  applicationId      String
+  application        JobApplication           @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  revision           Int                      @default(1)
+  isCurrent          Boolean                  @default(true)
+  ruleVersion        String
+  /// COMPLETE | PARTIAL | NOT_SCORED
+  status             String                   @default("PARTIAL")
+  totalScore         Float?
+  bandKey            String?
+  completedWeightPct Float                    @default(0)
+  componentsJson     String                   @default("[]")
+  createdAt          DateTime                 @default(now())
+  results            CareerAssessmentResult[]
+
+  @@unique([applicationId, revision])
+  @@index([applicationId, isCurrent])
+  @@index([totalScore])
+}
+
+model CareerAssessmentResult {
+  id                   String           @id @default(cuid())
+  assessmentId         String
+  assessment           CareerAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  componentKey         String
+  label                String
+  weightPct            Float
+  rawScore             Float?
+  minScore             Float?
+  maxScore             Float?
+  normalizedScore      Float?
+  weightedContribution Float?
+  complete             Boolean          @default(false)
+  detailsJson          String           @default("{}")
+  sortOrder            Int              @default(0)
+
+  @@unique([assessmentId, componentKey])
+}
+
+model CareerAIAnalysis {
+  id                  String                 @id @default(cuid())
+  applicationId       String
+  application         JobApplication         @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  questionKey         String
+  /// OPEN_ANSWER | AUDIO_SUPPLEMENTARY
+  kind                String                 @default("OPEN_ANSWER")
+  /// PENDING | PROCESSING | COMPLETED | NEEDS_REVIEW | FAILED
+  status              String                 @default("PENDING")
+  provider            String?
+  model               String?
+  promptVersion       String                 @default("careers-ai-v1")
+  criteriaJson        String                 @default("[]")
+  resultJson          String?
+  suggestedScore      Float?
+  finalScore          Float?
+  humanReviewRequired Boolean                @default(true)
+  errorMessage        String?
+  attempts            Int                    @default(0)
+  requestedAt         DateTime               @default(now())
+  startedAt           DateTime?
+  completedAt         DateTime?
+  reviewedById        String?
+  reviewedAt          DateTime?
+  reviewReason        String?
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+  reviews             CareerAnalysisReview[]
+
+  @@unique([applicationId, questionKey, kind])
+  @@index([status, requestedAt])
+}
+
+model CareerAnalysisReview {
+  id                 String           @id @default(cuid())
+  analysisId         String
+  analysis           CareerAIAnalysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  applicationId      String
+  adminId            String
+  adminName          String
+  previousFinalScore Float?
+  newScore           Float
+  reason             String
+  createdAt          DateTime         @default(now())
+
+  @@index([analysisId, createdAt])
+  @@index([applicationId, createdAt])
+}
+
+model CareerAttachment {
+  id            String          @id @default(cuid())
+  applicationId String?
+  application   JobApplication? @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  uploadId      String          @unique
+  upload        Upload          @relation(fields: [uploadId], references: [id], onDelete: Cascade)
+  /// RESUME | PORTFOLIO | CERTIFICATE | SUPPLEMENTARY | OTHER
+  kind          String          @default("OTHER")
+  label         String          @default("")
+  visibility    String          @default("PRIVATE")
+  createdAt     DateTime        @default(now())
+
+  @@index([applicationId])
+  @@index([userId, createdAt])
+}
+
+model CareerConsent {
+  id            String          @id @default(cuid())
+  applicationId String?
+  application   JobApplication? @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// APPLICATION_PROCESSING | AI_ANALYSIS | AUDIO_STT | TALENT_POOL
+  type          String
+  granted       Boolean         @default(false)
+  textVersion   String          @default("v1")
+  textHash      String?
+  grantedAt     DateTime        @default(now())
+  revokedAt     DateTime?
+  ipHash        String?
+
+  @@index([applicationId, type])
+  @@index([userId, type])
+}
+
+model CareerInterview {
+  id               String                      @id @default(cuid())
+  applicationId    String
+  application      JobApplication              @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  scheduledAt      DateTime
+  durationMin      Int                         @default(45)
+  /// ONLINE | PHONE | IN_PERSON
+  type             String                      @default("ONLINE")
+  interviewerId    String?
+  interviewerName  String
+  onlineLink       String?
+  location         String?
+  /// SCHEDULED | COMPLETED | NO_SHOW | CANCELLED
+  status           String                      @default("SCHEDULED")
+  questionsJson    String                      @default("[]")
+  notes            String?
+  /// CONTINUE | HOLD | NOT_CONTINUE
+  outcome          String?
+  invitationSentAt DateTime?
+  reminderSentAt   DateTime?
+  createdAt        DateTime                    @default(now())
+  updatedAt        DateTime                    @updatedAt
+  evaluations      CareerInterviewEvaluation[]
+
+  @@index([applicationId, scheduledAt])
+  @@index([status, scheduledAt])
+}
+
+model CareerInterviewEvaluation {
+  id             String          @id @default(cuid())
+  interviewId    String
+  interview      CareerInterview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  criterionKey   String
+  criterionLabel String
+  score          Float
+  maxScore       Float           @default(5)
+  note           String?
+  createdAt      DateTime        @default(now())
+
+  @@unique([interviewId, criterionKey])
+}
+
+model CareerPracticalAssessment {
+  id            String         @id @default(cuid())
+  applicationId String
+  application   JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  title         String
+  instructions  String         @default("")
+  scheduledAt   DateTime?
+  /// INVITED | SCHEDULED | COMPLETED | CANCELLED
+  status        String         @default("INVITED")
+  resultScore   Float?
+  resultNote    String?
+  reviewerId    String?
+  completedAt   DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([applicationId, createdAt])
+}
+
+model CareerTrialPeriod {
+  id                String            @id @default(cuid())
+  applicationId     String
+  application       JobApplication    @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  startDate         DateTime
+  endDate           DateTime
+  compensationToman Int
+  terms             String
+  duties            String
+  supervisorId      String?
+  supervisorName    String
+  /// PLANNED | ACTIVE | COMPLETED | CANCELLED
+  status            String            @default("PLANNED")
+  /// PASS | EXTEND | END
+  outcome           String?
+  resultNote        String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  tasks             CareerTrialTask[]
+
+  @@index([applicationId, createdAt])
+  @@index([status, endDate])
+}
+
+model CareerTrialTask {
+  id             String            @id @default(cuid())
+  trialPeriodId  String
+  trialPeriod    CareerTrialPeriod @relation(fields: [trialPeriodId], references: [id], onDelete: Cascade)
+  reportDate     DateTime
+  reportText     String
+  qualityScore   Int?
+  supervisorNote String?
+  createdAt      DateTime          @default(now())
+
+  @@index([trialPeriodId, reportDate])
+}
+
+model CareerStatusHistory {
+  id                 String         @id @default(cuid())
+  applicationId      String
+  application        JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  fromStatus         String?
+  toStatus           String
+  changedById        String?
+  changedByName      String?
+  note               String?
+  visibleToApplicant Boolean        @default(false)
+  createdAt          DateTime       @default(now())
+
+  @@index([applicationId, createdAt])
+}
+
+model CareerAdminNote {
+  id            String         @id @default(cuid())
+  applicationId String
+  application   JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  authorId      String
+  authorName    String
+  note          String
+  createdAt     DateTime       @default(now())
+
+  @@index([applicationId, createdAt])
+}
+
+model CareerTalentPool {
+  id                 String                @id @default(cuid())
+  applicationId      String                @unique
+  application        JobApplication        @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  userId             String                @unique
+  user               User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skillsJson         String                @default("[]")
+  tagsJson           String                @default("[]")
+  consentAt          DateTime              @default(now())
+  retentionExpiresAt DateTime
+  active             Boolean               @default(true)
+  removedAt          DateTime?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+  contacts           CareerTalentContact[]
+
+  @@index([active, retentionExpiresAt])
+}
+
+model CareerTalentContact {
+  id        String           @id @default(cuid())
+  poolId    String
+  pool      CareerTalentPool @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  adminId   String
+  adminName String
+  channel   String           @default("SMS")
+  subject   String
+  note      String           @default("")
+  createdAt DateTime         @default(now())
+
+  @@index([poolId, createdAt])
+}
+
+model CareerNotification {
+  id             String          @id @default(cuid())
+  applicationId  String?
+  application    JobApplication? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+  userId         String?
+  user           User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  channel        String          @default("SMS")
+  templateKey    String
+  recipientPhone String?
+  payloadJson    String          @default("{}")
+  dedupeKey      String          @unique
+  /// QUEUED | SENDING | SENT | FAILED | SKIPPED
+  status         String          @default("QUEUED")
+  attempts       Int             @default(0)
+  lastError      String?
+  scheduledAt    DateTime        @default(now())
+  sentAt         DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([status, scheduledAt])
+  @@index([applicationId, createdAt])
+}
+
+model CareerDataRequest {
+  id             String          @id @default(cuid())
+  applicationId  String?
+  application    JobApplication? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+  userId         String
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// CORRECTION | DELETION
+  type           String
+  details        String
+  /// PENDING | IN_REVIEW | DONE | REJECTED
+  status         String          @default("PENDING")
+  handledById    String?
+  resolutionNote String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+model CareerAuditLog {
+  id               String          @id @default(cuid())
+  actorId          String?
+  actorRole        String?
+  action           String
+  entityType       String
+  entityId         String?
+  metaJson         String          @default("{}")
+  ipHash           String?
+  createdAt        DateTime        @default(now())
+  jobApplication   JobApplication? @relation(fields: [jobApplicationId], references: [id])
+  jobApplicationId String?
+
+  @@index([entityType, entityId, createdAt])
+  @@index([action, createdAt])
+  @@index([actorId, createdAt])
+}
