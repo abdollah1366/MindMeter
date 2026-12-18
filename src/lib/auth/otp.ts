@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { workflowTransaction } from "@/lib/workflow-transaction";
 import { normalizeIranMobile } from "@/lib/validation";
 
-export const OTP_LENGTH = 5;
+export const OTP_LENGTH = 6;
 const TTL_MS = 2 * 60 * 1000; // اعتبار کد: ۲ دقیقه
 const RESEND_MS = 60 * 1000; // فاصله‌ی ارسال مجدد: ۱ دقیقه
 const MAX_PER_HOUR = 5;
