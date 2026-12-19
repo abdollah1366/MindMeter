@@ -21,8 +21,9 @@ import { isPositionAccepting } from "@/lib/careers/status";
 import { GRADUATION_STATUSES } from "@/lib/careers/types";
 import { isQuestionVisible, allQuestions, validateAnswers } from "@/lib/careers/validation";
 import { loadPublishedVersion } from "@/lib/careers/forms.server";
-import {
-  careerAudit,
+import { formatJalali } from "@/lib/jalali";
+import { publicStatusFor } from "@/lib/careers/status";
+import { careerAudit,
   clientIpHash,
   consumeRateLimit,
   newReference,
@@ -59,6 +60,20 @@ export type CareerSubmitState = {
 };
 
 export type SimpleActionState = { ok?: boolean; error?: string; message?: string };
+
+export type TrackState = {
+  ok?: boolean;
+  error?: string;
+  result?: {
+    trackingCode: string;
+    positionTitle: string;
+    statusLabel: string;
+    statusDescription: string;
+    statusTone: string;
+    submittedAt: string;
+    updatedAt: string;
+  };
+};
 
 /** وضعیت‌های تحصیلی پروفایل همکاری */
 const MAX_SHORT = 120;
@@ -99,6 +114,7 @@ export async function saveCareerProfile(prev: CareerProfileState, form: FormData
     values[key] = clampText(str(form, key), 3000);
   }
   const computerSkills = Array.from(new Set(form.getAll("computerSkills").filter((v): v is string => typeof v === "string").map((v) => v.trim()).filter(Boolean))).slice(0, 20);
+  values.computerSkillsCsv = computerSkills.join(",");
 
   const errors: Record<string, string> = {};
   const fullName = values.fullName;
@@ -691,4 +707,84 @@ export async function removeFromTalentPoolSelf(_prev: SimpleActionState, _form: 
   await careerAudit({ actorId: user.id, actorRole: user.role, action: "talent-pool.self-remove", entityType: "CareerTalentPool", entityId: pool.id, applicationId: pool.applicationId });
   revalidatePath("/careers/my");
   return { ok: true, message: "اطلاعات شما از فهرست فعال بانک استعدادها خارج شد." };
+}
+
+// ───────────────────────────── پیگیری عمومی با کد و بارگذاری مدرک تکمیلی ─────────────────────────────
+
+/** پیگیری ساده‌ی وضعیت با کد پیگیری؛ فقط وضعیت عمومی و عنوان موقعیت برمی‌گردد، هرگز داده‌ی داخلی یا هویتی. */
+export async function trackCareerApplication(_prev: TrackState, form: FormData): Promise<TrackState> {
+  const code = toEnglishDigits(String(form.get("code") ?? "")).trim().toUpperCase().slice(0, 40);
+  if (code.length < 5 || !/^[A-Z0-9-]+$/.test(code)) {
+    return { error: "کد پیگیری را کامل و بدون فاصله وارد کنید. نمونه: MM-AB12C-DE34F" };
+  }
+  try {
+    const ipHash = await clientIpHash();
+    const allowed = await consumeRateLimit("track:ip", ipHash, 30, 10 * 60_000);
+    if (!allowed) return { error: "تعداد تلاش‌های پیگیری از این دستگاه زیاد است؛ کمی بعد دوباره تلاش کنید." };
+    const app = await db.jobApplication.findFirst({
+      where: { OR: [{ trackingCode: code }, { reference: code }] },
+      select: { id: true, trackingCode: true, reference: true, status: true, createdAt: true, updatedAt: true, position: { select: { title: true } } },
+    });
+    if (!app) return { error: "کدی با این مشخصات پیدا نشد. کد پیگیری را دوباره بررسی کنید." };
+    const view = publicStatusFor(app.status);
+    await careerAudit({
+      action: "track.lookup",
+      entityType: "JobApplication",
+      entityId: app.id,
+      applicationId: app.id,
+      meta: { found: true },
+    });
+    return {
+      ok: true,
+      result: {
+        trackingCode: app.trackingCode ?? app.reference,
+        positionTitle: app.position?.title ?? "همکاری تیم پشتیبانی (فرم قدیمی)",
+        statusLabel: view.label,
+        statusDescription: view.description,
+        statusTone: view.tone,
+        submittedAt: formatJalali(app.createdAt),
+        updatedAt: formatJalali(app.updatedAt),
+      },
+    };
+  } catch (error) {
+    console.error("trackCareerApplication failed", error);
+    return { error: "پیگیری درخواست انجام نشد؛ لطفاً دوباره تلاش کنید." };
+  }
+}
+
+/** بارگذاری مدرک تکمیلی توسط صاحب درخواست (فقط برای درخواست‌های فعال و متعلق به خود کاربر). */
+export async function uploadCareerDocument(_prev: SimpleActionState, form: FormData): Promise<SimpleActionState> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "ابتدا وارد حساب خود شوید." };
+  const applicationId = str(form, "applicationId");
+  const app = await db.jobApplication.findFirst({
+    where: { id: applicationId, userId: user.id },
+    select: { id: true, status: true, _count: { select: { careerAttachments: true } } },
+  });
+  if (!app) return { error: "درخواست پیدا نشد." };
+  if (["DRAFT", "ACCEPTED", "REJECTED", "APPLICANT_WITHDRAWN", "ARCHIVED", "TALENT_BANK"].includes(app.status)) {
+    return { error: "در این وضعیت امکان بارگذاری مدرک جدید وجود ندارد." };
+  }
+  if (app._count.careerAttachments >= 10) return { error: "حداکثر ۱۰ مدرک برای هر درخواست قابل بارگذاری است." };
+  const allowed = await consumeRateLimit("upload:user", user.id, 20, 60 * 60_000);
+  if (!allowed) return { error: "تعداد بارگذاری‌ها زیاد است؛ کمی بعد دوباره تلاش کنید." };
+
+  const allowedKinds = ["RESUME", "PORTFOLIO", "CERTIFICATE", "OTHER"];
+  const kindRaw = str(form, "kind");
+  const kind = allowedKinds.includes(kindRaw) ? kindRaw : "OTHER";
+  const file = form.get("file");
+  if (!file || typeof file === "string" || file.size === 0) return { error: "فایلی انتخاب نشده است." };
+  const label = clampText(str(form, "label") || (file.name ?? ""), 120) || "مدرک تکمیلی";
+  const saved = await saveUpload({ ownerId: user.id, kind: "CAREER_DOCUMENT", file, allowPdf: true, maxMb: 5, scopeId: app.id });
+  if ("error" in saved) return { error: String(saved.error ?? "ذخیره‌ی فایل ناموفق بود.") };
+  try {
+    await db.careerAttachment.create({ data: { applicationId: app.id, userId: user.id, uploadId: saved.upload.id, kind, label } });
+  } catch (error) {
+    console.error("uploadCareerDocument save failed", error);
+    await deleteUpload(saved.upload.id).catch(() => {});
+    return { error: "ثبت مدرک انجام نشد؛ لطفاً دوباره تلاش کنید." };
+  }
+  await careerAudit({ actorId: user.id, actorRole: user.role, action: "attachment.upload", entityType: "CareerAttachment", entityId: saved.upload.id, applicationId: app.id, meta: { kind } });
+  revalidatePath("/careers/my");
+  return { ok: true, message: "مدرک تکمیلی با موفقیت بارگذاری شد و برای تیم بررسی قابل مشاهده است." };
 }

@@ -36,9 +36,25 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       await audit(user.id, "moca.file.view", { targetType: "Upload", targetId: u.id, meta: { kind: u.kind } });
     }
   } else if (u.kind === "APPLICANT_AUDIO") {
+    // فایل صوتی اختیاری درخواست‌های همکاری: فقط مدیر یا دارنده‌ی مجاز ماژول «فرصت‌های همکاری»
     const user = await getCurrentUser();
-    if (!user || user.role !== "ADMIN") return new NextResponse("Not found", { status: 404 });
-    await audit(user.id, "application.audio.view", { targetType: "Upload", targetId: u.id });
+    if (!user) return new NextResponse("Not found", { status: 404 });
+    if (user.role !== "ADMIN" && !canAccessAdminModule(user, "careers")) return new NextResponse("Not found", { status: 404 });
+    await audit(user.id, "application.audio.view", { targetType: "Upload", targetId: u.id, meta: { module: "careers" } });
+    if (user.role !== "ADMIN") {
+      await db.careerAuditLog
+        .create({
+          data: {
+            actorId: user.id,
+            actorRole: user.role,
+            action: "audio.view",
+            entityType: "Upload",
+            entityId: u.id,
+            metaJson: JSON.stringify({ ownerId: u.ownerId }),
+          },
+        })
+        .catch(() => {});
+    }
   } else if (u.kind === "CAREER_DOCUMENT") {
     // مدرک/نمونه‌کار متقاضی: فقط صاحب فایل یا مدیر دارای مجوز ماژول همکاری
     const user = await getCurrentUser();

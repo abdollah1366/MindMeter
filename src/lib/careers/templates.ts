@@ -16,6 +16,7 @@ export type CareerNotificationTemplate =
   | "STATUS_CHANGE"
   | "FINAL_OUTCOME"
   | "TALENT_POOL"
+  | "TALENT_INVITATION"
   | "DATA_REQUEST";
 
 export type NotificationPayload = {
@@ -64,6 +65,8 @@ export function renderNotification(template: CareerNotificationTemplate, p: Noti
       return `مایندمتر: ${name}، نتیجه‌ی نهایی درخواست «${p.positionTitle ?? ""}»: ${p.statusLabel ?? "ثبت شد"}.${p.note ? `\n${p.note}` : ""}\n${portal}`;
     case "TALENT_POOL":
       return `مایندمتر: ${name}، با رضایت شما اطلاعاتتان در بانک استعدادها برای فرصت‌های آینده نگهداری می‌شود. هر زمان می‌توانید از پرتال خارج شوید: ${portal}`;
+    case "TALENT_INVITATION":
+      return `مایندمتر: ${name}، فرصت همکاری «${p.positionTitle ?? ""}» با پروفایل شما در بانک استعدادها تطابق دارد. برای مشاهده و ثبت درخواست به ${portal} یا ${SITE_URL}/careers${p.note ? `\n${p.note}` : ""} بروید.`;
     case "DATA_REQUEST":
       return `مایندمتر: ${name}، درخواست «${p.dataRequestType === "DELETION" ? "حذف" : "اصلاح"} اطلاعات» شما ثبت شد و در حال بررسی است.`;
     default:
