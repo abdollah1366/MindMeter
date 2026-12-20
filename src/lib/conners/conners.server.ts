@@ -1,5 +1,5 @@
 import "server-only";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
@@ -547,6 +547,26 @@ export function loadCaarsSvItemTexts(): { instructions?: string; items: Record<s
   } catch {
     return null;
   }
+}
+
+/**
+ * ذخیره متن گویه‌های CAARS-S:SV روی سرور از پنل مدیریت.
+ * متن‌ها فقط توسط مدیر (مالک) وارد می‌شوند و در مخزن گیت قرار نمی‌گیرند.
+ */
+export function saveCaarsSvItemTexts(input: { instructions?: string; items: Record<string, string> }): { filled: number } {
+  const items: Record<string, string> = {};
+  for (let i = 1; i <= 30; i++) {
+    const v = input.items[`q${i}`];
+    if (typeof v === "string" && v.trim()) items[`q${i}`] = v.trim().slice(0, 1000);
+  }
+  const targetPath = caarsSvLicensedFilePath();
+  mkdirSync(path.dirname(targetPath), { recursive: true });
+  const payload = {
+    instructions: input.instructions?.trim() ? input.instructions.trim().slice(0, 3000) : undefined,
+    items,
+  };
+  writeFileSync(targetPath, JSON.stringify(payload, null, 2) + "\n", "utf8");
+  return { filled: Object.keys(items).length };
 }
 
 export async function loadConnersRunnerSession(args: {

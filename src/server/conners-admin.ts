@@ -10,6 +10,7 @@ import { db } from "@/lib/db";
 import { requireAdminModule } from "@/lib/auth/guards";
 import { audit } from "@/lib/audit";
 import { toEnglishDigits } from "@/lib/validation";
+import { toPersianDigits } from "@/lib/scoring";
 import { deleteUpload, saveUpload } from "@/lib/uploads";
 import { isConnersSlug } from "@/lib/conners/types";
 import {
@@ -17,6 +18,7 @@ import {
   CONNERS_SPECIALIST_SETTING_PREFIX,
   connersActivationBlockers,
   getConnersGateState,
+  saveCaarsSvItemTexts,
   seedDemoConnersNorms,
 } from "@/lib/conners/conners.server";
 import type { ConnersActionState } from "@/server/conners";
@@ -211,5 +213,26 @@ export async function activateConnersNormSetAction(_prev: ConnersActionState, fo
   } catch (error) {
     console.error("activateConnersNormSetAction failed", error);
     return fail("فعال‌سازی مجموعه هنجار انجام نشد.");
+  }
+}
+
+/** ذخیره متن گویه‌های CAARS-S:SV از پنل مدیریت (متن‌ها فقط روی سرور و خارج از گیت ذخیره می‌شوند) */
+export async function saveCaarsSvItemsAction(_prev: ConnersActionState, form: FormData): Promise<ConnersActionState> {
+  const admin = await requireAdminModule("conners");
+  try {
+    const items: Record<string, string> = {};
+    for (let i = 1; i <= 30; i++) {
+      items[`q${i}`] = str(form, `q${i}`);
+    }
+    const instructions = str(form, "instructions") || undefined;
+    const res = saveCaarsSvItemTexts({ instructions, items });
+    await audit(admin.id, "conners.caars-items.save", { targetType: "ConnersTest", targetId: "conners-adult", meta: { filled: res.filled } });
+    return {
+      ok: true,
+      message: `ذخیره شد؛ گویه‌های پرشده: ${toPersianDigits(res.filled)} از ${toPersianDigits(30)}.${res.filled === 30 ? " همه گویه‌ها کامل‌اند." : " گویه‌های خالی ذخیره نشدند."}`,
+    };
+  } catch (error) {
+    console.error("saveCaarsSvItemsAction failed", error);
+    return fail("ذخیره متن گویه‌ها انجام نشد.");
   }
 }
