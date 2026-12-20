@@ -3,7 +3,7 @@ import { getTest } from "@/data/tests";
 import JsonLd from "@/components/JsonLd";
 import { CONNERS_META, type ConnersSlug } from "@/lib/conners/types";
 import { faNum } from "@/lib/conners/ui";
-import { getConnersGateState, hasCaarsSvLicensedFile } from "@/lib/conners/conners.server";
+import { getConnersGateState, hasConnersLicensedFile } from "@/lib/conners/conners.server";
 
 const FAQ_BASE = [
   {
@@ -30,8 +30,14 @@ export default async function ConnersLanding({ slug }: { slug: ConnersSlug }) {
   const def = getTest(slug);
   const meta = CONNERS_META[slug];
   if (!def) return null;
-  const adultLive =
-    slug === "conners-adult" ? hasCaarsSvLicensedFile() && (await getConnersGateState(slug)).enabled : false;
+  const liveStartHref =
+    slug === "conners-adult" || slug === "conners-parent"
+      ? hasConnersLicensedFile(slug) && (await getConnersGateState(slug)).enabled
+        ? slug === "conners-adult"
+          ? "/conners/adult/start"
+          : "/conners/parent/start"
+        : null
+      : null;
   const respondentLabel =
     meta.respondentType === "PARENT" ? "والد یا سرپرست کودک" : meta.respondentType === "TEACHER" ? "معلم کودک یا نوجوان" : "خود فرد";
 
@@ -155,10 +161,10 @@ export default async function ConnersLanding({ slug }: { slug: ConnersSlug }) {
 
       <section className="mt-8 rounded-3xl border border-slate-200 bg-white p-6 text-center" aria-label="شروع آزمون">
         <p className="text-sm font-bold leading-7 text-slate-700">
-          {adultLive ? "آزمون فعال است؛ پس از ورود می‌توانید آن را شروع کنید." : "این آزمون در حال حاضر فعال نیست."}
+          {liveStartHref ? "آزمون فعال است؛ پس از ورود می‌توانید آن را شروع کنید." : "این آزمون در حال حاضر فعال نیست."}
         </p>
-        {adultLive ? (
-          <Link href="/conners/adult/start" className="mt-3 inline-block rounded-xl bg-brand-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-brand-700">
+        {liveStartHref ? (
+          <Link href={liveStartHref} className="mt-3 inline-block rounded-xl bg-brand-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-brand-700">
             شروع آزمون
           </Link>
         ) : (

@@ -658,3 +658,41 @@ export async function approveConnersInterpretationAction(_prev: ConnersActionSta
     return fail("تأیید تفسیر انجام نشد.");
   }
 }
+
+/** ساخت جلسه خوداجرایی فرم والدین توسط والد واردشده (کودک آزمودنی جدید) */
+export async function createSelfParentConnersSessionAction(_prev: ConnersActionState, form: FormData): Promise<ConnersActionState> {
+  const user = await requireUser("/conners/parent/start");
+  try {
+    if (!hasConnersLicensedFile("conners-parent")) return fail("محتوای رسمی فرم والدین هنوز روی سرور ثبت نشده است.");
+    const gate = await getConnersGateState("conners-parent");
+    if (!gate.enabled) return fail("فرم والدین در حال حاضر فعال نیست.");
+    const displayName = clamp(str(form, "childName"), 80);
+    if (displayName.length < 2) return fail("نام کودک را وارد کنید.");
+    const birthDate = parseConnersDate(str(form, "birthDate"));
+    if (!birthDate) return fail("تاریخ تولد کودک معتبر نیست.");
+    const sex = normalizeConnersSex(str(form, "sex") || null);
+    const grade = clamp(str(form, "grade"), 60) || null;
+    const subject = await db.connersSubject.create({
+      data: { displayName, birthDate, sex, grade, patientUserId: null, createdById: user.id },
+      select: { id: true },
+    });
+    const created = await createSessionRecord({
+      subjectId: subject.id,
+      slug: "conners-parent",
+      respondentUserId: user.id,
+      respondentName: actorNameOf(user),
+      administrationMode: "SELF",
+      expiresHours: null,
+      timepoint: "BASELINE",
+      timepointLabel: null,
+      interventionStartDate: null,
+      medicationNote: null,
+      createdById: user.id,
+      actorName: actorNameOf(user),
+    });
+    return { ok: true, sessionId: created.sessionId, message: "جلسه ساخته شد." };
+  } catch (error) {
+    console.error("createSelfParentConnersSessionAction failed", error);
+    return fail("ساخت جلسه انجام نشد.");
+  }
+}

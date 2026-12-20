@@ -148,6 +148,24 @@ describe("Conners DB integration (demo norms, blocked activation)", () => {
     users.clin2 = c2.user;
     users.profile2 = c2.profile;
 
+    let patientPhone = genPhone();
+    while (await db.user.findUnique({ where: { phone: patientPhone }, select: { id: true } })) patientPhone = genPhone();
+    users.patient = await db.user.create({
+      data: {
+        phone: patientPhone,
+        username: `mmconners_${RUN}_patient`,
+        role: "PATIENT",
+        firstName: "والد",
+        lastName: "تست",
+        phoneVerifiedAt: new Date(),
+      },
+    });
+    await db.testSetting.upsert({
+      where: { slug: "conners-parent" },
+      create: { slug: "conners-parent", enabled: true, price: 0 },
+      update: { enabled: true },
+    });
+
     await db.clinicianTestPlan.create({
       data: {
         clinicianId: c1.profile.id,
@@ -181,6 +199,8 @@ describe("Conners DB integration (demo norms, blocked activation)", () => {
       const sessionIds = [parentSessionId, teacherSessionId, ...extraSessionIds].filter(Boolean);
       if (sessionIds.length) await db.connersSession.deleteMany({ where: { id: { in: sessionIds } } });
       if (subjectId) await db.connersSubject.deleteMany({ where: { id: subjectId } });
+      if (uids.length) await db.connersSubject.deleteMany({ where: { createdById: { in: uids } } });
+      await db.testSetting.updateMany({ where: { slug: "conners-parent" }, data: { enabled: false } }).catch(() => {});
       if (users.profile1?.id) await db.clinicianTestPlan.deleteMany({ where: { clinicianId: users.profile1.id } });
       await db.auditLog.deleteMany({ where: { actorId: { in: uids } } });
       if (uids.length) await db.user.deleteMany({ where: { id: { in: uids } } });
@@ -361,5 +381,18 @@ describe("Conners DB integration (demo norms, blocked activation)", () => {
     assert.equal(incomplete.ok, false);
     const session = await db.connersSession.findUnique({ where: { id: created.sessionId }, select: { status: true } });
     assert.notEqual(session.status, "COMPLETED");
+  });
+
+  it("والد واردشده جلسه خوداجرایی والدین می‌سازد", async () => {
+    setUser(users.patient.id);
+    const res = await actions.createSelfParentConnersSessionAction(
+      {},
+      fd({ childName: "کودک والد تست", birthDate: "2016-03-10", sex: "FEMALE", grade: "سوم ابتدایی" }),
+    );
+    assert.ok(res.ok && res.sessionId, JSON.stringify(res));
+    const session = await db.connersSession.findUnique({ where: { id: res.sessionId } });
+    assert.equal(session.testSlug, "conners-parent");
+    assert.equal(session.respondentUserId, users.patient.id);
+    assert.equal(session.respondentType, "PARENT");
   });
 });
