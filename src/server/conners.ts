@@ -651,5 +651,3 @@ export async function approveConnersInterpretationAction(_prev: ConnersActionSta
     return fail("تأیید تفسیر انجام نشد.");
   }
 }
-
-export { CONNERS_SLUGS };
