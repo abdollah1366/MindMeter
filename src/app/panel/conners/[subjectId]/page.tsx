@@ -12,6 +12,7 @@ import type { ConnersScaleScore } from "@/lib/conners/scoring";
 import { ageYearsAt } from "@/lib/conners/scoring";
 import { MODE_LABEL, RESPONDENT_LABEL, SESSION_STATUS_LABEL, SEX_LABEL, faDate, faDateTime, faNum } from "@/lib/conners/ui";
 import { ConnersCancelSessionForm, ConnersResultLink, ConnersSendForms } from "@/components/conners/ConnersSendForms";
+import ConnersLongitudinalChart from "@/components/conners/ConnersLongitudinalChart";
 
 export const metadata: Metadata = { title: "پرونده کانرز آزمودنی | پنل متخصص" };
 export const dynamic = "force-dynamic";
@@ -228,6 +229,7 @@ export default async function PanelConnersSubjectPage({ params }: Props) {
                     </tbody>
                   </table>
                 </div>
+                <ConnersLongitudinalChart points={g.points} />
               </div>
             ))}
           </div>
