@@ -24,9 +24,12 @@ import d2 from "./d2";
 import ipipNeo120 from "./ipip-neo-120";
 import ipipNeo300 from "./ipip-neo-300";
 import { matrices2, matricesAdvanced, matricesChild, matricesStandard } from "./matrices";
+import connersParent from "./conners-parent";
+import connersTeacher from "./conners-teacher";
+import connersAdult from "./conners-adult";
 
 /** تست‌های داخل کد. تست جدید را اینجا اضافه کنید. */
-const builtIn: PsychTest[] = [phq9, gad7, dass21, dass42, k10, k6, who5, rses, ipip50, miniIpip, intelligenceShort, intelligenceLong, mcpiLong, mcpiShort, bipolar, strengths, youngSchema, enrich, stroop, d2, ipipNeo120, ipipNeo300, matricesChild, matricesStandard, matricesAdvanced, matrices2];
+const builtIn: PsychTest[] = [phq9, gad7, dass21, dass42, k10, k6, who5, rses, ipip50, miniIpip, intelligenceShort, intelligenceLong, mcpiLong, mcpiShort, bipolar, strengths, youngSchema, enrich, stroop, d2, ipipNeo120, ipipNeo300, matricesChild, matricesStandard, matricesAdvanced, matrices2, connersParent, connersTeacher, connersAdult];
 
 const licensed = loadLicensedTests(builtIn);
 /** خطاهای بارگذاری پرسشنامه‌های مجوزدار (در پنل ادمین نمایش داده می‌شود) */

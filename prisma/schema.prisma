@@ -65,6 +65,15 @@ model User {
   careerTalentPool CareerTalentPool?
   careerDataRequests CareerDataRequest[]
   careerNotifications CareerNotification[]
+  /// کانرز: آزمودنی‌ها، جلسات، تفسیرها و منابع
+  connersSubjectsAsPatient ConnersSubject[] @relation("ConnersSubjectPatient")
+  connersSubjectsCreated ConnersSubject[] @relation("ConnersSubjectCreator")
+  connersSessionsCreated ConnersSession[] @relation("ConnersSessionCreator")
+  connersSessionsAsRespondent ConnersSession[] @relation("ConnersSessionRespondent")
+  connersInterpretationsCreated ConnersInterpretation[] @relation("ConnersInterpretationCreator")
+  connersInterpretationsApproved ConnersInterpretation[] @relation("ConnersInterpretationApprover")
+  connersNormSetsCreated ConnersNormSet[] @relation("ConnersNormSetCreator")
+  connersReferencesCreated ConnersReference[] @relation("ConnersReferenceCreator")
   tickets       Ticket[]
   ticketMessages TicketMessage[]
   /// تستهایی که متخصص برای این مراجع اجرا کرده است
@@ -824,6 +833,8 @@ model Upload {
   mocaDrawing MocaDrawingRecord?
   /// نمونه‌ی گفتار بنچمارک پژوهشی متصل به این فایل (فاز ۹)
   mocaSpeechSample MocaSpeechSample?
+  /// سند مرجع علمی کانرز (فایل خصوصی مدیریت)
+  connersReference ConnersReference?
 
   @@index([ownerId, kind])
   @@index([kind, createdAt])
@@ -2630,4 +2641,206 @@ model CareerAuditLog {
   @@index([entityType, entityId, createdAt])
   @@index([action, createdAt])
   @@index([actorId, createdAt])
+}
+
+// ───────────────────────────── مجموعه آزمون‌های کانرز (Conners) ─────────────────────────────
+// وضعیت انتشار: BLOCKED_REFERENCE_REQUIRED — تا تأمین راهنمای رسمی MHS و مجوز دیجیتال،
+// محتوای نمایشی DEMO_ONLY است و هیچ نتیجه‌ای نباید به‌عنوان گزارش بالینی واقعی استفاده شود.
+
+model ConnersSubject {
+  id            String   @id @default(cuid())
+  displayName   String
+  birthDate     DateTime
+  /// MALE | FEMALE | OTHER | UNKNOWN
+  sex           String   @default("UNKNOWN")
+  grade         String?
+  patientUserId String?
+  patientUser   User?    @relation("ConnersSubjectPatient", fields: [patientUserId], references: [id], onDelete: SetNull)
+  createdById   String
+  createdBy     User     @relation("ConnersSubjectCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  sessions      ConnersSession[]
+  results       ConnersResult[]
+
+  @@index([createdById, createdAt])
+  @@index([patientUserId])
+}
+
+model ConnersSession {
+  id                String   @id @default(cuid())
+  subjectId         String
+  subject           ConnersSubject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  /// conners-parent | conners-teacher | conners-adult
+  testSlug          String
+  /// PARENT | TEACHER | SELF
+  respondentType    String
+  respondentName    String?
+  respondentUserId  String?
+  respondentUser    User?    @relation("ConnersSessionRespondent", fields: [respondentUserId], references: [id], onDelete: SetNull)
+  /// هش توکن لینک پاسخ‌دهنده (فقط هش ذخیره می‌شود)
+  tokenHash         String?  @unique
+  expiresAt         DateTime?
+  /// PENDING | IN_PROGRESS | COMPLETED | CANCELLED
+  status            String   @default("PENDING")
+  /// IN_PERSON | REMOTE_LINK
+  administrationMode String  @default("REMOTE_LINK")
+  /// BASELINE | MID | POST | FOLLOWUP_1M | FOLLOWUP_3M | FOLLOWUP_6M | CUSTOM
+  timepoint         String   @default("BASELINE")
+  timepointLabel    String?
+  interventionStartDate DateTime?
+  medicationNote    String?
+  clinicianNote     String?
+  // snapshot جمعیت‌شناختی هنگام اجرا (توسط پاسخ‌دهنده تأیید/تکمیل می‌شود)
+  subjectNameSnapshot   String?
+  subjectBirthDate      DateTime?
+  subjectSex            String?
+  subjectAgeYears       Int?
+  gradeSnapshot         String?
+  respondentRelation    String?
+  teacherAcquaintance   String?
+  observationConditions String?
+  adultEducation        String?
+  adultEmployment       String?
+  priorDiagnosis        String?
+  medicationStatus      String?
+  createdById       String
+  createdBy         User     @relation("ConnersSessionCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  startedAt         DateTime?
+  completedAt       DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  draft             ConnersResponseDraft?
+  result            ConnersResult?
+  interpretation    ConnersInterpretation?
+  reviewLogs        ConnersReviewLog[]
+
+  @@index([subjectId, createdAt])
+  @@index([createdById, createdAt])
+  @@index([status, expiresAt])
+}
+
+model ConnersResponseDraft {
+  id              String       @id @default(cuid())
+  sessionId       String       @unique
+  session         ConnersSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  answersJson     String       @default("{}")
+  demographicsJson String      @default("{}")
+  currentIndex    Int          @default(0)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+}
+
+model ConnersResult {
+  id                    String   @id @default(cuid())
+  sessionId             String   @unique
+  session               ConnersSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  subjectId             String
+  subject               ConnersSubject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  testSlug              String
+  respondentType        String
+  answersJson           String
+  /// [{key,title,raw,maxRaw,answeredCount,totalItems,tScore,percentile,bandKey,bandLabel,isDemoNorm}]
+  scoresJson            String
+  definitionVersion     String
+  scoringKeyVersion     String
+  scoringEngineVersion  String
+  normSetId             String?
+  normSource            String
+  /// DEMO_ONLY | AUTHORIZED
+  licenseStatus         String   @default("DEMO_ONLY")
+  completedAt           DateTime @default(now())
+
+  @@index([subjectId, completedAt])
+  @@index([testSlug, completedAt])
+}
+
+model ConnersInterpretation {
+  id            String   @id @default(cuid())
+  sessionId     String   @unique
+  session       ConnersSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  /// DRAFT | APPROVED
+  status        String   @default("DRAFT")
+  contentJson   String   @default("{}")
+  specialistNote String?
+  createdById   String
+  createdBy     User     @relation("ConnersInterpretationCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  approvedById  String?
+  approvedBy    User?    @relation("ConnersInterpretationApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt    DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model ConnersReviewLog {
+  id        String         @id @default(cuid())
+  sessionId String
+  session   ConnersSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  actorId   String?
+  actorName String?
+  action    String
+  note      String?
+  createdAt DateTime       @default(now())
+
+  @@index([sessionId, createdAt])
+}
+
+model ConnersNormSet {
+  id            String   @id @default(cuid())
+  testSlug      String
+  version       String
+  source        String
+  /// DEMO_ONLY | AUTHORIZED
+  licenseStatus String   @default("DEMO_ONLY")
+  isActive      Boolean  @default(false)
+  createdById   String?
+  createdBy     User?    @relation("ConnersNormSetCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime @default(now())
+  groups        ConnersNormGroup[]
+
+  @@unique([testSlug, version])
+  @@index([testSlug, isActive])
+}
+
+model ConnersNormGroup {
+  id        String         @id @default(cuid())
+  normSetId String
+  normSet   ConnersNormSet @relation(fields: [normSetId], references: [id], onDelete: Cascade)
+  /// ALL | MALE | FEMALE
+  sex       String         @default("ALL")
+  ageMin    Int
+  ageMax    Int
+  entries   ConnersNormEntry[]
+
+  @@unique([normSetId, sex, ageMin, ageMax])
+}
+
+model ConnersNormEntry {
+  id         String           @id @default(cuid())
+  groupId    String
+  group      ConnersNormGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  scaleKey   String
+  rawScore   Int
+  tScore     Float
+  percentile Float?
+
+  @@unique([groupId, scaleKey, rawScore])
+}
+
+model ConnersReference {
+  id            String   @id @default(cuid())
+  testSlug      String
+  title         String
+  /// MANUAL | NORMS | VALIDATION | LICENSE | OTHER
+  kind          String   @default("MANUAL")
+  uploadId      String?  @unique
+  upload        Upload?  @relation(fields: [uploadId], references: [id], onDelete: SetNull)
+  /// DEMO_ONLY | AUTHORIZED
+  licenseStatus String   @default("DEMO_ONLY")
+  notes         String?
+  createdById   String
+  createdBy     User     @relation("ConnersReferenceCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt     DateTime @default(now())
+
+  @@index([testSlug, createdAt])
 }
