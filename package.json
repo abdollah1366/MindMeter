@@ -24,6 +24,7 @@
     "test:applicant": "node --import tsx --test scripts/test-applicant.ts",
     "test:careers": "node --import tsx --test scripts/test-careers.ts",
     "test:conners": "node --import tsx --test scripts/test-conners.ts",
+    "test:conners-db": "node --import tsx --test scripts/test-conners-db.ts",
     "test:analytics": "node --conditions=react-server --import tsx --test scripts/test-analytics.ts",
     "test:careers-admin": "node --import tsx --test scripts/test-careers-admin.ts",
     "seed:careers": "tsx scripts/seed-careers.ts",
