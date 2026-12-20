@@ -27,6 +27,7 @@
     "test:analytics": "node --conditions=react-server --import tsx --test scripts/test-analytics.ts",
     "test:careers-admin": "node --import tsx --test scripts/test-careers-admin.ts",
     "seed:careers": "tsx scripts/seed-careers.ts",
+    "seed:conners-demo": "node --conditions=react-server --import tsx scripts/seed-conners-demo.ts",
     "test:blog": "node --import tsx --test scripts/test-blog.ts",
     "test:team": "node --import tsx --test scripts/test-team.ts",
     "test:phone": "node --import tsx --test scripts/test-phone.ts",
