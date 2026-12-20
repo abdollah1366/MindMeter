@@ -29,9 +29,13 @@ export default async function CategoryPage({ params }: Props) {
   const connersSlugs: ConnersSlug[] =
     category.slug === "children"
       ? ["conners-parent", "conners-teacher"]
-      : category.slug === "mental-health"
-        ? ["conners-parent", "conners-teacher", "conners-adult"]
-        : [];
+      : category.slug === "adults"
+        ? ["conners-adult"]
+        : category.slug === "adhd"
+          ? ["conners-parent", "conners-teacher", "conners-adult"]
+          : category.slug === "mental-health"
+            ? ["conners-parent", "conners-teacher", "conners-adult"]
+            : [];
 
   return (
     <>

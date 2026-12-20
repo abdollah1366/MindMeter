@@ -3,6 +3,7 @@ import { getTest } from "@/data/tests";
 import JsonLd from "@/components/JsonLd";
 import { CONNERS_META, type ConnersSlug } from "@/lib/conners/types";
 import { faNum } from "@/lib/conners/ui";
+import { getConnersGateState, hasCaarsSvLicensedFile } from "@/lib/conners/conners.server";
 
 const FAQ_BASE = [
   {
@@ -25,10 +26,12 @@ const LIMITATIONS = [
   "نمرات خام فرم‌های مختلف مستقیماً با هم مقایسه نمی‌شوند؛ مقایسه بر مبنای نمره استاندارد است.",
 ];
 
-export default function ConnersLanding({ slug }: { slug: ConnersSlug }) {
+export default async function ConnersLanding({ slug }: { slug: ConnersSlug }) {
   const def = getTest(slug);
   const meta = CONNERS_META[slug];
   if (!def) return null;
+  const adultLive =
+    slug === "conners-adult" ? hasCaarsSvLicensedFile() && (await getConnersGateState(slug)).enabled : false;
   const respondentLabel =
     meta.respondentType === "PARENT" ? "والد یا سرپرست کودک" : meta.respondentType === "TEACHER" ? "معلم کودک یا نوجوان" : "خود فرد";
 
@@ -51,6 +54,24 @@ export default function ConnersLanding({ slug }: { slug: ConnersSlug }) {
       />
       <header className="rounded-3xl bg-gradient-to-bl from-brand-600 via-brand-700 to-calm-700 px-6 py-10 text-white">
         <p dir="ltr" className="text-left text-xs text-brand-100">{def.englishTitle}</p>
+        {slug === "conners-adult" && (
+          <svg viewBox="0 0 640 160" className="mt-4 h-32 w-full rounded-2xl bg-white/5 sm:h-40" role="img" aria-label="شبکه عصبی و تمرکز">
+            <g stroke="#7dd3fc" strokeOpacity="0.55" strokeWidth="1.5">
+              <line x1="90" y1="80" x2="190" y2="45" /><line x1="90" y1="80" x2="185" y2="115" /><line x1="190" y1="45" x2="300" y2="70" />
+              <line x1="185" y1="115" x2="300" y2="90" /><line x1="300" y1="70" x2="410" y2="40" /><line x1="300" y1="90" x2="415" y2="120" />
+              <line x1="410" y1="40" x2="520" y2="75" /><line x1="415" y1="120" x2="525" y2="85" /><line x1="520" y1="75" x2="585" y2="60" />
+              <line x1="525" y1="85" x2="580" y2="110" />
+            </g>
+            <g fill="#e0f2fe">
+              <circle cx="90" cy="80" r="7" /><circle cx="190" cy="45" r="5" /><circle cx="185" cy="115" r="5" />
+              <circle cx="300" cy="70" r="8" /><circle cx="300" cy="90" r="6" /><circle cx="410" cy="40" r="5" />
+              <circle cx="415" cy="120" r="5" /><circle cx="520" cy="75" r="7" /><circle cx="525" cy="85" r="4" />
+              <circle cx="585" cy="60" r="4" /><circle cx="580" cy="110" r="4" />
+            </g>
+            <circle cx="300" cy="80" r="34" fill="none" stroke="#38bdf8" strokeOpacity="0.7" strokeWidth="1.5" />
+            <circle cx="300" cy="80" r="52" fill="none" stroke="#38bdf8" strokeOpacity="0.35" strokeWidth="1.5" />
+          </svg>
+        )}
         <h1 className="mt-2 text-2xl font-extrabold leading-relaxed sm:text-3xl">{def.title}</h1>
         <p className="mt-3 max-w-2xl text-sm leading-8 text-brand-100">{def.shortDescription}</p>
         <dl className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-xs text-brand-100">
@@ -133,15 +154,23 @@ export default function ConnersLanding({ slug }: { slug: ConnersSlug }) {
       </section>
 
       <section className="mt-8 rounded-3xl border border-slate-200 bg-white p-6 text-center" aria-label="شروع آزمون">
-        <p className="text-sm font-bold leading-7 text-slate-700">این آزمون در حال حاضر فعال نیست.</p>
-        <button
-          type="button"
-          disabled
-          className="mt-3 cursor-not-allowed rounded-xl bg-slate-300 px-6 py-2.5 text-sm font-bold text-white"
-          title="پس از فعال‌سازی رسمی در دسترس قرار می‌گیرد"
-        >
-          شروع آزمون
-        </button>
+        <p className="text-sm font-bold leading-7 text-slate-700">
+          {adultLive ? "آزمون فعال است؛ پس از ورود می‌توانید آن را شروع کنید." : "این آزمون در حال حاضر فعال نیست."}
+        </p>
+        {adultLive ? (
+          <Link href="/conners/adult/start" className="mt-3 inline-block rounded-xl bg-brand-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-brand-700">
+            شروع آزمون
+          </Link>
+        ) : (
+          <button
+            type="button"
+            disabled
+            className="mt-3 cursor-not-allowed rounded-xl bg-slate-300 px-6 py-2.5 text-sm font-bold text-white"
+            title="پس از فعال‌سازی رسمی در دسترس قرار می‌گیرد"
+          >
+            شروع آزمون
+          </button>
+        )}
         <p className="mt-2 text-[11px] text-slate-400">
           <Link href="/conners" className="font-bold text-brand-700 hover:underline">بازگشت به مجموعه کانرز</Link>
         </p>

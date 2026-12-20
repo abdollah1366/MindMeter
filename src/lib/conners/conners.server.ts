@@ -1,4 +1,6 @@
 import "server-only";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { workflowTransaction } from "@/lib/workflow-transaction";
@@ -30,6 +32,8 @@ export type ConnersDemographicsInput = {
   observationConditions?: string | null;
   adultEducation?: string | null;
   adultEmployment?: string | null;
+  maritalStatus?: string | null;
+  fieldOfStudy?: string | null;
   priorDiagnosis?: string | null;
   medicationStatus?: string | null;
 };
@@ -133,6 +137,11 @@ export async function seedDemoConnersNorms(createdById: string): Promise<{ creat
   let created = 0;
   let skipped = 0;
   for (const slug of Object.keys(CONNERS_META) as ConnersSlug[]) {
+    // بزرگسالان (CAARS-S:SV): هنجار نمایشی ساخته نمی‌شود؛ فقط هنجار دارای مجوز فعال می‌شود
+    if (slug === "conners-adult") {
+      skipped += 1;
+      continue;
+    }
     const meta = CONNERS_META[slug];
     const existing = await db.connersNormSet.findUnique({
       where: { testSlug_version: { testSlug: slug, version: DEMO_NORM_VERSION } },
@@ -313,6 +322,8 @@ export async function completeConnersSessionCore(args: {
     observationConditions: clampText(demo.observationConditions, 1000),
     adultEducation: clampText(demo.adultEducation, 120),
     adultEmployment: clampText(demo.adultEmployment, 120),
+    maritalStatus: clampText(demo.maritalStatus, 60),
+    fieldOfStudy: clampText(demo.fieldOfStudy, 120),
     priorDiagnosis: clampText(demo.priorDiagnosis, 500),
     medicationStatus: clampText(demo.medicationStatus, 120),
     respondentName: clampText(demo.respondentName, 120) ?? session.respondentName,
@@ -450,13 +461,11 @@ export async function getConnersGateState(slug: string): Promise<ConnersGateStat
   };
 }
 
-/** موانع فعال‌سازی عمومی آزمون؛ تا رفع همه آن‌ها، فعال‌سازی ممکن نیست (fail-closed) */
+/** موانع فعال‌سازی عمومی آزمون؛ تا رفع همه آن‌ها، فعال‌سازی ممکن نیست (fail-closed). نبود هنجار مانع نیست: در آن صورت گزارش خام ارائه می‌شود. */
 export function connersActivationBlockers(gate: ConnersGateState): string[] {
   const blockers: string[] = [];
   if (gate.licenseStatus !== "AUTHORIZED") blockers.push("مجوز انتشار دیجیتال ثبت نشده است.");
   if (!gate.specialistApprovedBy) blockers.push("تأیید متخصص ناظر ثبت نشده است.");
-  if (!gate.activeNormSet) blockers.push("جدول هنجار فعال برای این فرم وجود ندارد.");
-  else if (gate.activeNormSet.licenseStatus !== "AUTHORIZED") blockers.push("جدول هنجار فعال مجوز انتشار ندارد.");
   return blockers;
 }
 
@@ -502,6 +511,44 @@ function parseJsonRecord(raw: string | null | undefined): Record<string, unknown
  * بارگذاری جلسه برای صفحه اجرا. دسترسی: توکن معتبر لینک، یا کاربر واردشده‌ی منطبق
  * (پاسخ‌دهنده ثبت‌شده/سازنده/آزمودنیِ متصل/مدیر). در غیر این صورت null.
  */
+/** مسیر فایل گویه‌های دارای مجوز CAARS-S:SV روی سرور (خارج از گیت) */
+export function caarsSvLicensedFilePath(): string {
+  const dir = process.env.LICENSED_TESTS_DIR || path.join(process.cwd(), "licensed-tests");
+  return path.join(dir, "caars-sv-items.json");
+}
+
+export function hasCaarsSvLicensedFile(): boolean {
+  try {
+    return existsSync(caarsSvLicensedFilePath());
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * خواندن متن گویه‌ها و دستورالعمل CAARS-S:SV از فایل دارای مجوز روی سرور.
+ * ساختار فایل: { "instructions"?: string, "items": { "q1": "...", ... } }
+ * در نبود فایل، null برمی‌گردد و تعریف کد (بدون متن واقعی) استفاده می‌شود.
+ */
+export function loadCaarsSvItemTexts(): { instructions?: string; items: Record<string, string> } | null {
+  try {
+    const raw = readFileSync(caarsSvLicensedFilePath(), "utf8");
+    const parsed = JSON.parse(raw) as { instructions?: unknown; items?: unknown };
+    if (!parsed || typeof parsed !== "object" || !parsed.items || typeof parsed.items !== "object" || Array.isArray(parsed.items)) return null;
+    const items: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed.items as Record<string, unknown>)) {
+      if (typeof v === "string" && v.trim()) items[k] = v.trim();
+    }
+    if (!Object.keys(items).length) return null;
+    return {
+      instructions: typeof parsed.instructions === "string" && parsed.instructions.trim() ? parsed.instructions.trim() : undefined,
+      items,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function loadConnersRunnerSession(args: {
   sessionId?: string;
   tokenHash?: string | null;
@@ -535,6 +582,7 @@ export async function loadConnersRunnerSession(args: {
 
   const test = getTest(session.testSlug);
   if (!test) return null;
+  const svTexts = session.testSlug === "conners-adult" ? loadCaarsSvItemTexts() : null;
   const draftAnswers = parseJsonRecord(session.draft?.answersJson);
   const answers: Record<string, number> = {};
   for (const [k, v] of Object.entries(draftAnswers)) if (typeof v === "number") answers[k] = v;
@@ -558,9 +606,9 @@ export async function loadConnersRunnerSession(args: {
     test: {
       slug: test.slug,
       title: test.title,
-      instructions: test.instructions,
+      instructions: svTexts?.instructions ?? test.instructions,
       estimatedMinutes: test.estimatedMinutes,
-      questions: test.questions.map((q) => ({ id: q.id, text: q.text })),
+      questions: test.questions.map((q) => ({ id: q.id, text: svTexts?.items[q.id] ?? q.text })),
       options: test.options.map((o) => ({ label: o.label, value: o.value })),
     },
     draft: session.draft ? { answers, demographics, currentIndex: session.draft.currentIndex } : null,

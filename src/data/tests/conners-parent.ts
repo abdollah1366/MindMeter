@@ -47,7 +47,7 @@ const connersParent: PsychTest = {
   instructions:
     "لطفاً بر اساس مشاهده‌ی رفتار کودک به هر گویه پاسخ دهید. پاسخ درست یا غلطی وجود ندارد؛ اولین برداشت خود را ثبت کنید.",
   category: "children",
-  alsoIn: ["mental-health"],
+  alsoIn: ["mental-health", "adhd"],
   audience: "والدین کودکان ۳ تا ۱۷ سال",
   estimatedMinutes: 10,
   options: OPTIONS,

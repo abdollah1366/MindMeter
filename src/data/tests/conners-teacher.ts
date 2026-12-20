@@ -46,7 +46,7 @@ const connersTeacher: PsychTest = {
   instructions:
     "لطفاً بر اساس مشاهده‌ی رفتار کودک در محیط آموزشی به هر گویه پاسخ دهید. پاسخ درست یا غلطی وجود ندارد؛ اولین برداشت خود را ثبت کنید.",
   category: "children",
-  alsoIn: ["mental-health"],
+  alsoIn: ["mental-health", "adhd"],
   audience: "معلمان کودکان و نوجوانان",
   estimatedMinutes: 10,
   options: OPTIONS,

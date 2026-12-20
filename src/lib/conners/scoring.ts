@@ -165,3 +165,43 @@ export function scoreConners(
     ageOutOfRange: ctx.ageYears === null || !ageInRange,
   };
 }
+
+// ───────────────────────────── CAARS-S:SV (غربالگری بزرگسالان، ۳۰ گویه) ─────────────────────────────
+
+export const CAARS_SCALES = {
+  inattention: [1, 9, 13, 14, 15, 19, 21, 29, 30],
+  hyperactivityImpulsivity: [2, 3, 4, 6, 8, 11, 18, 20, 25],
+  adhdIndex: [5, 7, 10, 12, 16, 17, 22, 23, 24, 26, 27, 28],
+} as const;
+
+/**
+ * نمره‌گذاری CAARS-S:SV با کلید چهارشاخصی.
+ * پاسخ ناقص/نامعتبر خطا می‌دهد (هرگز صفر فرض نمی‌شود). نشانگان کلی = کمبود توجه + بیش‌فعالی/تکانشگری.
+ */
+export function scoreCAARS(answers: Record<number, number>) {
+  if (Object.keys(answers).length !== 30) {
+    throw new Error("INCOMPLETE_ASSESSMENT");
+  }
+  for (let i = 1; i <= 30; i++) {
+    if (!Object.prototype.hasOwnProperty.call(answers, i)) {
+      throw new Error(`MISSING_ANSWER_${i}`);
+    }
+    const value = answers[i];
+    if (!Number.isInteger(value) || value < 0 || value > 3) {
+      throw new Error(`INVALID_ANSWER_${i}`);
+    }
+  }
+  const sum = (items: readonly number[]) => items.reduce((total, id) => total + answers[id], 0);
+  const inattention = sum(CAARS_SCALES.inattention);
+  const hyperactivityImpulsivity = sum(CAARS_SCALES.hyperactivityImpulsivity);
+  const adhdIndex = sum(CAARS_SCALES.adhdIndex);
+  return {
+    version: "CAARS-S-SV",
+    scoringVersion: "1.0.0",
+    inattention: { raw: inattention, max: 27 },
+    hyperactivityImpulsivity: { raw: hyperactivityImpulsivity, max: 27 },
+    adhdIndex: { raw: adhdIndex, max: 36 },
+    adhdTotalSymptoms: { raw: inattention + hyperactivityImpulsivity, max: 54 },
+    completedItems: 30,
+  };
+}

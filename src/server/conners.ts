@@ -26,6 +26,8 @@ import {
   clinicianCanAccessConnersSubject,
   completeConnersSessionCore,
   getApprovedClinicianProfile,
+  getConnersGateState,
+  hasCaarsSvLicensedFile,
   logConnersReview,
   normalizeConnersSex,
   parseConnersDate,
@@ -179,6 +181,9 @@ export async function createConnersSessionAction(_prev: ConnersActionState, form
     const slugRaw = str(form, "testSlug");
     if (!isConnersSlug(slugRaw)) return fail("فرم انتخاب‌شده معتبر نیست.");
     const meta = CONNERS_META[slugRaw];
+    if (slugRaw === "conners-adult" && !hasCaarsSvLicensedFile()) {
+      return fail("محتوای رسمی آزمون بزرگسالان هنوز روی سرور ثبت نشده است (فایل گویه‌های دارای مجوز یافت نشد).");
+    }
     const subject = await db.connersSubject.findUnique({ where: { id: subjectId } });
     if (!subject) return fail("آزمودنی یافت نشد.");
     if (!(await assertSubjectAccess(user.id, profile.id, subject))) return fail("به این آزمودنی دسترسی ندارید.");
@@ -332,6 +337,8 @@ const DEMO_KEYS = [
   "observationConditions",
   "adultEducation",
   "adultEmployment",
+  "maritalStatus",
+  "fieldOfStudy",
   "priorDiagnosis",
   "medicationStatus",
 ] as const;
@@ -436,6 +443,9 @@ export async function completeConnersSessionAction(input: {
 export async function createSelfConnersSessionAction(): Promise<ConnersActionState> {
   const user = await requireUser("/conners/adult");
   try {
+    if (!hasCaarsSvLicensedFile()) return fail("محتوای رسمی آزمون بزرگسالان هنوز روی سرور ثبت نشده است.");
+    const gate = await getConnersGateState("conners-adult");
+    if (!gate.enabled) return fail("آزمون بزرگسالان در حال حاضر فعال نیست.");
     if (!user.birthDate) return fail("تاریخ تولد در پروفایل شما ثبت نشده است؛ ابتدا پروفایل را تکمیل کنید.");
     let subject = await db.connersSubject.findFirst({
       where: { patientUserId: user.id, createdById: user.id },

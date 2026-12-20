@@ -2702,6 +2702,8 @@ model ConnersSession {
   observationConditions String?
   adultEducation        String?
   adultEmployment       String?
+  maritalStatus         String?
+  fieldOfStudy          String?
   priorDiagnosis        String?
   medicationStatus      String?
   createdById       String

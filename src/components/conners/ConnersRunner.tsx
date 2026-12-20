@@ -55,6 +55,8 @@ export default function ConnersRunner({
       observationConditions: data.draft?.demographics.observationConditions ?? "",
       adultEducation: data.draft?.demographics.adultEducation ?? "",
       adultEmployment: data.draft?.demographics.adultEmployment ?? "",
+      maritalStatus: data.draft?.demographics.maritalStatus ?? "",
+      fieldOfStudy: data.draft?.demographics.fieldOfStudy ?? "",
       priorDiagnosis: data.draft?.demographics.priorDiagnosis ?? "",
       medicationStatus: data.draft?.demographics.medicationStatus ?? "",
     };
@@ -63,6 +65,7 @@ export default function ConnersRunner({
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [demoError, setDemoError] = useState<string | null>(null);
   const [resultId, setResultId] = useState<string | null>(data.completedResultId);
   const hydratedRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -343,6 +346,28 @@ export default function ConnersRunner({
                     maxLength={120}
                   />
                 </label>
+                <label className="block text-xs font-bold text-slate-700">
+                  وضعیت تأهل
+                  <select
+                    value={demo.maritalStatus ?? ""}
+                    onChange={(e) => setDemoField("maritalStatus", e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal outline-none focus:border-brand-400"
+                  >
+                    <option value="">انتخاب کنید…</option>
+                    <option value="مجرد">مجرد</option>
+                    <option value="متأهل">متأهل</option>
+                    <option value="سایر">سایر</option>
+                  </select>
+                </label>
+                <label className="block text-xs font-bold text-slate-700">
+                  رشته تحصیلی
+                  <input
+                    value={demo.fieldOfStudy ?? ""}
+                    onChange={(e) => setDemoField("fieldOfStudy", e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal outline-none focus:border-brand-400"
+                    maxLength={120}
+                  />
+                </label>
               </>
             )}
             {(respondentType === "PARENT" || isSelf) && (
@@ -372,9 +397,30 @@ export default function ConnersRunner({
               </>
             )}
           </div>
+          {demoError && (
+            <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-bold leading-6 text-rose-800">
+              {demoError}
+            </p>
+          )}
           <button
             type="button"
-            onClick={() => setStep("items")}
+            onClick={() => {
+              if (isSelf && demo.birthDate) {
+                const b = new Date(`${demo.birthDate}T00:00:00`);
+                if (Number.isFinite(b.getTime())) {
+                  const now = new Date();
+                  let age = now.getFullYear() - b.getFullYear();
+                  const m = now.getMonth() - b.getMonth();
+                  if (m < 0 || (m === 0 && now.getDate() < b.getDate())) age -= 1;
+                  if (age < 18) {
+                    setDemoError("این آزمون برای افراد ۱۸ سال به بالا است.");
+                    return;
+                  }
+                }
+              }
+              setDemoError(null);
+              setStep("items");
+            }}
             className="mt-5 rounded-xl bg-brand-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-brand-700"
           >
             ادامه به گویه‌ها

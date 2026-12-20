@@ -4,6 +4,25 @@ import type { ConnersScaleScore } from "@/lib/conners/scoring";
 import type { ConnersInterpretationContent } from "@/lib/conners/interpretation";
 import { RESPONDENT_LABEL, SEX_LABEL, faDate, faDateTime, faNum } from "@/lib/conners/ui";
 
+const ADULT_SECTIONS: Record<string, { title: string; domains: string[] }> = {
+  inattention: {
+    title: "تفسیر کمبود توجه",
+    domains: ["توجه پایدار", "تمرکز", "حواس‌پرتی", "فراموشکاری", "سازمان‌دهی فعالیت‌ها", "مدیریت زمان", "تکمیل وظایف", "توجه به جزئیات"],
+  },
+  hyperactivity_impulsivity: {
+    title: "تفسیر بیش‌فعالی و تکانشگری",
+    domains: ["بی‌قراری", "فعالیت حرکتی", "پرحرفی", "کنترل تکانه", "تحمل انتظار", "قطع صحبت دیگران", "دشواری در انجام فعالیت‌های آرام"],
+  },
+  adhd_index: {
+    title: "تفسیر شاخص ADHD",
+    domains: ["الگوی کلی نشانه‌های مرتبط با ADHD بر اساس این شاخص ارزیابی می‌شود و باید در کنار سایر شاخص‌ها و مصاحبه بالینی تفسیر شود."],
+  },
+  adhd_total_symptoms: {
+    title: "تفسیر نشانگان کلی ADHD",
+    domains: ["ترکیب نشانه‌های کمبود توجه و بیش‌فعالی/تکانشگری؛ این نمره مجموع دو شاخص اول است و جایگزین شاخص ADHD نیست."],
+  },
+};
+
 export type ConnersReportData = {
   id: string;
   testTitle: string;
@@ -65,6 +84,9 @@ export default function ConnersReportView({ data }: { data: ConnersReportData })
         "این گزارش جایگزین مصاحبه و قضاوت بالینی نیست و به‌تنهایی مبنای تشخیص اختلال نقص توجه/بیش‌فعالی قرار نمی‌گیرد.",
         "نمرات خام دو فرم والد و معلم مستقیماً با هم مقایسه نمی‌شوند؛ مقایسه صرفاً روی نمره استاندارد است.",
         ...(isDemo ? [DEMO_DISCLAIMER] : []),
+        ...(data.testCode === "CAARS-S:SV"
+          ? ["این پرسشنامه ابزار غربالگری است و نتیجه آن به تنهایی معادل تشخیص قطعی ADHD نیست."]
+          : []),
       ];
 
   return (
@@ -158,6 +180,38 @@ export default function ConnersReportView({ data }: { data: ConnersReportData })
           <ConnersCharts scores={data.scores} />
         </div>
       </section>
+
+      {data.testCode === "CAARS-S:SV" && (
+        <section aria-label="تفسیر شاخص‌های بزرگسالان" className="mt-6 space-y-3">
+          <h2 className="text-sm font-extrabold text-slate-900">تفسیر شاخص‌ها</h2>
+          {Object.entries(ADULT_SECTIONS).map(([key, sec]) => {
+            const s = data.scores.find((x) => x.key === key);
+            if (!s || (s.bandKey !== "ELEVATED" && s.bandKey !== "VERY_ELEVATED")) return null;
+            return (
+              <div key={key} className="rounded-2xl border border-slate-100 p-4">
+                <h3 className="text-xs font-extrabold text-slate-800">{sec.title}</h3>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  نمره T: {faNum(s.tScore)} — {s.bandLabel} (خام: {s.raw !== null ? `${faNum(s.raw)} از ${faNum(s.maxRaw)}` : "ناقص"})
+                </p>
+                <ul className="mt-1 list-inside list-disc text-xs leading-6 text-slate-600">
+                  {sec.domains.map((d) => (
+                    <li key={d}>{d}</li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+          <div className="rounded-2xl border border-slate-100 bg-surface p-4">
+            <h3 className="text-xs font-extrabold text-slate-800">جمع‌بندی و پیشنهادهای تخصصی</h3>
+            <ul className="mt-1 list-inside list-disc space-y-1 text-xs leading-6 text-slate-600">
+              <li>اولویت بررسی شاخص‌های افزایش‌یافته در مصاحبه بالینی</li>
+              <li>بررسی عملکرد اجرایی و تأثیر نشانه‌ها بر عملکرد شغلی، تحصیلی و اجتماعی</li>
+              <li>بررسی عوامل همراه مؤثر بر توجه و تمرکز، مانند اضطراب، افسردگی و اختلالات خواب</li>
+              <li>در صورت نیاز، ارزیابی تکمیلی توجه و تمرکز با ابزارهای مکمل</li>
+            </ul>
+          </div>
+        </section>
+      )}
 
       {data.comparisonNotes && data.comparisonNotes.length > 0 && (
         <section aria-label="مقایسه والد و معلم" className="mt-6">

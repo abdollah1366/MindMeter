@@ -51,6 +51,20 @@ export const categories: Category[] = [
     icon: "🧸",
     color: "bg-orange-100",
   },
+  {
+    slug: "adults",
+    title: "بزرگسالان",
+    description: "ارزیابی توجه، تمرکز و عملکرد ذهنی بزرگسالان.",
+    icon: "🧠",
+    color: "bg-indigo-100",
+  },
+  {
+    slug: "adhd",
+    title: "بیش‌فعالی و نقص توجه",
+    description: "سنجش علائم نقص توجه، بیش‌فعالی و تکانشگری در کودکان و بزرگسالان.",
+    icon: "⚡",
+    color: "bg-yellow-100",
+  },
 ];
 
 export function getCategory(slug: string) {

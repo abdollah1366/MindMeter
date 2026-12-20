@@ -85,6 +85,11 @@ export default async function PanelConnersSubjectPage({ params }: Props) {
           {" · "}تاریخ تولد: {faDate(subject.birthDate)}
           {subject.patientUserId ? " · متصل به پرونده مراجع" : " · بدون حساب مراجع (پاسخ‌دهنده با لینک)"}
         </p>
+        <p className="mt-2">
+          <a href={`/api/conners/export?subjectId=${subject.id}`} className="text-xs font-bold text-brand-700 hover:underline">
+            خروجی CSV نتایج این آزمودنی
+          </a>
+        </p>
       </header>
 
       <section aria-label="ارسال فرم جدید">

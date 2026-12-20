@@ -2,26 +2,26 @@ import type { AnswerOption, PsychTest, ResultRange } from "@/lib/types";
 import { CONNERS_META } from "@/lib/conners/types";
 
 /**
- * ⚠️ تعریف نمایشی کانرز بزرگسالان — فرم کوتاه خودگزارشی (CAARS-S:S) — DEMO_ONLY.
- * شاخص‌های نسخه‌ی بلند و غربالگری به این فرم اضافه نشده‌اند؛ نگاشت زیر نمایشی
- * و ساختگی است و پس از تأمین راهنمای رسمی MHS و مجوز دیجیتال جایگزین می‌شود.
- * توجه: فرم کوتاه ۲۶ گویه‌ای با فرم غربالگری ۳۰ گویه‌ای (CAARS-S:SV) متفاوت است.
+ * کانرز بزرگسالان — نسخه غربالگری خودگزارشی (CAARS-S:SV، ۳۰ گویه).
+ * ساختار، گزینه‌ها و کلید چهارشاخصی مطابق مشخصات فنی پیاده‌سازی شده است.
+ * متن گویه‌ها هنگام اجرا از فایل دارای مجوز روی سرور (licensed-tests/caars-sv-items.json)
+ * خوانده می‌شود؛ تا زمان قرارگرفتن آن فایل، آزمون فعال نمی‌شود.
  */
 
 const OPTIONS: AnswerOption[] = [
-  { label: "هرگز", value: 0 },
-  { label: "گاهی", value: 1 },
-  { label: "اغلب", value: 2 },
-  { label: "همیشه", value: 3 },
+  { label: "هرگز (اصلاً)", value: 0 },
+  { label: "کمی (هر از چندگاهی)", value: 1 },
+  { label: "تقریباً بیشتر اوقات (اغلب اوقات)", value: 2 },
+  { label: "خیلی زیاد (همیشه)", value: 3 },
 ];
 
 function demoBands(maxRaw: number): ResultRange[] {
   const labels: [string, string][] = [
-    ["محدوده پایین (نمایشی)", "باند نمایشی"],
-    ["محدوده متوسط (نمایشی)", "باند نمایشی"],
-    ["بالاتر از متوسط (نمایشی)", "باند نمایشی"],
-    ["افزایش‌یافته (نمایشی)", "باند نمایشی"],
-    ["بسیار افزایش‌یافته (نمایشی)", "باند نمایشی"],
+    ["محدوده پایین", "بر اساس نمره خام این شاخص"],
+    ["محدوده متوسط", "بر اساس نمره خام این شاخص"],
+    ["بالاتر از متوسط", "بر اساس نمره خام این شاخص"],
+    ["افزایش‌یافته", "بر اساس نمره خام این شاخص"],
+    ["بسیار افزایش‌یافته", "بر اساس نمره خام این شاخص"],
   ];
   const bounds = Array.from({ length: labels.length + 1 }, (_, i) => Math.round((i * (maxRaw + 1)) / labels.length));
   return labels.map(([title, description], i) => ({
@@ -34,23 +34,27 @@ function demoBands(maxRaw: number): ResultRange[] {
 
 const meta = CONNERS_META["conners-adult"];
 const primaryScaleOf = new Map<string, string>();
-for (const plan of meta.scales) for (const id of plan.itemIds) if (!primaryScaleOf.has(id)) primaryScaleOf.set(id, plan.key);
+for (const plan of meta.scales) {
+  if (plan.key === "adhd_total_symptoms") continue;
+  for (const id of plan.itemIds) if (!primaryScaleOf.has(id)) primaryScaleOf.set(id, plan.key);
+}
 
 const connersAdult: PsychTest = {
   slug: "conners-adult",
-  code: "CAARS-S:S",
-  title: "مقیاس کانرز بزرگسالان — خودگزارشی کوتاه",
-  englishTitle: "Conners' Adult ADHD Rating Scales – Self-Report: Short Version",
-  shortDescription: "فرم کوتاه خودگزارشی کانرز بزرگسالان برای ارزیابی نشانه‌های نقص توجه و بیش‌فعالی در بزرگسالان.",
+  code: "CAARS-S:SV",
+  title: "تست بیش‌فعالی و نقص توجه بزرگسالان",
+  englishTitle: "Conners Adult ADHD Rating Scales – Self-Report: Screening Version",
+  shortDescription: "ارزیابی نشانه‌های نقص توجه، بیش‌فعالی و تکانشگری بزرگسالان با پرسشنامه ۳۰ سؤالی کانرز و گزارش تخصصی چهار شاخص.",
   about:
-    "مقیاس کانرز بزرگسالان (خودگزارشی کوتاه) نشانه‌های نقص توجه/حافظه، بیش‌فعالی/بی‌قراری، تکانشگری/ناپایداری هیجانی و مشکلات خودپنداره را به‌همراه شاخص ADHD ارزیابی می‌کند. این فرم ابزار غربالگری و کمک‌تشخیصی است و جایگزین مصاحبه و قضاوت بالینی نیست.",
+    "اختلال نقص توجه/بیش‌فعالی در بزرگسالان با نشانه‌هایی مانند حواس‌پرتی و فراموشکاری، بی‌قراری و تکانشگری و دشواری در سازمان‌دهی تکالیف همراه است و می‌تواند بر عملکرد شغلی، تحصیلی و اجتماعی اثر بگذارد. پرسشنامه کانرز بزرگسالان (نسخه غربالگری خودگزارشی) این نشانه‌ها را در چهار شاخص کمبود توجه، بیش‌فعالی و تکانشگری، شاخص ADHD و نشانگان کلی ADHD می‌سنجد و نمره‌گذاری آن به‌صورت خودکار در سرور انجام می‌شود. نتیجه این آزمون ابزار غربالگری است و جایگزین مصاحبه و قضاوت بالینی نیست.",
   instructions:
-    "لطفاً وضعیت خود را صادقانه ارزیابی کنید. پاسخ درست یا غلطی وجود ندارد؛ اولین برداشت خود را ثبت کنید.",
-  category: "mental-health",
+    "هر عبارت را با دقت بخوانید و مشخص کنید چقدر در مورد شما صدق می‌کند. پاسخ درست یا غلطی وجود ندارد؛ گزینه‌ای را انتخاب کنید که وضعیت فعلی شما را بهتر توصیف می‌کند و برای هر عبارت بیش از حد وقت صرف نکنید.",
+  category: "adults",
+  alsoIn: ["mental-health", "adhd"],
   audience: "بزرگسالان ۱۸ سال به بالا",
-  estimatedMinutes: 5,
+  estimatedMinutes: 12,
   options: OPTIONS,
-  questions: Array.from({ length: 26 }, (_, i) => ({
+  questions: Array.from({ length: 30 }, (_, i) => ({
     id: `q${i + 1}`,
     text: `گویهٔ شمارهٔ ${i + 1}`,
     scale: primaryScaleOf.get(`q${i + 1}`),
@@ -58,14 +62,17 @@ const connersAdult: PsychTest = {
   scales: meta.scales.map((plan) => ({
     key: plan.key,
     title: plan.title,
-    description: "یکی از شاخص‌های اصلی این مقیاس.",
+    description:
+      plan.key === "adhd_total_symptoms"
+        ? "ترکیب نشانه‌های کمبود توجه و بیش‌فعالی/تکانشگری (مجموع دو شاخص اول)."
+        : "یکی از شاخص‌های اصلی مقیاس کانرز بزرگسالان.",
     items: plan.itemIds.map((id) => ({ id })),
     results: demoBands(plan.itemIds.length * 3),
   })),
   source: {
-    citation: "Conners, C. K., Erhardt, D., & Sparrow, E. (1999). Conners' Adult ADHD Rating Scales. Multi-Health Systems. (DEMO placeholder)",
-    license: "BLOCKED_REFERENCE_REQUIRED — مجوز دیجیتال اخذ نشده است",
-    persianNote: "نسخه نمایشی؛ متن فارسی معتبر، کلید رسمی و هنجار پس از تأمین منابع درج می‌شود.",
+    citation: "مقدسین، مریم و دیباج‌نیا، پروین (۱۳۹۹). اعتباریابی و رواسازی مقیاس خودگزارشی ADHD بزرگسالان کانرز در جمعیت ایرانی. DOI: 10.22070/cpap.2020.2931",
+    license: "مجوز انتشار دیجیتال: ثبت توسط مالک سایت در پنل مدیریت",
+    persianNote: "متن گویه‌ها و جداول هنجار از فایل دارای مجوز روی سرور بارگذاری می‌شود.",
   },
   restricted: true,
   normMetric: "T",

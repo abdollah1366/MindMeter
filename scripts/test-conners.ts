@@ -14,6 +14,7 @@ import connersAdult from "../src/data/tests/conners-adult";
 import {
   ageYearsAt,
   pickConnersNormGroup,
+  scoreCAARS,
   scoreConners,
   type ConnersNormResolver,
   type ConnersScaleScore,
@@ -48,13 +49,16 @@ describe("تعاریف نمایشی کانرز", () => {
   it("تعداد گویه‌ها دقیقاً ۲۷/۲۸/۲۶ و گزینه‌ها صفر تا سه‌اند", () => {
     assert.equal(connersParent.questions.length, 27);
     assert.equal(connersTeacher.questions.length, 28);
-    assert.equal(connersAdult.questions.length, 26);
+    assert.equal(connersAdult.questions.length, 30);
     for (const def of [connersParent, connersTeacher, connersAdult]) {
       assert.deepEqual(def.options.map((o) => o.value), [0, 1, 2, 3]);
       assert.equal(def.restricted, true);
-      assert.match(def.source.license, /BLOCKED_REFERENCE_REQUIRED/);
+      assert.ok(def.source.license.length > 0);
       assert.equal(getTest(def.slug)?.slug, def.slug);
     }
+    assert.match(connersParent.source.license, /BLOCKED_REFERENCE_REQUIRED/);
+    assert.match(connersTeacher.source.license, /BLOCKED_REFERENCE_REQUIRED/);
+    assert.match(connersAdult.source.license, /مالک سایت/);
   });
 
   it("کلید والد و معلم مستقل‌اند (نگاشت گویه‌ها یکسان نیست)", () => {
@@ -228,6 +232,76 @@ describe("طولی و RCI", () => {
     assert.equal(computeRCI({ before: 50, after: 60, sd: 10, reliability: 1 }), null);
     const rci = computeRCI({ before: 50, after: 60, sd: 10, reliability: 0.8 })!;
     assert.ok(Math.abs(rci - 1.58) < 0.01, String(rci));
+  });
+});
+
+describe("CAARS-S:SV چهارشاخصی", () => {
+  const all = (v: number): Record<number, number> =>
+    Object.fromEntries(Array.from({ length: 30 }, (_, i) => [i + 1, v])) as Record<number, number>;
+  const only = (item: number): Record<number, number> => {
+    const a = all(0);
+    a[item] = 3;
+    return a;
+  };
+
+  it("الگوهای یکنواخت پاسخ", () => {
+    assert.deepEqual(
+      [scoreCAARS(all(0)).inattention.raw, scoreCAARS(all(0)).hyperactivityImpulsivity.raw, scoreCAARS(all(0)).adhdIndex.raw, scoreCAARS(all(0)).adhdTotalSymptoms.raw],
+      [0, 0, 0, 0],
+    );
+    const one = scoreCAARS(all(1));
+    assert.equal(one.inattention.raw, 9);
+    assert.equal(one.hyperactivityImpulsivity.raw, 9);
+    assert.equal(one.adhdIndex.raw, 12);
+    assert.equal(one.adhdTotalSymptoms.raw, 18);
+    const two = scoreCAARS(all(2));
+    assert.equal(two.inattention.raw, 18);
+    assert.equal(two.adhdIndex.raw, 24);
+    assert.equal(two.adhdTotalSymptoms.raw, 36);
+    const three = scoreCAARS(all(3));
+    assert.equal(three.inattention.raw, 27);
+    assert.equal(three.hyperactivityImpulsivity.raw, 27);
+    assert.equal(three.adhdIndex.raw, 36);
+    assert.equal(three.adhdTotalSymptoms.raw, 54);
+    assert.equal(three.completedItems, 30);
+    assert.equal(three.version, "CAARS-S-SV");
+  });
+
+  it("تک‌گویه‌های مرجع هر شاخص", () => {
+    const a = scoreCAARS(only(1));
+    assert.equal(a.inattention.raw, 3);
+    assert.equal(a.hyperactivityImpulsivity.raw, 0);
+    assert.equal(a.adhdIndex.raw, 0);
+    assert.equal(a.adhdTotalSymptoms.raw, 3);
+    const b = scoreCAARS(only(3));
+    assert.equal(b.inattention.raw, 0);
+    assert.equal(b.hyperactivityImpulsivity.raw, 3);
+    assert.equal(b.adhdIndex.raw, 0);
+    assert.equal(b.adhdTotalSymptoms.raw, 3);
+    const c = scoreCAARS(only(5));
+    assert.equal(c.inattention.raw, 0);
+    assert.equal(c.hyperactivityImpulsivity.raw, 0);
+    assert.equal(c.adhdIndex.raw, 3);
+    assert.equal(c.adhdTotalSymptoms.raw, 0);
+  });
+
+  it("پاسخ ناقص/نامعتبر خطا می‌دهد و صفر فرض نمی‌شود", () => {
+    const missing = all(1);
+    delete missing[30];
+    assert.throws(() => scoreCAARS(missing), /INCOMPLETE|MISSING/);
+    const outOfRange = all(1);
+    outOfRange[7] = 4;
+    assert.throws(() => scoreCAARS(outOfRange), /INVALID_ANSWER_7/);
+    const fractional = all(1);
+    fractional[2] = 1.5;
+    assert.throws(() => scoreCAARS(fractional), /INVALID_ANSWER_2/);
+  });
+
+  it("تعریف SV با کلید چهارشاخصی هم‌خوان است (مجموع کل ≠ نشانگان کلی)", () => {
+    const meta = CONNERS_META["conners-adult"];
+    assert.deepEqual(meta.scales.map((s) => s.key), ["inattention", "hyperactivity_impulsivity", "adhd_index", "adhd_total_symptoms"]);
+    assert.equal(meta.scales[3].itemIds.length, 18);
+    assert.equal(connersAdult.scales.length, 4);
   });
 });
 

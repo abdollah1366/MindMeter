@@ -68,12 +68,13 @@ export const CONNERS_META: Record<ConnersSlug, ConnersDefinitionMeta> = {
     ageMin: 18,
     ageMax: 99,
     reliability: null,
+    // CAARS-S:SV (غربالگری خودگزارشی ۳۰ گویه‌ای) — کلید چهارشاخصی:
+    // کمبود توجه ۹، بیش‌فعالی/تکانشگری ۹، شاخص ADHD ‏۱۲، نشانگان کلی = مجموع دو شاخص اول (۱۸).
     scales: [
-      { key: "inattention_memory", title: "نقص توجه و مشکلات حافظه", itemIds: ["q1", "q6", "q11", "q16", "q21"] },
-      { key: "hyperactivity_restlessness", title: "بیش‌فعالی و بی‌قراری", itemIds: ["q2", "q7", "q12", "q17", "q22"] },
-      { key: "impulsivity_emotional_lability", title: "تکانشگری و ناپایداری هیجانی", itemIds: ["q3", "q8", "q13", "q18", "q23"] },
-      { key: "self_concept", title: "مشکلات خودپنداره", itemIds: ["q4", "q9", "q14", "q19", "q24"] },
-      { key: "adhd_index", title: "شاخص بیش‌فعالی و نقص توجه", itemIds: ["q5", "q10", "q15", "q20", "q25", "q26"] },
+      { key: "inattention", title: "کمبود توجه", itemIds: ["q1", "q9", "q13", "q14", "q15", "q19", "q21", "q29", "q30"] },
+      { key: "hyperactivity_impulsivity", title: "بیش‌فعالی و تکانشگری", itemIds: ["q2", "q3", "q4", "q6", "q8", "q11", "q18", "q20", "q25"] },
+      { key: "adhd_index", title: "شاخص ADHD", itemIds: ["q5", "q7", "q10", "q12", "q16", "q17", "q22", "q23", "q24", "q26", "q27", "q28"] },
+      { key: "adhd_total_symptoms", title: "نشانگان کلی ADHD", itemIds: ["q1", "q2", "q3", "q4", "q6", "q8", "q9", "q11", "q13", "q14", "q15", "q18", "q19", "q20", "q21", "q25", "q29", "q30"] },
     ],
   },
 };
