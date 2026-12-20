@@ -55,6 +55,12 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         })
         .catch(() => {});
     }
+  } else if (u.kind === "CONNERS_REFERENCE") {
+    // سند مرجع علمی کانرز: فقط ادمین یا دارنده‌ی ماژول «ارزیابی کانرز»
+    const user = await getCurrentUser();
+    if (!user) return new NextResponse("Not found", { status: 404 });
+    if (user.role !== "ADMIN" && !canAccessAdminModule(user, "conners")) return new NextResponse("Not found", { status: 404 });
+    await audit(user.id, "conners.reference.view", { targetType: "Upload", targetId: u.id });
   } else if (u.kind === "CAREER_DOCUMENT") {
     // مدرک/نمونه‌کار متقاضی: فقط صاحب فایل یا مدیر دارای مجوز ماژول همکاری
     const user = await getCurrentUser();

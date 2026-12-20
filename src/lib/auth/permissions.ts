@@ -13,6 +13,7 @@ export const ADMIN_MODULES = {
   clinicians: "متخصصان",
   applications: "درخواست‌های همکاری (قدیمی)",
   careers: "فرصت‌های همکاری",
+  conners: "ارزیابی کانرز",
   subscriptions: "اشتراک متخصصان",
   appointments: "نوبت‌ها و پرداخت‌ها",
   referrals: "ارجاع‌ها",
