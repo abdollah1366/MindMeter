@@ -405,6 +405,18 @@ export default function ConnersRunner({
           <button
             type="button"
             onClick={() => {
+              if (test.slug === "m-chat-rf" && demo.birthDate) {
+                const b = new Date(`${demo.birthDate}T00:00:00`);
+                if (Number.isFinite(b.getTime())) {
+                  const now = new Date();
+                  let months = (now.getFullYear() - b.getFullYear()) * 12 + (now.getMonth() - b.getMonth());
+                  if (now.getDate() < b.getDate()) months -= 1;
+                  if (months < 16 || months > 30) {
+                    setDemoError("این آزمون برای کودکان ۱۶ تا ۳۰ ماهه است.");
+                    return;
+                  }
+                }
+              }
               if (isSelf && demo.birthDate) {
                 const b = new Date(`${demo.birthDate}T00:00:00`);
                 if (Number.isFinite(b.getTime())) {
@@ -458,7 +470,7 @@ export default function ConnersRunner({
                 گویه {fa(index + 1)} از {fa(total)}: {current.text}
               </legend>
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                {test.options.map((opt) => (
+                {(current.options ?? test.options).map((opt) => (
                   <label
                     key={opt.value}
                     className={`flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-3 text-sm font-bold ${
@@ -517,7 +529,7 @@ export default function ConnersRunner({
                     {fa(qi + 1)}. {question.text}
                   </legend>
                   <div className="mt-2 flex flex-wrap gap-2">
-                    {test.options.map((opt) => (
+                    {(question.options ?? test.options).map((opt) => (
                       <label
                         key={opt.value}
                         className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold ${

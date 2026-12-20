@@ -7,7 +7,7 @@ import { categories, getCategory } from "@/data/categories";
 import { getVisibleTests } from "@/lib/tests-service";
 import { getSiteStats } from "@/lib/public-stats";
 import { testPrices } from "@/lib/test-pricing";
-import ConnersCatalogCards from "@/components/conners/ConnersCatalogCards";
+import ConnersCatalogCards, { MchatCatalogCard } from "@/components/conners/ConnersCatalogCards";
 import type { ConnersSlug } from "@/lib/conners/types";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -37,6 +37,7 @@ export default async function CategoryPage({ params }: Props) {
             ? ["conners-parent", "conners-teacher", "conners-adult"]
             : [];
 
+  const showMchat = ["children", "autism", "adhd", "mental-health"].includes(category.slug);
   return (
     <>
       <nav className="text-sm text-slate-400">
@@ -63,6 +64,7 @@ export default async function CategoryPage({ params }: Props) {
         </p>
       )}
       {connersSlugs.length > 0 && <ConnersCatalogCards slugs={connersSlugs} title="مجموعه آزمون‌های کانرز" />}
+      {showMchat && <MchatCatalogCard />}
     </>
   );
 }

@@ -10,7 +10,7 @@
 روی سرور در مسیر زیر یک فایل JSON بسازید (این مسیر خارج از گیت است و در سایت عمومی منتشر نمی‌شود):
 
 ```
-/var/www/mindmeter/licensed-tests/caars-sv-items.json
+/var/www/mindmeter/licensed-tests/conners-items/caars-sv-items.json
 ```
 
 ساختار فایل (متن هر گویه را از نسخه‌ای که حق انتشارش را دارید وارد کنید):

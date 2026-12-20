@@ -74,6 +74,7 @@ model User {
   connersInterpretationsApproved ConnersInterpretation[] @relation("ConnersInterpretationApprover")
   connersNormSetsCreated ConnersNormSet[] @relation("ConnersNormSetCreator")
   connersReferencesCreated ConnersReference[] @relation("ConnersReferenceCreator")
+  mchatFollowUpsCreated MchatFollowUp[] @relation("MchatFollowUpCreator")
   tickets       Ticket[]
   ticketMessages TicketMessage[]
   /// تستهایی که متخصص برای این مراجع اجرا کرده است
@@ -2704,6 +2705,7 @@ model ConnersSession {
   adultEmployment       String?
   maritalStatus         String?
   fieldOfStudy          String?
+  childAgeMonths        Int?
   priorDiagnosis        String?
   medicationStatus      String?
   createdById       String
@@ -2739,6 +2741,7 @@ model ConnersResult {
   session               ConnersSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   subjectId             String
   subject               ConnersSubject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  mchatFollowUp         MchatFollowUp?
   testSlug              String
   respondentType        String
   answersJson           String
@@ -2845,4 +2848,21 @@ model ConnersReference {
   createdAt     DateTime @default(now())
 
   @@index([testSlug, createdAt])
+}
+
+model MchatFollowUp {
+  id           String   @id @default(cuid())
+  resultId     String   @unique
+  result       ConnersResult @relation(fields: [resultId], references: [id], onDelete: Cascade)
+  /// {"1":"PASS","4":"FAIL"} فقط برای گویه‌های دارای امتیاز یک در مرحله اول
+  answersJson  String
+  /// تعداد FAIL (۰-۱ منفی، ۲+ مثبت)
+  score        Int
+  /// NEGATIVE | POSITIVE
+  finalStatus  String
+  notes        String?
+  createdById  String
+  createdBy    User     @relation("MchatFollowUpCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 }

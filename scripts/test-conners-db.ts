@@ -395,4 +395,42 @@ describe("Conners DB integration (demo norms, blocked activation)", () => {
     assert.equal(session.respondentUserId, users.patient.id);
     assert.equal(session.respondentType, "PARENT");
   });
+
+  it("جلسه M-CHAT با لینک والد تکمیل و نمره‌گذاری می‌شود", async () => {
+    setUser(users.clin1.id);
+    let mchatSubjectId = "";
+    try {
+      await actions.createConnersSubjectAction(
+        {},
+        fd({ displayName: "کودک تست اوتیسم", birthDate: "2024-06-15", sex: "FEMALE" }),
+      );
+    } catch (e: any) {
+      mchatSubjectId = String(e?.url ?? "").split("/panel/conners/")[1] ?? "";
+    }
+    assert.ok(mchatSubjectId, "subject M-CHAT ساخته نشد");
+    const created = await actions.createConnersSessionAction(
+      {},
+      fd({ subjectId: mchatSubjectId, testSlug: "m-chat-rf", timepoint: "BASELINE", administrationMode: "REMOTE_LINK", expiresHours: "72", respondentName: "والد تست" }),
+    );
+    assert.ok(created.ok && created.sessionId, JSON.stringify(created));
+    const token = String(created.link).split("/").pop() ?? "";
+    setUser(null);
+    const answers: Record<string, number> = {};
+    for (let i = 1; i <= 20; i++) answers[`q${i}`] = [2, 5, 12].includes(i) ? 1 : 0;
+    const done = await actions.completeConnersSessionAction({
+      sessionId: created.sessionId,
+      token,
+      answers,
+      demographics: { subjectName: "کودک تست اوتیسم", birthDate: "2024-06-15", sex: "FEMALE", respondentName: "والد تست", respondentRelation: "مادر" },
+    });
+    assert.ok(done.ok, JSON.stringify(done));
+    const result = await db.connersResult.findUnique({ where: { id: done.resultId } });
+    const parsed = JSON.parse(result.scoresJson) as { totalScore: number; riskLevel: string; screeningStatus: string; elevatedItems: number[] };
+    assert.equal(parsed.totalScore, 3);
+    assert.equal(parsed.riskLevel, "MODERATE");
+    assert.equal(parsed.screeningStatus, "FOLLOW_UP_REQUIRED");
+    assert.deepEqual(parsed.elevatedItems, [2, 5, 12]);
+    const sess = await db.connersSession.findUnique({ where: { id: created.sessionId }, select: { childAgeMonths: true } });
+    assert.equal(sess.childAgeMonths, 30);
+  });
 });

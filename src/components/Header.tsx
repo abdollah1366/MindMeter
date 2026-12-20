@@ -9,6 +9,7 @@ const links = [
   { href: "/tests", label: "همه‌ی تست‌ها" },
   { href: "/speech", label: "ارزیابی گفتار" },
   { href: "/conners", label: "کانرز" },
+  { href: "/tests/m-chat-rf", label: "تست اوتیسم کودکان" },
   { href: "/clinicians", label: "متخصصان" },
   { href: "/academy", label: "آکادمی" },
   { href: "/careers", label: "فرصت‌های همکاری" },

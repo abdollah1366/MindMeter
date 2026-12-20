@@ -11,6 +11,9 @@ import { connersTimepointLabel } from "@/lib/conners/types";
 import type { ConnersScaleScore } from "@/lib/conners/scoring";
 import { ageYearsAt } from "@/lib/conners/scoring";
 import ConnersReportView, { type ConnersReportData } from "@/components/conners/ConnersReportView";
+import MchatReportView from "@/components/conners/MchatReportView";
+import MchatFollowUpForm from "@/components/conners/MchatFollowUpForm";
+import { mchatAgeMonths, type MchatScoreOutput } from "@/lib/mchat/scoring";
 import ConnersInterpretationForms from "@/components/conners/ConnersInterpretationForms";
 import PrintButton from "@/components/PrintButton";
 
@@ -38,6 +41,7 @@ export default async function ConnersResultPage({ params }: Props) {
     include: {
       subject: true,
       session: { include: { interpretation: true, createdBy: { select: { firstName: true, lastName: true, username: true } } } },
+      mchatFollowUp: true,
     },
   });
   if (!result) notFound();
@@ -59,6 +63,66 @@ export default async function ConnersResultPage({ params }: Props) {
 
   if (!isCreator && !isSubjectOwner && !isRespondent) {
     await audit(user.id, "conners.result.view", { targetType: "ConnersResult", targetId: result.id, patientId: result.subject.patientUserId });
+  }
+
+  if (result.testSlug === "m-chat-rf") {
+    let mchatScore: MchatScoreOutput | null = null;
+    try {
+      mchatScore = JSON.parse(result.scoresJson) as MchatScoreOutput;
+    } catch {
+      mchatScore = null;
+    }
+    if (!mchatScore) notFound();
+    const mchatDef = getTest("m-chat-rf");
+    const mchatBirth = result.session.subjectBirthDate ?? result.subject.birthDate;
+    const sexCode = result.session.subjectSex ?? result.subject.sex;
+    const sexLabel = sexCode === "MALE" ? "پسر/مرد" : sexCode === "FEMALE" ? "دختر/زن" : sexCode === "OTHER" ? "سایر" : null;
+    const fu = result.mchatFollowUp;
+    return (
+      <div className="mx-auto w-full max-w-5xl px-4 py-6">
+        <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-2">
+          <Link href={`/panel/conners/${result.subjectId}`} className="text-xs font-bold text-brand-700 hover:underline">
+            → پرونده آزمودنی
+          </Link>
+          <PrintButton />
+        </div>
+        <MchatReportView
+          data={{
+            id: result.id,
+            completedAtISO: result.completedAt.toISOString(),
+            subjectName: result.session.subjectNameSnapshot ?? result.subject.displayName,
+            birthDateISO: mchatBirth ? mchatBirth.toISOString().slice(0, 10) : null,
+            ageMonths: result.session.childAgeMonths ?? (mchatBirth ? mchatAgeMonths(mchatBirth, result.completedAt) : null),
+            sexLabel,
+            respondentName: result.session.respondentName,
+            respondentRelation: result.session.respondentRelation,
+            timepointLabel: connersTimepointLabel(result.session.timepoint, result.session.timepointLabel),
+            definitionVersion: result.definitionVersion,
+            scoringKeyVersion: result.scoringKeyVersion,
+            scoringEngineVersion: result.scoringEngineVersion,
+            score: mchatScore,
+            followUp: fu
+              ? { score: fu.score, finalStatus: fu.finalStatus, notes: fu.notes, createdAtISO: fu.createdAt.toISOString() }
+              : null,
+            itemRows: canEditInterpretation
+              ? mchatScore.itemScores.map((it) => ({
+                  itemId: it.itemId,
+                  text: mchatDef?.questions.find((q) => q.id === `q${it.itemId}`)?.text ?? "",
+                  answerLabel: it.answer === "YES" ? "بله" : "خیر",
+                  score: it.score,
+                }))
+              : null,
+          }}
+        />
+        {canEditInterpretation && mchatScore.elevatedItems.length > 0 && (
+          <MchatFollowUpForm
+            sessionId={result.sessionId}
+            elevatedItems={mchatScore.elevatedItems}
+            itemTexts={Object.fromEntries((mchatDef?.questions ?? []).map((q) => [q.id.replace("q", ""), q.text]))}
+          />
+        )}
+      </div>
+    );
   }
 
   const scores = parseScores(result.scoresJson);

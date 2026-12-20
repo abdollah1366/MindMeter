@@ -19,6 +19,7 @@ import {
   CONNERS_SLUGS,
   CONNERS_TIMEPOINTS,
   isConnersSlug,
+  type ConnersDefinitionMeta,
   type ConnersRespondentType,
   type ConnersSlug,
 } from "@/lib/conners/types";
@@ -35,6 +36,7 @@ import {
   type ConnersDemographicsInput,
 } from "@/lib/conners/conners.server";
 import { buildDeterministicInterpretation } from "@/lib/conners/interpretation";
+import { mchatAgeMonths } from "@/lib/mchat/scoring";
 import { buildConnersLongitudinal } from "@/lib/conners/longitudinal";
 import { compareParentTeacher } from "@/lib/conners/compare";
 import type { ConnersScaleScore } from "@/lib/conners/scoring";
@@ -80,7 +82,7 @@ async function assertSubjectAccess(
 
 async function createSessionRecord(args: {
   subjectId: string;
-  slug: ConnersSlug;
+  slug: string;
   respondentUserId: string | null;
   respondentName: string | null;
   administrationMode: "IN_PERSON" | "REMOTE_LINK" | "SELF";
@@ -92,7 +94,7 @@ async function createSessionRecord(args: {
   createdById: string;
   actorName: string;
 }): Promise<{ sessionId: string; link: string | null }> {
-  const meta = CONNERS_META[args.slug];
+  const meta = CONNERS_META[args.slug as ConnersSlug] as ConnersDefinitionMeta | undefined;
   let tokenHash: string | null = null;
   let plainToken: string | null = null;
   let expiresAt: Date | null = null;
@@ -107,7 +109,7 @@ async function createSessionRecord(args: {
     data: {
       subjectId: args.subjectId,
       testSlug: args.slug,
-      respondentType: meta.respondentType,
+      respondentType: meta?.respondentType ?? "PARENT",
       respondentName: args.respondentName,
       respondentUserId: args.respondentUserId,
       tokenHash,
@@ -180,8 +182,8 @@ export async function createConnersSessionAction(_prev: ConnersActionState, form
   try {
     const subjectId = str(form, "subjectId");
     const slugRaw = str(form, "testSlug");
-    if (!isConnersSlug(slugRaw)) return fail("فرم انتخاب‌شده معتبر نیست.");
-    const meta = CONNERS_META[slugRaw];
+    if (!isConnersSlug(slugRaw) && slugRaw !== "m-chat-rf") return fail("فرم انتخاب‌شده معتبر نیست.");
+    const meta = CONNERS_META[slugRaw as ConnersSlug] as ConnersDefinitionMeta | undefined;
     if (isConnersSlug(slugRaw) && !hasConnersLicensedFile(slugRaw)) {
       return fail("محتوای رسمی این فرم هنوز روی سرور ثبت نشده است (فایل گویه‌های دارای مجوز یافت نشد).");
     }
@@ -197,7 +199,7 @@ export async function createConnersSessionAction(_prev: ConnersActionState, form
     const respondentName = clamp(str(form, "respondentName"), 120) || null;
 
     let respondentUserId: string | null = null;
-    if (meta.respondentType === "TEACHER") {
+    if (meta?.respondentType === "TEACHER") {
       respondentUserId = null; // معلم فقط با لینک توکنی پاسخ می‌دهد
     } else {
       const uid = str(form, "respondentUserId");
@@ -694,5 +696,102 @@ export async function createSelfParentConnersSessionAction(_prev: ConnersActionS
   } catch (error) {
     console.error("createSelfParentConnersSessionAction failed", error);
     return fail("ساخت جلسه انجام نشد.");
+  }
+}
+
+/** ساخت جلسه خوداجرایی M-CHAT-R/F توسط والد واردشده (کودک ۱۶ تا ۳۰ ماهه) */
+export async function createSelfMchatSessionAction(_prev: ConnersActionState, form: FormData): Promise<ConnersActionState> {
+  const user = await requireUser("/conners/mchat/start");
+  try {
+    const gate = await getConnersGateState("m-chat-rf");
+    if (!gate.enabled) return fail("آزمون غربالگری اوتیسم در حال حاضر فعال نیست.");
+    const displayName = clamp(str(form, "childName"), 80);
+    if (displayName.length < 2) return fail("نام کودک را وارد کنید.");
+    const birthDate = parseConnersDate(str(form, "birthDate"));
+    if (!birthDate) return fail("تاریخ تولد کودک معتبر نیست.");
+    const months = mchatAgeMonths(birthDate, new Date());
+    if (months < 16 || months > 30) return fail("این آزمون برای کودکان ۱۶ تا ۳۰ ماهه است.");
+    const sex = normalizeConnersSex(str(form, "sex") || null);
+    const relation = clamp(str(form, "respondentRelation"), 80) || null;
+    const subject = await db.connersSubject.create({
+      data: { displayName, birthDate, sex, patientUserId: null, createdById: user.id },
+      select: { id: true },
+    });
+    const created = await createSessionRecord({
+      subjectId: subject.id,
+      slug: "m-chat-rf",
+      respondentUserId: user.id,
+      respondentName: actorNameOf(user),
+      administrationMode: "SELF",
+      expiresHours: null,
+      timepoint: "BASELINE",
+      timepointLabel: null,
+      interventionStartDate: null,
+      medicationNote: null,
+      createdById: user.id,
+      actorName: actorNameOf(user),
+    });
+    if (relation) {
+      await db.connersSession.update({ where: { id: created.sessionId }, data: { respondentRelation: relation } });
+    }
+    return { ok: true, sessionId: created.sessionId, message: "جلسه ساخته شد." };
+  } catch (error) {
+    console.error("createSelfMchatSessionAction failed", error);
+    return fail("ساخت جلسه انجام نشد.");
+  }
+}
+
+/** ثبت نتیجه مصاحبه پیگیری M-CHAT توسط متخصص (فقط گویه‌های دارای امتیاز یک) */
+export async function saveMchatFollowUpAction(_prev: ConnersActionState, form: FormData): Promise<ConnersActionState> {
+  const access = await clinicianSessionOrThrow(str(form, "sessionId"));
+  if (!access) return fail("دسترسی به این جلسه ممکن نیست.");
+  try {
+    const { user, session } = access;
+    if (session.testSlug !== "m-chat-rf" || !session.result) return fail("نتیجه غربالگری برای این جلسه یافت نشد.");
+    const scoreObj = JSON.parse(session.result.scoresJson) as { elevatedItems?: number[] };
+    const elevated = Array.isArray(scoreObj.elevatedItems) ? scoreObj.elevatedItems : [];
+    if (!elevated.length) return fail("گویه نیازمند پیگیری وجود ندارد.");
+    const answers: Record<string, string> = {};
+    let failCount = 0;
+    for (const itemId of elevated) {
+      const v = str(form, `fu_${itemId}`).toUpperCase();
+      if (v !== "PASS" && v !== "FAIL") {
+        return fail("برای همه گویه‌های نیازمند پیگیری، نتیجه مصاحبه (قبول/رد) را مشخص کنید.");
+      }
+      answers[String(itemId)] = v;
+      if (v === "FAIL") failCount += 1;
+    }
+    const finalStatus = failCount >= 2 ? "POSITIVE" : "NEGATIVE";
+    const notes = clamp(str(form, "notes"), 2000) || null;
+    await db.mchatFollowUp.upsert({
+      where: { resultId: session.result.id },
+      create: {
+        resultId: session.result.id,
+        answersJson: JSON.stringify(answers),
+        score: failCount,
+        finalStatus,
+        notes,
+        createdById: user.id,
+      },
+      update: { answersJson: JSON.stringify(answers), score: failCount, finalStatus, notes, createdById: user.id },
+    });
+    await logConnersReview(db, {
+      sessionId: session.id,
+      actorId: user.id,
+      actorName: actorNameOf(user),
+      action: "FOLLOWUP_SAVE",
+      note: `score=${failCount} ${finalStatus}`,
+    });
+    await audit(user.id, "conners.followup.save", { targetType: "ConnersResult", targetId: session.result.id, meta: { score: failCount, finalStatus } });
+    return {
+      ok: true,
+      message:
+        finalStatus === "POSITIVE"
+          ? "نتیجه نهایی مصاحبه: غربالگری مثبت — ارجاع برای ارزیابی تخصصی توصیه می‌شود."
+          : "نتیجه نهایی مصاحبه: غربالگری منفی.",
+    };
+  } catch (error) {
+    console.error("saveMchatFollowUpAction failed", error);
+    return fail("ثبت مصاحبه پیگیری انجام نشد.");
   }
 }

@@ -37,8 +37,8 @@ export async function getVisibleTest(slug: string) {
  */
 export async function getRunnableTests() {
   const s = await settings();
-  // کانرز از مسیر اختصاصی جلسه (پنل متخصص/لینک پاسخ‌دهنده) اجرا می‌شود، نه رانر عمومی
-  return tests.filter((t) => s.get(t.slug)?.enabled !== false && !isConnersSlug(t.slug));
+  // کانرز و M-CHAT از مسیر اختصاصی جلسه (پنل متخصص/لینک پاسخ‌دهنده) اجرا می‌شوند، نه رانر عمومی
+  return tests.filter((t) => s.get(t.slug)?.enabled !== false && !isConnersSlug(t.slug) && t.slug !== "m-chat-rf");
 }
 
 export async function getTestSettingsMap() {

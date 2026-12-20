@@ -27,9 +27,10 @@ import { matrices2, matricesAdvanced, matricesChild, matricesStandard } from "./
 import connersParent from "./conners-parent";
 import connersTeacher from "./conners-teacher";
 import connersAdult from "./conners-adult";
+import mchatRf from "./m-chat-rf";
 
 /** تست‌های داخل کد. تست جدید را اینجا اضافه کنید. */
-const builtIn: PsychTest[] = [phq9, gad7, dass21, dass42, k10, k6, who5, rses, ipip50, miniIpip, intelligenceShort, intelligenceLong, mcpiLong, mcpiShort, bipolar, strengths, youngSchema, enrich, stroop, d2, ipipNeo120, ipipNeo300, matricesChild, matricesStandard, matricesAdvanced, matrices2, connersParent, connersTeacher, connersAdult];
+const builtIn: PsychTest[] = [phq9, gad7, dass21, dass42, k10, k6, who5, rses, ipip50, miniIpip, intelligenceShort, intelligenceLong, mcpiLong, mcpiShort, bipolar, strengths, youngSchema, enrich, stroop, d2, ipipNeo120, ipipNeo300, matricesChild, matricesStandard, matricesAdvanced, matrices2, connersParent, connersTeacher, connersAdult, mchatRf];
 
 const licensed = loadLicensedTests(builtIn);
 /** خطاهای بارگذاری پرسشنامه‌های مجوزدار (در پنل ادمین نمایش داده می‌شود) */

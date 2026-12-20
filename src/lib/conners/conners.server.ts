@@ -11,6 +11,7 @@ import {
   CONNERS_ENGINE_VERSION,
   CONNERS_KEY_VERSION,
   CONNERS_META,
+  type ConnersDefinitionMeta,
   type ConnersSex,
   type ConnersSlug,
 } from "./types";
@@ -20,6 +21,7 @@ import {
   scoreConners,
   type ConnersNormResolver,
 } from "./scoring";
+import { mchatAgeMonths, scoreMCHAT } from "@/lib/mchat/scoring";
 
 export type ConnersDemographicsInput = {
   subjectName?: string | null;
@@ -292,8 +294,9 @@ export async function completeConnersSessionCore(args: {
     return { ok: false, error: "مهلت این لینک به پایان رسیده است." };
   }
   const test = getTest(session.testSlug);
-  const meta = CONNERS_META[session.testSlug as ConnersSlug];
-  if (!test || !meta) return { ok: false, error: "تعریف آزمون یافت نشد." };
+  const isMchat = session.testSlug === "m-chat-rf";
+  const meta = CONNERS_META[session.testSlug as ConnersSlug] as ConnersDefinitionMeta | undefined;
+  if (!test || (!meta && !isMchat)) return { ok: false, error: "تعریف آزمون یافت نشد." };
 
   const { clean, missingIds } = cleanConnersAnswers(session.testSlug, args.answers);
   if (missingIds.length) {
@@ -308,8 +311,46 @@ export async function completeConnersSessionCore(args: {
   const birthDate = parseConnersDate(demo.birthDate) ?? session.subject.birthDate;
   const sex = normalizeConnersSex(demo.sex ?? session.subjectSex ?? session.subject.sex);
   const ageYears = birthDate ? ageYearsAt(birthDate, new Date()) : null;
-  const { resolver, normSet } = await loadActiveConnersNorm(session.testSlug);
-  const scoring = scoreConners(test, meta, clean, { ageYears, sex }, resolver);
+  let scoresJson: string;
+  let normSetId: string | null = null;
+  let normSource: string;
+  let licenseStatus: string;
+  let definitionVersion: string;
+  let scoringKeyVersion: string;
+  let scoringEngineVersion: string;
+  let childAgeMonths: number | null = null;
+  let completeFlag = true;
+  if (isMchat) {
+    if (!birthDate) return { ok: false, error: "تاریخ تولد کودک ثبت نشده است." };
+    childAgeMonths = mchatAgeMonths(birthDate, new Date());
+    if (childAgeMonths < 16 || childAgeMonths > 30) {
+      return { ok: false, error: "این آزمون برای کودکان ۱۶ تا ۳۰ ماهه است." };
+    }
+    const numericAnswers: Record<number, "YES" | "NO"> = {};
+    for (let i = 1; i <= 20; i++) {
+      const rawVal = clean[`q${i}`];
+      const isReverse = i === 2 || i === 5 || i === 12;
+      numericAnswers[i] = isReverse ? (rawVal === 1 ? "YES" : "NO") : (rawVal === 1 ? "NO" : "YES");
+    }
+    const mchatOut = scoreMCHAT(numericAnswers);
+    scoresJson = JSON.stringify(mchatOut);
+    normSource = "RAW_ONLY_NO_NORMS";
+    licenseStatus = "AUTHORIZED";
+    definitionVersion = "m-chat-rf-v1";
+    scoringKeyVersion = "mchat-key-v1";
+    scoringEngineVersion = "mchat-engine-v1";
+  } else {
+    const { resolver, normSet } = await loadActiveConnersNorm(session.testSlug);
+    const scoring = scoreConners(test, meta!, clean, { ageYears, sex }, resolver);
+    scoresJson = JSON.stringify(scoring.scales);
+    normSetId = normSet?.id ?? null;
+    normSource = normSet?.source ?? "NO_NORM_SET";
+    licenseStatus = normSet?.licenseStatus ?? "DEMO_ONLY";
+    definitionVersion = meta!.definitionVersion;
+    scoringKeyVersion = CONNERS_KEY_VERSION;
+    scoringEngineVersion = CONNERS_ENGINE_VERSION;
+    completeFlag = scoring.complete;
+  }
 
   const demoSnapshot = {
     subjectNameSnapshot: clampText(demo.subjectName, 120),
@@ -337,7 +378,7 @@ export async function completeConnersSessionCore(args: {
           id: session.id,
           status: { in: ["PENDING", "IN_PROGRESS"] },
         },
-        data: { status: "COMPLETED", completedAt: now, startedAt: session.startedAt ?? now, ...demoSnapshot },
+        data: { status: "COMPLETED", completedAt: now, startedAt: session.startedAt ?? now, ...demoSnapshot, ...(childAgeMonths !== null ? { childAgeMonths } : {}) },
       });
       if (!claimed.count) {
         const existing = await tx.connersResult.findUnique({
@@ -382,13 +423,13 @@ export async function completeConnersSessionCore(args: {
           testSlug: session.testSlug,
           respondentType: session.respondentType,
           answersJson: JSON.stringify(clean),
-          scoresJson: JSON.stringify(scoring.scales),
-          definitionVersion: meta.definitionVersion,
-          scoringKeyVersion: CONNERS_KEY_VERSION,
-          scoringEngineVersion: CONNERS_ENGINE_VERSION,
-          normSetId: normSet?.id ?? null,
-          normSource: normSet?.source ?? "NO_NORM_SET",
-          licenseStatus: normSet?.licenseStatus ?? "DEMO_ONLY",
+          scoresJson,
+          definitionVersion,
+          scoringKeyVersion,
+          scoringEngineVersion,
+          normSetId,
+          normSource,
+          licenseStatus,
           completedAt: now,
         },
       });
@@ -401,7 +442,7 @@ export async function completeConnersSessionCore(args: {
         actorId: args.actorUserId,
         actorName: args.actorName,
         action: "COMPLETE",
-        note: `${session.testSlug} · ${scoring.complete ? "complete" : "partial"}`,
+        note: `${session.testSlug} · ${completeFlag ? "complete" : "partial"}`,
       });
       await tx.auditLog.create({
         data: {
@@ -489,7 +530,7 @@ export type ConnersRunnerLoad = {
     title: string;
     instructions: string;
     estimatedMinutes: number;
-    questions: { id: string; text: string }[];
+    questions: { id: string; text: string; options?: { label: string; value: number }[] }[];
     options: { label: string; value: number }[];
   };
   draft: { answers: Record<string, number>; demographics: Record<string, string>; currentIndex: number } | null;
@@ -514,7 +555,7 @@ function parseJsonRecord(raw: string | null | undefined): Record<string, unknown
 /** مسیر فایل گویه‌های دارای مجوز CAARS-S:SV روی سرور (خارج از گیت) */
 export function caarsSvLicensedFilePath(): string {
   const dir = process.env.LICENSED_TESTS_DIR || path.join(process.cwd(), "licensed-tests");
-  return path.join(dir, "caars-sv-items.json");
+  return path.join(dir, "conners-items", "caars-sv-items.json");
 }
 
 export function hasCaarsSvLicensedFile(): boolean {
@@ -581,7 +622,7 @@ export function hasConnersLicensedFile(slug: string): boolean {
   const name = connersLicensedFileName(slug);
   if (!name) return false;
   try {
-    return existsSync(path.join(process.env.LICENSED_TESTS_DIR || path.join(process.cwd(), "licensed-tests"), name));
+    return existsSync(path.join(process.env.LICENSED_TESTS_DIR || path.join(process.cwd(), "licensed-tests"), "conners-items", name));
   } catch {
     return false;
   }
@@ -593,7 +634,7 @@ export function loadConnersItemTexts(slug: string): { instructions?: string; ite
   if (!name) return null;
   try {
     const raw = readFileSync(
-      path.join(process.env.LICENSED_TESTS_DIR || path.join(process.cwd(), "licensed-tests"), name),
+      path.join(process.env.LICENSED_TESTS_DIR || path.join(process.cwd(), "licensed-tests"), "conners-items", name),
       "utf8",
     );
     const parsed = JSON.parse(raw) as { instructions?: unknown; items?: unknown };
@@ -625,7 +666,7 @@ export function saveConnersItemTexts(
     const v = input.items[`q${i}`];
     if (typeof v === "string" && v.trim()) items[`q${i}`] = v.trim().slice(0, 1000);
   }
-  const targetPath = path.join(process.env.LICENSED_TESTS_DIR || path.join(process.cwd(), "licensed-tests"), name);
+  const targetPath = path.join(process.env.LICENSED_TESTS_DIR || path.join(process.cwd(), "licensed-tests"), "conners-items", name);
   mkdirSync(path.dirname(targetPath), { recursive: true });
   const payload = {
     instructions: input.instructions?.trim() ? input.instructions.trim().slice(0, 3000) : undefined,
@@ -694,7 +735,11 @@ export async function loadConnersRunnerSession(args: {
       title: test.title,
       instructions: svTexts?.instructions ?? test.instructions,
       estimatedMinutes: test.estimatedMinutes,
-      questions: test.questions.map((q) => ({ id: q.id, text: svTexts?.items[q.id] ?? q.text })),
+      questions: test.questions.map((q) => ({
+        id: q.id,
+        text: svTexts?.items[q.id] ?? q.text,
+        options: q.options?.map((o) => ({ label: o.label, value: o.value })),
+      })),
       options: test.options.map((o) => ({ label: o.label, value: o.value })),
     },
     draft: session.draft ? { answers, demographics, currentIndex: session.draft.currentIndex } : null,

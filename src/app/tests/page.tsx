@@ -5,7 +5,7 @@ import { categories } from "@/data/categories";
 import { summarize } from "@/lib/test-summary";
 import { getSiteStats } from "@/lib/public-stats";
 import { testPrices } from "@/lib/test-pricing";
-import ConnersCatalogCards from "@/components/conners/ConnersCatalogCards";
+import ConnersCatalogCards, { MchatCatalogCard } from "@/components/conners/ConnersCatalogCards";
 import { CONNERS_SLUGS } from "@/lib/conners/types";
 
 export const metadata: Metadata = { title: "همه‌ی تست‌ها" };
@@ -21,6 +21,7 @@ export default async function TestsPage({ searchParams }: Props) {
       <p className="mt-2 mb-6 text-slate-500">تست مورد نظرتان را جستجو کنید یا بر اساس دسته‌بندی فیلتر کنید.</p>
       <TestsExplorer tests={tests.map((t) => summarize(t, stats.byTest[t.slug], prices[t.slug]))} categories={categories} initialQuery={q} initialCategory={category} />
       <ConnersCatalogCards slugs={[...CONNERS_SLUGS]} title="مجموعه آزمون‌های کانرز" />
+      <MchatCatalogCard />
     </>
   );
 }

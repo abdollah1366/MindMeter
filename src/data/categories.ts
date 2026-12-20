@@ -65,6 +65,13 @@ export const categories: Category[] = [
     icon: "⚡",
     color: "bg-yellow-100",
   },
+  {
+    slug: "autism",
+    title: "اوتیسم و اختلالات رشدی",
+    description: "غربالگری رشد، ارتباط و تعامل اجتماعی کودکان.",
+    icon: "🌱",
+    color: "bg-teal-100",
+  },
 ];
 
 export function getCategory(slug: string) {
