@@ -18,6 +18,7 @@ import {
   uploadConnersReferenceAction,
   saveCaarsSvItemsAction,
   saveConnersParentItemsAction,
+  saveConnersTeacherItemsAction,
 } from "@/server/conners-admin";
 
 export const metadata: Metadata = { title: "مدیریت کانرز | مدیریت" };
@@ -32,6 +33,7 @@ export default async function AdminConnersPage() {
   await requireAdminModule("conners");
   const svTexts = loadCaarsSvItemTexts();
   const parentTexts = loadConnersItemTexts("conners-parent");
+  const teacherTexts = loadConnersItemTexts("conners-teacher");
   const [gates, normSets, references, sessionCount, resultCount] = await Promise.all([
     Promise.all(CONNERS_SLUGS.map((slug) => getConnersGateState(slug))),
     db.connersNormSet.findMany({
@@ -229,6 +231,36 @@ export default async function AdminConnersPage() {
                 <label key={n} className={LABEL}>
                   متن گویهٔ {faNum(n)}
                   <textarea name={`q${n}`} rows={2} maxLength={1000} defaultValue={svTexts?.items[`q${n}`] ?? ""} className={INPUT} />
+                </label>
+              ))}
+            </div>
+          </AdminActionForm>
+        </div>
+      </section>
+
+      <section className={CARD} aria-label="متن گویه‌های معلمان">
+        <h2 className="text-sm font-extrabold text-slate-900">متن گویه‌های کانرز معلمان (CTRS-R:S — ۲۸ گویه)</h2>
+        <p className="mt-1 text-[11px] leading-6 text-slate-500">
+          متن هر گویه را از نسخه‌ای که حق انتشارش را دارید وارد کنید و ذخیره بزنید. متن‌ها فقط روی سرور (مسیر خصوصی) ذخیره می‌شوند.
+          تا وقتی هر ۲۸ گویه کامل نباشد، ساخت جلسه معلم ممکن نیست.
+        </p>
+        <div className="mt-3">
+          <AdminActionForm
+            action={saveConnersTeacherItemsAction}
+            submitLabel="ذخیره متن گویه‌های معلمان"
+            pendingLabel="در حال ذخیره…"
+            confirmText="متن گویه‌های معلمان روی سرور ذخیره می‌شود. ادامه می‌دهید؟"
+            buttonClassName={BTN_GHOST}
+          >
+            <label className={LABEL}>
+              دستورالعمل فرم (اختیاری)
+              <textarea name="instructions" rows={3} maxLength={3000} defaultValue={teacherTexts?.instructions ?? ""} className={INPUT} />
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {Array.from({ length: 28 }, (_, i) => i + 1).map((n) => (
+                <label key={n} className={LABEL}>
+                  متن گویهٔ {faNum(n)}
+                  <textarea name={`q${n}`} rows={2} maxLength={1000} defaultValue={teacherTexts?.items[`q${n}`] ?? ""} className={INPUT} />
                 </label>
               ))}
             </div>

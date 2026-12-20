@@ -573,6 +573,7 @@ export function saveCaarsSvItemTexts(input: { instructions?: string; items: Reco
 export function connersLicensedFileName(slug: string): string | null {
   if (slug === "conners-adult") return "caars-sv-items.json";
   if (slug === "conners-parent") return "conners-parent-items.json";
+  if (slug === "conners-teacher") return "conners-teacher-items.json";
   return null;
 }
 

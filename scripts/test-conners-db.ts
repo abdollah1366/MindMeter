@@ -166,6 +166,11 @@ describe("Conners DB integration (demo norms, blocked activation)", () => {
       { items: Object.fromEntries(Array.from({ length: 26 }, (_, i) => [`q${i + 1}`, `متن گویه تست ${i + 1}`])) },
       26,
     );
+    connersServer.saveConnersItemTexts(
+      "conners-teacher",
+      { items: Object.fromEntries(Array.from({ length: 28 }, (_, i) => [`q${i + 1}`, `متن گویه تست معلم ${i + 1}`])) },
+      28,
+    );
   });
 
   after(async () => {
