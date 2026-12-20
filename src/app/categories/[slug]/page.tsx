@@ -7,6 +7,8 @@ import { categories, getCategory } from "@/data/categories";
 import { getVisibleTests } from "@/lib/tests-service";
 import { getSiteStats } from "@/lib/public-stats";
 import { testPrices } from "@/lib/test-pricing";
+import ConnersCatalogCards from "@/components/conners/ConnersCatalogCards";
+import type { ConnersSlug } from "@/lib/conners/types";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -24,6 +26,12 @@ export default async function CategoryPage({ params }: Props) {
   if (!category) notFound();
   const [stats, prices] = await Promise.all([getSiteStats(), testPrices()]);
   const list = (await getVisibleTests()).filter((t) => inCategory(t, category.slug));
+  const connersSlugs: ConnersSlug[] =
+    category.slug === "children"
+      ? ["conners-parent", "conners-teacher"]
+      : category.slug === "mental-health"
+        ? ["conners-parent", "conners-teacher", "conners-adult"]
+        : [];
 
   return (
     <>
@@ -50,6 +58,7 @@ export default async function CategoryPage({ params }: Props) {
           تست‌های این دسته به‌زودی اضافه می‌شوند.
         </p>
       )}
+      {connersSlugs.length > 0 && <ConnersCatalogCards slugs={connersSlugs} title="مجموعه آزمون‌های کانرز" />}
     </>
   );
 }
