@@ -417,6 +417,49 @@ export async function touchConnersAudit(sessionId: string, actorId: string, acti
   await audit(actorId, action, { targetType: "ConnersSession", targetId: sessionId, meta });
 }
 
+// ───────────────────────────── گیت مجوز/فعال‌سازی ─────────────────────────────
+
+export const CONNERS_LICENSE_SETTING_PREFIX = "connersLicense:";
+export const CONNERS_SPECIALIST_SETTING_PREFIX = "connersSpecialistApproved:";
+
+export type ConnersGateState = {
+  licenseStatus: string;
+  specialistApprovedBy: string | null;
+  enabled: boolean;
+  price: number;
+  activeNormSet: { id: string; version: string; source: string; licenseStatus: string } | null;
+};
+
+export async function getConnersGateState(slug: string): Promise<ConnersGateState> {
+  const [lic, spec, setting, activeNorm] = await Promise.all([
+    db.siteSetting.findUnique({ where: { key: `${CONNERS_LICENSE_SETTING_PREFIX}${slug}` }, select: { value: true } }),
+    db.siteSetting.findUnique({ where: { key: `${CONNERS_SPECIALIST_SETTING_PREFIX}${slug}` }, select: { value: true } }),
+    db.testSetting.findUnique({ where: { slug }, select: { enabled: true, price: true } }),
+    db.connersNormSet.findFirst({
+      where: { testSlug: slug, isActive: true },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, version: true, source: true, licenseStatus: true },
+    }),
+  ]);
+  return {
+    licenseStatus: lic?.value === "AUTHORIZED" ? "AUTHORIZED" : "DEMO_ONLY",
+    specialistApprovedBy: spec?.value || null,
+    enabled: setting?.enabled ?? false,
+    price: setting?.price ?? 0,
+    activeNormSet: activeNorm,
+  };
+}
+
+/** موانع فعال‌سازی عمومی آزمون؛ تا رفع همه آن‌ها، فعال‌سازی ممکن نیست (fail-closed) */
+export function connersActivationBlockers(gate: ConnersGateState): string[] {
+  const blockers: string[] = [];
+  if (gate.licenseStatus !== "AUTHORIZED") blockers.push("مجوز انتشار دیجیتال ثبت نشده است.");
+  if (!gate.specialistApprovedBy) blockers.push("تأیید متخصص ناظر ثبت نشده است.");
+  if (!gate.activeNormSet) blockers.push("جدول هنجار فعال برای این فرم وجود ندارد.");
+  else if (gate.activeNormSet.licenseStatus !== "AUTHORIZED") blockers.push("جدول هنجار فعال مجوز انتشار ندارد.");
+  return blockers;
+}
+
 // ───────────────────────────── لودر صفحه اجرا ─────────────────────────────
 
 export type ConnersRunnerLoad = {
