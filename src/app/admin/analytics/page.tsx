@@ -100,8 +100,8 @@ export default async function AnalyticsPage({ searchParams }: Props) {
 
   const cards = [
     { label: "بازدید صفحه", value: toPersianDigits(views), sub: trend(views, prevViews) },
-    { label: "بازدیدکننده (یکتای روزانه)", value: toPersianDigits(visitors.length), sub: trend(visitors.length, prevVisitors.length) },
-    { label: "صفحه به ازای هر بازدیدکننده", value: visitors.length ? (views / visitors.length).toLocaleString("fa-IR", { maximumFractionDigits: 1 }) : "-", sub: "میانگین" },
+    { label: "بازدیدکننده‌ی یکتای روزانه (مجموع روزهای بازه)", value: toPersianDigits(visitors.length), sub: `${trend(visitors.length, prevVisitors.length)} · مجموع یکتای هر روز، نه افراد یکتای کل بازه` },
+    { label: "صفحه به ازای هر بازدید روزانه", value: visitors.length ? (views / visitors.length).toLocaleString("fa-IR", { maximumFractionDigits: 1 }) : "-", sub: "میانگین در هر روز" },
     { label: "نرخ تکمیل تست‌ها", value: pct(completes, starts), sub: `${toPersianDigits(completes)} تکمیل از ${toPersianDigits(starts)} شروع` },
     { label: "ثبت‌نام کاربر جدید", value: toPersianDigits(users), sub: users <= visitors.length ? `نرخ تبدیل ${pct(users, visitors.length)} از بازدیدکنندگان` : "کاربران جدید در این بازه" },
     { label: "نتیجه‌ی ذخیره‌شده در پرونده", value: toPersianDigits(results), sub: "کاربران واردشده" },
@@ -134,6 +134,10 @@ export default async function AnalyticsPage({ searchParams }: Props) {
           </div>
         ))}
       </div>
+
+      <p className="mt-3 text-[11px] leading-6 text-slate-400">
+        روش شمارش: برای حفظ حریم خصوصی IP ذخیره نمی‌شود و شناسه‌ی بازدیدکننده هر روز به وقت تهران می‌چرخد؛ بنابراین عدد «بازدیدکننده» مجموع یکتای روزانه در بازه است، نه تعداد افراد یکتای کل بازه. روز جاری هنوز کامل نیست و روند نسبت به دوره‌ی قبل تقریبی است.
+      </p>
 
       <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5">
         <h2 className="font-bold">بازدید روزانه</h2>

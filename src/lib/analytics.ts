@@ -1,9 +1,10 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { tehranParts } from "./tehran-time";
 
 export const TRACKED_KINDS = ["view", "test_start", "test_complete"] as const;
 
-const BOT = /bot|crawl|spider|slurp|bingpreview|facebookexternalhit|headless|lighthouse|preview|python|curl|wget|axios|node-fetch|go-http/i;
+const BOT = /bot|crawl|spider|slurp|bingpreview|facebookexternalhit|headless|lighthouse|preview|python|curl|wget|axios|node-fetch|go-http|google-extended|semrush|majestic|meta-externalagent|whatsapp|ia_archiver|masscan|zgrab|selenium|puppeteer|playwright|phantomjs/i;
 
 export function isBot(ua: string) {
   return !ua || BOT.test(ua);
@@ -15,10 +16,33 @@ export function deviceOf(ua: string) {
   return "desktop";
 }
 
+/** کلید روز به وقت تهران؛ چرخش هش بازدیدکننده با روز تهران هم‌راستا است تا در نمودار روزانه یک نفر دوبار شمرده نشود */
+export function tehranDayKey(d: Date): string {
+  const p = tehranParts(d);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${p.y}-${pad(p.m + 1)}-${pad(p.day)}`;
+}
+
 /** هش روزانه: از IP و مرورگر فقط یک شناسه‌ی یک‌روزه ساخته می‌شود و خود IP ذخیره نمی‌شود */
-export function visitorHash(ip: string, ua: string, day = new Date().toISOString().slice(0, 10)) {
+export function visitorHash(ip: string, ua: string, day = tehranDayKey(new Date())) {
   const salt = process.env.AUTH_SECRET ?? "dev-only-insecure-secret-change-me";
   return createHash("sha256").update(`${salt}|${day}|${ip}|${ua}`).digest("base64url").slice(0, 22);
+}
+
+/**
+ * IP واقعی کلاینت پشت nginx.
+ * اولویت با X-Real-IP است (nginx آن را از $remote_addr می‌نویسد و قابل جعل نیست)؛
+ * در نبود آن، آخرین ورودی X-Forwarded-For انتخاب می‌شود چون ورودی‌های سمت چپ
+ * را کلاینت می‌تواند جعل کند و nginx فقط به انتهای زنجیره IP واقعی را اضافه می‌کند.
+ */
+export function trustedClientIp(headers: { get(name: string): string | null }): string {
+  const realIp = headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
+  const entries = (headers.get("x-forwarded-for") ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return entries.length ? entries[entries.length - 1] : "local";
 }
 
 export function referrerHost(ref: string | null | undefined, ownHost: string) {

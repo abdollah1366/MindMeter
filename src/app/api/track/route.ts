@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
-import { TRACKED_KINDS, deviceOf, isBot, isPrivatePath, referrerHost, visitorHash } from "@/lib/analytics";
+import { TRACKED_KINDS, deviceOf, isBot, isPrivatePath, referrerHost, trustedClientIp, visitorHash } from "@/lib/analytics";
 
 /** ثبت بازدید (بدون کوکی). همیشه 204 برمی‌گرداند تا خطا در مرورگر دیده نشود. */
 export async function POST(req: NextRequest) {
@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
   const path = typeof body.path === "string" ? body.path.split("?")[0].slice(0, 300) : "";
   if (!kind || !path.startsWith("/") || isPrivatePath(path)) return done;
 
-  const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || req.headers.get("x-real-ip") || "local";
+  const ip = trustedClientIp(req.headers);
   const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "";
   await db.pageView.create({
     data: {
