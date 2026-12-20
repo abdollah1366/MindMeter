@@ -383,7 +383,7 @@ export async function completeConnersSessionCore(args: {
           respondentType: session.respondentType,
           answersJson: JSON.stringify(clean),
           scoresJson: JSON.stringify(scoring.scales),
-          definitionVersion: CONNERS_DEFINITION_VERSION,
+          definitionVersion: meta.definitionVersion,
           scoringKeyVersion: CONNERS_KEY_VERSION,
           scoringEngineVersion: CONNERS_ENGINE_VERSION,
           normSetId: normSet?.id ?? null,
@@ -569,6 +569,71 @@ export function saveCaarsSvItemTexts(input: { instructions?: string; items: Reco
   return { filled: Object.keys(items).length };
 }
 
+/** نام فایل گویه‌های دارای مجوز هر فرم روی سرور (خارج از گیت) */
+export function connersLicensedFileName(slug: string): string | null {
+  if (slug === "conners-adult") return "caars-sv-items.json";
+  if (slug === "conners-parent") return "conners-parent-items.json";
+  return null;
+}
+
+export function hasConnersLicensedFile(slug: string): boolean {
+  const name = connersLicensedFileName(slug);
+  if (!name) return false;
+  try {
+    return existsSync(path.join(process.env.LICENSED_TESTS_DIR || path.join(process.cwd(), "licensed-tests"), name));
+  } catch {
+    return false;
+  }
+}
+
+/** خواندن متن گویه‌ها و دستورالعمل یک فرم کانرز از فایل دارای مجوز روی سرور */
+export function loadConnersItemTexts(slug: string): { instructions?: string; items: Record<string, string> } | null {
+  const name = connersLicensedFileName(slug);
+  if (!name) return null;
+  try {
+    const raw = readFileSync(
+      path.join(process.env.LICENSED_TESTS_DIR || path.join(process.cwd(), "licensed-tests"), name),
+      "utf8",
+    );
+    const parsed = JSON.parse(raw) as { instructions?: unknown; items?: unknown };
+    if (!parsed || typeof parsed !== "object" || !parsed.items || typeof parsed.items !== "object" || Array.isArray(parsed.items)) return null;
+    const items: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed.items as Record<string, unknown>)) {
+      if (typeof v === "string" && v.trim()) items[k] = v.trim();
+    }
+    if (!Object.keys(items).length) return null;
+    return {
+      instructions: typeof parsed.instructions === "string" && parsed.instructions.trim() ? parsed.instructions.trim() : undefined,
+      items,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** ذخیره متن گویه‌های یک فرم کانرز روی سرور (فقط از پنل مدیریت؛ متن‌ها توسط مالک وارد می‌شوند) */
+export function saveConnersItemTexts(
+  slug: string,
+  input: { instructions?: string; items: Record<string, string> },
+  maxItems: number,
+): { filled: number } {
+  const name = connersLicensedFileName(slug);
+  if (!name) throw new Error("unsupported slug");
+  const items: Record<string, string> = {};
+  for (let i = 1; i <= maxItems; i++) {
+    const v = input.items[`q${i}`];
+    if (typeof v === "string" && v.trim()) items[`q${i}`] = v.trim().slice(0, 1000);
+  }
+  const targetPath = path.join(process.env.LICENSED_TESTS_DIR || path.join(process.cwd(), "licensed-tests"), name);
+  mkdirSync(path.dirname(targetPath), { recursive: true });
+  const payload = {
+    instructions: input.instructions?.trim() ? input.instructions.trim().slice(0, 3000) : undefined,
+    items,
+  };
+  writeFileSync(targetPath, JSON.stringify(payload, null, 2) + "\n", "utf8");
+  return { filled: Object.keys(items).length };
+}
+
 export async function loadConnersRunnerSession(args: {
   sessionId?: string;
   tokenHash?: string | null;
@@ -602,7 +667,7 @@ export async function loadConnersRunnerSession(args: {
 
   const test = getTest(session.testSlug);
   if (!test) return null;
-  const svTexts = session.testSlug === "conners-adult" ? loadCaarsSvItemTexts() : null;
+  const svTexts = loadConnersItemTexts(session.testSlug);
   const draftAnswers = parseJsonRecord(session.draft?.answersJson);
   const answers: Record<string, number> = {};
   for (const [k, v] of Object.entries(draftAnswers)) if (typeof v === "number") answers[k] = v;

@@ -19,6 +19,7 @@ import {
   connersActivationBlockers,
   getConnersGateState,
   saveCaarsSvItemTexts,
+  saveConnersItemTexts,
   seedDemoConnersNorms,
 } from "@/lib/conners/conners.server";
 import type { ConnersActionState } from "@/server/conners";
@@ -234,5 +235,26 @@ export async function saveCaarsSvItemsAction(_prev: ConnersActionState, form: Fo
   } catch (error) {
     console.error("saveCaarsSvItemsAction failed", error);
     return fail("ذخیره متن گویه‌ها انجام نشد.");
+  }
+}
+
+/** ذخیره متن گویه‌های فرم والدین (۲۶ گویه) روی سرور از پنل مدیریت */
+export async function saveConnersParentItemsAction(_prev: ConnersActionState, form: FormData): Promise<ConnersActionState> {
+  const admin = await requireAdminModule("conners");
+  try {
+    const items: Record<string, string> = {};
+    for (let i = 1; i <= 26; i++) {
+      items[`q${i}`] = str(form, `q${i}`);
+    }
+    const instructions = str(form, "instructions") || undefined;
+    const res = saveConnersItemTexts("conners-parent", { instructions, items }, 26);
+    await audit(admin.id, "conners.parent-items.save", { targetType: "ConnersTest", targetId: "conners-parent", meta: { filled: res.filled } });
+    return {
+      ok: true,
+      message: `ذخیره شد؛ گویه‌های پرشده: ${toPersianDigits(res.filled)} از ${toPersianDigits(26)}.${res.filled === 26 ? " همه گویه‌ها کامل‌اند." : " گویه‌های خالی ذخیره نشدند."}`,
+    };
+  } catch (error) {
+    console.error("saveConnersParentItemsAction failed", error);
+    return fail("ذخیره متن گویه‌های والدین انجام نشد.");
   }
 }

@@ -17,6 +17,8 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { availablePurchase } from "@/lib/test-pricing";
 import { buyTest } from "@/server/test-purchase";
 import { getSiteStats } from "@/lib/public-stats";
+import { getConnersGateState, hasConnersLicensedFile } from "@/lib/conners/conners.server";
+import { isConnersSlug } from "@/lib/conners/types";
 import { testPrices } from "@/lib/test-pricing";
 import { faCount } from "@/lib/test-summary";
 
@@ -46,6 +48,8 @@ export default async function TestPage({ params }: Props) {
   const taken = stats.byTest[test.slug] ?? 0;
   const pair = test.version ? getTest(test.version.pairSlug) : undefined;
   const user = test.restricted || price > 0 ? await getCurrentUser() : null;
+  const isConners = isConnersSlug(test.slug);
+  const connersLive = isConners && hasConnersLicensedFile(test.slug) && (await getConnersGateState(test.slug)).enabled;
   const purchase = price > 0 && user ? await availablePurchase(user.id, test.slug) : null;
   const facts = [
     { label: "نام بین‌المللی", value: test.code },
@@ -110,7 +114,37 @@ export default async function TestPage({ params }: Props) {
             </Link>
           )}
           <div className="mt-6">
-            {test.restricted && !user ? (
+            {isConners ? (
+              <div className="rounded-2xl border border-brand-200 bg-brand-50 p-6 text-center">
+                {connersLive && test.slug === "conners-adult" ? (
+                  <>
+                    <p className="font-bold text-brand-800">این آزمون فعال است.</p>
+                    <p className="mt-2 text-sm leading-7 text-slate-600">برای شروع، وارد حساب خود شوید و آزمون را به‌صورت خودگزارشی تکمیل کنید.</p>
+                    <Link href="/conners/adult/start" className="mt-4 inline-block rounded-xl bg-brand-600 px-6 py-2.5 font-bold text-white hover:bg-brand-700">
+                      شروع آزمون
+                    </Link>
+                  </>
+                ) : connersLive ? (
+                  <>
+                    <p className="font-bold text-brand-800">این فرم از طریق لینک اختصاصی متخصص تکمیل می‌شود.</p>
+                    <p className="mt-2 text-sm leading-7 text-slate-600">برای دریافت لینک فرم از متخصص خود اقدام کنید.</p>
+                    <Link href="/conners/parent" className="mt-4 inline-block rounded-xl bg-brand-600 px-6 py-2.5 font-bold text-white hover:bg-brand-700">
+                      مشاهده معرفی فرم
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    <p className="font-bold text-brand-800">این آزمون در حال حاضر فعال نیست.</p>
+                    <Link
+                      href={test.slug === "conners-adult" ? "/conners/adult" : test.slug === "conners-parent" ? "/conners/parent" : "/conners/teacher"}
+                      className="mt-4 inline-block rounded-xl bg-brand-600 px-6 py-2.5 font-bold text-white hover:bg-brand-700"
+                    >
+                      مشاهده معرفی آزمون
+                    </Link>
+                  </>
+                )}
+              </div>
+            ) : test.restricted && !user ? (
               <div className="rounded-2xl border border-calm-200 bg-calm-50 p-6 text-center">
                 <p className="font-bold text-calm-700">این آزمون فقط برای مراجعان ثبت‌نام‌شده قابل اجراست.</p>
                 <p className="mt-2 text-sm leading-7 text-slate-600">

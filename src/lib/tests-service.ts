@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { getTest, tests } from "@/data/tests";
+import { isConnersSlug } from "@/lib/conners/types";
 
 /** تنظیمات ادمین (فعال/غیرفعال، پرطرفدار) روی تست‌های تعریف‌شده در کد اعمال می‌شود */
 async function settings() {
@@ -36,7 +37,8 @@ export async function getVisibleTest(slug: string) {
  */
 export async function getRunnableTests() {
   const s = await settings();
-  return tests.filter((t) => s.get(t.slug)?.enabled !== false);
+  // کانرز از مسیر اختصاصی جلسه (پنل متخصص/لینک پاسخ‌دهنده) اجرا می‌شود، نه رانر عمومی
+  return tests.filter((t) => s.get(t.slug)?.enabled !== false && !isConnersSlug(t.slug));
 }
 
 export async function getTestSettingsMap() {

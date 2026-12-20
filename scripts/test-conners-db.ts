@@ -160,6 +160,12 @@ describe("Conners DB integration (demo norms, blocked activation)", () => {
       },
     });
     await connersServer.seedDemoConnersNorms(c1.user.id);
+    // فایل گویه‌های والدین برای محیط تست (محلی و gitignore‌شده)
+    connersServer.saveConnersItemTexts(
+      "conners-parent",
+      { items: Object.fromEntries(Array.from({ length: 26 }, (_, i) => [`q${i + 1}`, `متن گویه تست ${i + 1}`])) },
+      26,
+    );
   });
 
   after(async () => {
@@ -221,7 +227,7 @@ describe("Conners DB integration (demo norms, blocked activation)", () => {
       respondentRelation: "مادر",
     };
     const partialAnswers = fullAnswers("conners-parent", () => 2);
-    delete partialAnswers.q27;
+    delete partialAnswers.q26;
     const draft = await actions.saveConnersDraftAction({
       sessionId: parentSessionId,
       token: parentToken,

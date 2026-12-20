@@ -46,8 +46,8 @@ function resolverWithTable(table: Record<string, number>): ConnersNormResolver {
 }
 
 describe("تعاریف نمایشی کانرز", () => {
-  it("تعداد گویه‌ها دقیقاً ۲۷/۲۸/۲۶ و گزینه‌ها صفر تا سه‌اند", () => {
-    assert.equal(connersParent.questions.length, 27);
+  it("تعداد گویه‌ها دقیقاً ۲۶/۲۸/۳۰ و گزینه‌ها صفر تا سه‌اند", () => {
+    assert.equal(connersParent.questions.length, 26);
     assert.equal(connersTeacher.questions.length, 28);
     assert.equal(connersAdult.questions.length, 30);
     for (const def of [connersParent, connersTeacher, connersAdult]) {
@@ -56,7 +56,7 @@ describe("تعاریف نمایشی کانرز", () => {
       assert.ok(def.source.license.length > 0);
       assert.equal(getTest(def.slug)?.slug, def.slug);
     }
-    assert.match(connersParent.source.license, /BLOCKED_REFERENCE_REQUIRED/);
+    assert.match(connersParent.source.license, /مالک سایت/);
     assert.match(connersTeacher.source.license, /BLOCKED_REFERENCE_REQUIRED/);
     assert.match(connersAdult.source.license, /مالک سایت/);
   });
@@ -72,7 +72,7 @@ describe("موتور نمره‌گذاری", () => {
   it("نمره خام هر شاخص درست جمع می‌شود", () => {
     const meta = CONNERS_META["conners-parent"];
     const answers = answersAll(connersParent, (_id, i) => i % 4);
-    const oppIds = meta.scales[0].itemIds; // q1,q5,q9,q13,q17,q21 → index 0,4,8,12,16,20 → values 0,0,0,0,0,0
+    const oppIds = meta.scales[0].itemIds; // گویه‌های رفتار مقابله‌ای از روی متا
     const expectedOpp = oppIds.reduce((s, id) => s + answers[id], 0);
     const out = scoreConners(connersParent, meta, answers, { ageYears: 10, sex: "MALE" }, demoResolver);
     const opp = out.scales.find((s) => s.key === "oppositional")!;
@@ -84,16 +84,16 @@ describe("موتور نمره‌گذاری", () => {
   it("پاسخ ناقص یا نامعتبر، شاخص را null می‌کند نه صفر", () => {
     const meta = CONNERS_META["conners-parent"];
     const answers = answersAll(connersParent, () => 2);
-    delete answers.q1;
-    answers.q5 = 7; // نامعتبر
+    delete answers.q2;
+    answers.q6 = 7; // نامعتبر
     const out = scoreConners(connersParent, meta, answers, { ageYears: 9, sex: "FEMALE" }, demoResolver);
     const opp = out.scales.find((s) => s.key === "oppositional")!;
     assert.equal(opp.raw, null);
-    assert.deepEqual(opp.missingItemIds.sort(), ["q1", "q5"]);
+    assert.deepEqual(opp.missingItemIds.sort(), ["q2", "q6"]);
     assert.equal(opp.tScore, null);
     assert.equal(out.complete, false);
     const hyp = out.scales.find((s) => s.key === "hyperactivity")!;
-    assert.equal(hyp.raw, 12); // ۶ گویه × ۲
+    assert.equal(hyp.raw, 14); // ۷ گویه × ۲
   });
 
   it("ADHD Index از جمع خرده‌مقیاس‌ها ساخته نمی‌شود (مجموعه مستقل)", () => {
@@ -102,21 +102,21 @@ describe("موتور نمره‌گذاری", () => {
     const answers = answersAll(connersParent, (id) => (indexIds.has(id) ? 0 : 3));
     const out = scoreConners(connersParent, meta, answers, { ageYears: 12, sex: "MALE" }, demoResolver);
     assert.equal(out.scales.find((s) => s.key === "adhd_index")!.raw, 0);
-    assert.equal(out.scales.find((s) => s.key === "oppositional")!.raw, 18);
+    assert.equal(out.scales.find((s) => s.key === "oppositional")!.raw, 15); // ۵ گویه غیرمشترک × ۳ (q11 مشترک با شاخص ADHD و صفر است)
   });
 
   it("گویه معکوس درست اثر می‌گذارد", () => {
     const meta = CONNERS_META["conners-parent"];
     const reversed = {
       ...connersParent,
-      questions: connersParent.questions.map((q) => (q.id === "q1" ? { ...q, reverse: true } : q)),
+      questions: connersParent.questions.map((q) => (q.id === "q2" ? { ...q, reverse: true } : q)),
     };
     const answers = answersAll(connersParent, () => 0);
     const normal = scoreConners(connersParent, meta, answers, { ageYears: 8, sex: "ALL" as never }, demoResolver);
     const flipped = scoreConners(reversed, meta, answers, { ageYears: 8, sex: "ALL" as never }, demoResolver);
     const n = normal.scales.find((s) => s.key === "oppositional")!.raw!;
     const f = flipped.scales.find((s) => s.key === "oppositional")!.raw!;
-    assert.equal(f - n, 3); // q1 از ۰ به مؤثر ۳
+    assert.equal(f - n, 3); // q2 از ۰ به مؤثر ۳
   });
 
   it("سن خارج از محدوده یا نبود هنجار یعنی بدون T و بدون طبقه", () => {

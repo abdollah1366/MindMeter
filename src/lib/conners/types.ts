@@ -30,6 +30,7 @@ export type ConnersDefinitionMeta = {
   /** محدوده سنی نمایشی مجاز برای اعمال هنجار (پس از تأمین راهنما با مقادیر رسمی جایگزین می‌شود) */
   ageMin: number;
   ageMax: number;
+  definitionVersion: string;
   scales: ConnersScalePlan[];
   /** ضرایب پایایی برای RCI؛ تا منبع رسمی تأمین نشود null است و RCI محاسبه نمی‌شود */
   reliability: Record<string, { sd: number; coefficient: number } | null> | null;
@@ -39,14 +40,16 @@ export const CONNERS_META: Record<ConnersSlug, ConnersDefinitionMeta> = {
   "conners-parent": {
     slug: "conners-parent",
     respondentType: "PARENT",
-    ageMin: 3,
-    ageMax: 17,
+    ageMin: 6,
+    ageMax: 18,
+    definitionVersion: "owner-parent-v1",
     reliability: null,
+    // کلید چهارشاخصی فرم والدین ارائه‌شده توسط مالک سایت (فرم کوتاه ۲۶ گویه‌ای)
     scales: [
-      { key: "oppositional", title: "رفتار مقابله‌ای و نافرمانی", itemIds: ["q1", "q5", "q9", "q13", "q17", "q21"] },
-      { key: "cognitive_problems", title: "مشکلات شناختی و نقص توجه", itemIds: ["q2", "q6", "q10", "q14", "q18", "q22"] },
-      { key: "hyperactivity", title: "بیش‌فعالی", itemIds: ["q3", "q7", "q11", "q15", "q19", "q23"] },
-      { key: "adhd_index", title: "شاخص بیش‌فعالی و نقص توجه کانرز", itemIds: ["q4", "q8", "q12", "q16", "q20", "q24", "q25", "q26", "q27"] },
+      { key: "oppositional", title: "رفتار مقابله‌ای و نافرمانی", itemIds: ["q2", "q6", "q11", "q16", "q20", "q24"] },
+      { key: "cognitive_problems", title: "مشکلات شناختی و نقص توجه", itemIds: ["q3", "q8", "q12", "q17", "q21", "q25"] },
+      { key: "hyperactivity", title: "بیش‌فعالی", itemIds: ["q4", "q7", "q9", "q14", "q18", "q22", "q23"] },
+      { key: "adhd_index", title: "شاخص بیش‌فعالی و نقص توجه کانرز", itemIds: ["q1", "q5", "q10", "q11", "q13", "q15", "q18", "q19", "q21", "q23", "q25", "q26"] },
     ],
   },
   "conners-teacher": {
@@ -54,6 +57,7 @@ export const CONNERS_META: Record<ConnersSlug, ConnersDefinitionMeta> = {
     respondentType: "TEACHER",
     ageMin: 3,
     ageMax: 17,
+    definitionVersion: "demo-0.1.0",
     reliability: null,
     scales: [
       { key: "oppositional", title: "رفتار مقابله‌ای و نافرمانی", itemIds: ["q1", "q6", "q11", "q16", "q21", "q26"] },
@@ -67,6 +71,7 @@ export const CONNERS_META: Record<ConnersSlug, ConnersDefinitionMeta> = {
     respondentType: "SELF",
     ageMin: 18,
     ageMax: 99,
+    definitionVersion: "owner-sv-v1",
     reliability: null,
     // CAARS-S:SV (غربالگری خودگزارشی ۳۰ گویه‌ای) — کلید چهارشاخصی:
     // کمبود توجه ۹، بیش‌فعالی/تکانشگری ۹، شاخص ADHD ‏۱۲، نشانگان کلی = مجموع دو شاخص اول (۱۸).

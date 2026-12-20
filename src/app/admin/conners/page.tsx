@@ -4,7 +4,7 @@ import { requireAdminModule } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
 import { getTest } from "@/data/tests";
 import { CONNERS_SLUGS } from "@/lib/conners/types";
-import { connersActivationBlockers, getConnersGateState, loadCaarsSvItemTexts } from "@/lib/conners/conners.server";
+import { connersActivationBlockers, getConnersGateState, loadCaarsSvItemTexts, loadConnersItemTexts } from "@/lib/conners/conners.server";
 import { faDate, faNum } from "@/lib/conners/ui";
 import AdminActionForm from "@/components/admin/careers/AdminActionForm";
 import {
@@ -17,6 +17,7 @@ import {
   setConnersPriceAction,
   uploadConnersReferenceAction,
   saveCaarsSvItemsAction,
+  saveConnersParentItemsAction,
 } from "@/server/conners-admin";
 
 export const metadata: Metadata = { title: "مدیریت کانرز | مدیریت" };
@@ -30,6 +31,7 @@ const BTN_GHOST = "rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs
 export default async function AdminConnersPage() {
   await requireAdminModule("conners");
   const svTexts = loadCaarsSvItemTexts();
+  const parentTexts = loadConnersItemTexts("conners-parent");
   const [gates, normSets, references, sessionCount, resultCount] = await Promise.all([
     Promise.all(CONNERS_SLUGS.map((slug) => getConnersGateState(slug))),
     db.connersNormSet.findMany({
@@ -227,6 +229,36 @@ export default async function AdminConnersPage() {
                 <label key={n} className={LABEL}>
                   متن گویهٔ {faNum(n)}
                   <textarea name={`q${n}`} rows={2} maxLength={1000} defaultValue={svTexts?.items[`q${n}`] ?? ""} className={INPUT} />
+                </label>
+              ))}
+            </div>
+          </AdminActionForm>
+        </div>
+      </section>
+
+      <section className={CARD} aria-label="متن گویه‌های والدین">
+        <h2 className="text-sm font-extrabold text-slate-900">متن گویه‌های کانرز والدین (CPRS-R:S — ۲۶ گویه)</h2>
+        <p className="mt-1 text-[11px] leading-6 text-slate-500">
+          متن هر گویه را از نسخه‌ای که حق انتشارش را دارید وارد کنید و ذخیره بزنید. متن‌ها فقط روی سرور (مسیر خصوصی) ذخیره می‌شوند.
+          تا وقتی هر ۲۶ گویه کامل نباشد، ساخت جلسه والدین ممکن نیست.
+        </p>
+        <div className="mt-3">
+          <AdminActionForm
+            action={saveConnersParentItemsAction}
+            submitLabel="ذخیره متن گویه‌های والدین"
+            pendingLabel="در حال ذخیره…"
+            confirmText="متن گویه‌های والدین روی سرور ذخیره می‌شود. ادامه می‌دهید؟"
+            buttonClassName={BTN_GHOST}
+          >
+            <label className={LABEL}>
+              دستورالعمل فرم (اختیاری)
+              <textarea name="instructions" rows={3} maxLength={3000} defaultValue={parentTexts?.instructions ?? ""} className={INPUT} />
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {Array.from({ length: 26 }, (_, i) => i + 1).map((n) => (
+                <label key={n} className={LABEL}>
+                  متن گویهٔ {faNum(n)}
+                  <textarea name={`q${n}`} rows={2} maxLength={1000} defaultValue={parentTexts?.items[`q${n}`] ?? ""} className={INPUT} />
                 </label>
               ))}
             </div>

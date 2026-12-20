@@ -28,6 +28,7 @@ import {
   getApprovedClinicianProfile,
   getConnersGateState,
   hasCaarsSvLicensedFile,
+  hasConnersLicensedFile,
   logConnersReview,
   normalizeConnersSex,
   parseConnersDate,
@@ -181,8 +182,8 @@ export async function createConnersSessionAction(_prev: ConnersActionState, form
     const slugRaw = str(form, "testSlug");
     if (!isConnersSlug(slugRaw)) return fail("فرم انتخاب‌شده معتبر نیست.");
     const meta = CONNERS_META[slugRaw];
-    if (slugRaw === "conners-adult" && !hasCaarsSvLicensedFile()) {
-      return fail("محتوای رسمی آزمون بزرگسالان هنوز روی سرور ثبت نشده است (فایل گویه‌های دارای مجوز یافت نشد).");
+    if ((slugRaw === "conners-adult" || slugRaw === "conners-parent") && !hasConnersLicensedFile(slugRaw)) {
+      return fail("محتوای رسمی این فرم هنوز روی سرور ثبت نشده است (فایل گویه‌های دارای مجوز یافت نشد).");
     }
     const subject = await db.connersSubject.findUnique({ where: { id: subjectId } });
     if (!subject) return fail("آزمودنی یافت نشد.");
@@ -240,6 +241,9 @@ export async function createConnersPairAction(_prev: ConnersActionState, form: F
     const subject = await db.connersSubject.findUnique({ where: { id: subjectId } });
     if (!subject) return fail("آزمودنی یافت نشد.");
     if (!(await assertSubjectAccess(user.id, profile.id, subject))) return fail("به این آزمودنی دسترسی ندارید.");
+    if (!hasConnersLicensedFile("conners-parent")) {
+      return fail("محتوای رسمی فرم والدین هنوز روی سرور ثبت نشده است (فایل گویه‌های دارای مجوز یافت نشد).");
+    }
     const tp = parseTimepoint(form);
     if (!tp) return fail("نقطه زمانی معتبر نیست.");
     const expiresHours = Number(str(form, "expiresHours")) || 72;

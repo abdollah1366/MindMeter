@@ -2,26 +2,26 @@ import type { AnswerOption, PsychTest, ResultRange } from "@/lib/types";
 import { CONNERS_META } from "@/lib/conners/types";
 
 /**
- * ⚠️ تعریف نمایشی کانرز والدین (CPRS-R:S) — DEMO_ONLY.
- * گویه‌ها، نگاشت شاخص‌ها و باندها ساختگی و صرفاً برای توسعه‌ی زیرساخت‌اند؛
- * متن واقعی، کلید رسمی و هنجار پس از تأمین راهنمای MHS و مجوز دیجیتال جایگزین می‌شوند.
- * آزمون restricted و در کاتالوگ‌ها نمایش داده نمی‌شود و در وضعیت BLOCKED_REFERENCE_REQUIRED است.
+ * کانرز والدین — فرم کوتاه (۲۶ گویه).
+ * ساختار و کلید چهارشاخصی مطابق فرم ارائه‌شده توسط مالک سایت پیاده‌سازی شده است.
+ * متن گویه‌ها هنگام اجرا از فایل دارای مجوز روی سرور (licensed-tests/conners-parent-items.json)
+ * خوانده می‌شود؛ تا زمان قرارگرفتن آن فایل، آزمون فعال نمی‌شود.
  */
 
 const OPTIONS: AnswerOption[] = [
-  { label: "هرگز", value: 0 },
-  { label: "گاهی", value: 1 },
-  { label: "اغلب", value: 2 },
-  { label: "همیشه", value: 3 },
+  { label: "اصلاً درست نیست (هرگز)", value: 0 },
+  { label: "فقط کمی درست است (گاهگاهی)", value: 1 },
+  { label: "نسبتاً درست است (اغلب اوقات)", value: 2 },
+  { label: "کاملاً درست است (خیلی زیاد / همیشه)", value: 3 },
 ];
 
 function demoBands(maxRaw: number): ResultRange[] {
   const labels: [string, string][] = [
-    ["محدوده پایین (نمایشی)", "باند نمایشی"],
-    ["محدوده متوسط (نمایشی)", "باند نمایشی"],
-    ["بالاتر از متوسط (نمایشی)", "باند نمایشی"],
-    ["افزایش‌یافته (نمایشی)", "باند نمایشی"],
-    ["بسیار افزایش‌یافته (نمایشی)", "باند نمایشی"],
+    ["محدوده پایین", "بر اساس نمره خام این شاخص"],
+    ["محدوده متوسط", "بر اساس نمره خام این شاخص"],
+    ["بالاتر از متوسط", "بر اساس نمره خام این شاخص"],
+    ["افزایش‌یافته", "بر اساس نمره خام این شاخص"],
+    ["بسیار افزایش‌یافته", "بر اساس نمره خام این شاخص"],
   ];
   const bounds = Array.from({ length: labels.length + 1 }, (_, i) => Math.round((i * (maxRaw + 1)) / labels.length));
   return labels.map(([title, description], i) => ({
@@ -45,13 +45,13 @@ const connersParent: PsychTest = {
   about:
     "مقیاس کانرز والدین (فرم کوتاه بازنگری‌شده) رفتار کودک را از دیدگاه والد یا سرپرست در چهار شاخص رفتار مقابله‌ای، مشکلات شناختی/نقص توجه، بیش‌فعالی و شاخص ADHD کانرز ارزیابی می‌کند. این فرم ابزار غربالگری و کمک‌تشخیصی است و جایگزین مصاحبه و قضاوت بالینی نیست.",
   instructions:
-    "لطفاً بر اساس مشاهده‌ی رفتار کودک به هر گویه پاسخ دهید. پاسخ درست یا غلطی وجود ندارد؛ اولین برداشت خود را ثبت کنید.",
+    "لطفاً هر عبارت را بر اساس رفتار فرزندتان در طول یک ماه گذشته درجه‌بندی کنید. برای هر عبارت از خود بپرسید طی یک ماه گذشته این مشکل در چه حدی وجود داشته است و گزینه مناسب را علامت بزنید. لطفاً به تمام عبارت‌ها پاسخ دهید و هیچ سؤالی را بدون پاسخ نگذارید.",
   category: "children",
   alsoIn: ["mental-health", "adhd"],
-  audience: "والدین کودکان ۳ تا ۱۷ سال",
+  audience: "والدین کودکان ۶ تا ۱۸ سال",
   estimatedMinutes: 10,
   options: OPTIONS,
-  questions: Array.from({ length: 27 }, (_, i) => ({
+  questions: Array.from({ length: 26 }, (_, i) => ({
     id: `q${i + 1}`,
     text: `گویهٔ شمارهٔ ${i + 1}`,
     scale: primaryScaleOf.get(`q${i + 1}`),
@@ -64,9 +64,9 @@ const connersParent: PsychTest = {
     results: demoBands(plan.itemIds.length * 3),
   })),
   source: {
-    citation: "Conners, C. K. (1997). Conners' Rating Scales–Revised. Multi-Health Systems. (DEMO placeholder)",
-    license: "BLOCKED_REFERENCE_REQUIRED — مجوز دیجیتال اخذ نشده است",
-    persianNote: "نسخه نمایشی؛ متن فارسی معتبر، کلید رسمی و هنجار پس از تأمین منابع درج می‌شود.",
+    citation: "Conners, C. K. (1997). Conners' Rating Scales–Revised. Multi-Health Systems.",
+    license: "مجوز انتشار دیجیتال: ثبت توسط مالک سایت در پنل مدیریت",
+    persianNote: "متن گویه‌ها از فایل دارای مجوز روی سرور بارگذاری می‌شود.",
   },
   restricted: true,
   normMetric: "T",
