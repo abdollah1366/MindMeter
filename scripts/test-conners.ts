@@ -20,7 +20,8 @@ import {
   type ConnersScaleScore,
 } from "../src/lib/conners/scoring";
 import { compareParentTeacher, describeParentTeacherDifferences } from "../src/lib/conners/compare";
-import { buildConnersLongitudinal, computeRCI } from "../src/lib/conners/longitudinal";
+import { buildConnersLongitudinal, buildSlopeData, computeRCI } from "../src/lib/conners/longitudinal";
+import { rawPercent, responseDistribution } from "../src/components/conners/charts";
 import { buildDeterministicInterpretation } from "../src/lib/conners/interpretation";
 import { CONNERS_META, bandForT } from "../src/lib/conners/types";
 
@@ -323,5 +324,44 @@ describe("پیش‌نویس تفسیر توصیفی", () => {
     assert.ok(content.limitations.some((l) => l.includes("DEMO_ONLY")));
     assert.ok(content.summary.includes("مبنای تشخیص نیست") || content.limitations.some((l) => l.includes("مبنای تشخیص")));
     assert.ok(!content.summary.includes("مبتلا به"));
+  });
+});
+
+describe("نمودارها و تغییر طولی", () => {
+  it("rawPercent و توزیع پاسخ", () => {
+    assert.equal(rawPercent(9, 18), 50);
+    assert.equal(rawPercent(null, 18), null);
+    assert.equal(rawPercent(1, 3), 33.3);
+    const dist = responseDistribution([{ score: 0 }, { score: 0 }, { score: 3 }, { score: 1 }]);
+    assert.deepEqual(dist.map((d) => d.count), [2, 1, 0, 1]);
+    assert.equal(dist[0].pct, 50);
+  });
+
+  it("buildSlopeData تغییر پیش‌آزمون تا آخر را درست می‌سازد", () => {
+    const mk = (resultId: string, date: string, raw: number | null, t: number | null) => ({
+      resultId,
+      sessionId: resultId,
+      testSlug: "conners-parent",
+      respondentType: "PARENT",
+      timepoint: "BASELINE",
+      definitionVersion: "v1",
+      normSource: "N",
+      completedAt: new Date(date),
+      scales: [fakeScore("oppositional", raw, t)],
+      flags: [] as string[],
+      deltaVsPrevious: null,
+    });
+    const rows = buildSlopeData([mk("r1", "2026-01-01", 12, 60), mk("r2", "2026-03-01", 9, 54)] as never);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].source, "T");
+    assert.equal(rows[0].baseline, 60);
+    assert.equal(rows[0].current, 54);
+    assert.equal(rows[0].delta, -6);
+    assert.equal(rows[0].pctChange, 10);
+    assert.equal(rows[0].direction, "decrease");
+
+    const zeroBase = buildSlopeData([mk("r1", "2026-01-01", 0, 0), mk("r2", "2026-03-01", 3, 55)] as never);
+    assert.equal(zeroBase[0].pctChange, null);
+    assert.equal(zeroBase[0].direction, "increase");
   });
 });

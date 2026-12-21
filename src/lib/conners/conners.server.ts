@@ -320,6 +320,7 @@ export async function completeConnersSessionCore(args: {
   let scoringEngineVersion: string;
   let childAgeMonths: number | null = null;
   let completeFlag = true;
+  const gateState = await getConnersGateState(session.testSlug);
   if (isMchat) {
     if (!birthDate) return { ok: false, error: "تاریخ تولد کودک ثبت نشده است." };
     childAgeMonths = mchatAgeMonths(birthDate, new Date());
@@ -335,7 +336,7 @@ export async function completeConnersSessionCore(args: {
     const mchatOut = scoreMCHAT(numericAnswers);
     scoresJson = JSON.stringify(mchatOut);
     normSource = "RAW_ONLY_NO_NORMS";
-    licenseStatus = "AUTHORIZED";
+    licenseStatus = gateState.licenseStatus;
     definitionVersion = "m-chat-rf-v1";
     scoringKeyVersion = "mchat-key-v1";
     scoringEngineVersion = "mchat-engine-v1";
@@ -345,9 +346,9 @@ export async function completeConnersSessionCore(args: {
     scoresJson = JSON.stringify(scoring.scales);
     normSetId = normSet?.id ?? null;
     normSource = normSet?.source ?? "NO_NORM_SET";
-    licenseStatus = normSet?.licenseStatus ?? "DEMO_ONLY";
+    licenseStatus = gateState.licenseStatus;
     definitionVersion = meta!.definitionVersion;
-    scoringKeyVersion = CONNERS_KEY_VERSION;
+    scoringKeyVersion = meta!.scoringKeyVersion;
     scoringEngineVersion = CONNERS_ENGINE_VERSION;
     completeFlag = scoring.complete;
   }

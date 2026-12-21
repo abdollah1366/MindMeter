@@ -1,7 +1,7 @@
 /**
- * تولید پیش‌نویس تفسیر توصیفی برای کانرز — صرفاً از روی نمرات موتور قطعی.
+ * تولید پیش‌نویس تفسیر توصیفی برای کانرز — صرفاً از روی نمرات و پاسخ‌های واقعی همان اجرا.
  *
- * این مولد «هوش مصنوعی» نیست: قالب‌های متنی ثابت روی نمرات T و باندها اعمال می‌شوند،
+ * این مولد «هوش مصنوعی» خارجی نیست: قالب‌های متنی ثابت روی داده‌های واقعی اعمال می‌شوند،
  * هیچ نمره‌ای را تغییر نمی‌دهد، تشخیص قطعی نمی‌دهد و نیازمند بازبینی و تأیید
  * متخصص است (وضعیت DRAFT تا تأیید). ارسال داده به سرویس خارجی در این مسیر وجود ندارد.
  */
@@ -17,6 +17,43 @@ export type ConnersInterpretationContent = {
   longitudinalNote: string | null;
   followUpSuggestions: string[];
   limitations: string[];
+  // بخش‌های توسعه‌یافته گزارش تخصصی (همه از داده واقعی همان اجرا پر می‌شوند)
+  profileSummary?: string;
+  perScaleAnalyses?: { key: string; title: string; domains: string[]; topItemIds: number[] }[];
+  homeOrSchoolNotes?: string[];
+  executiveNotes?: string[] | null;
+  parentSuggestions?: string[];
+  teacherSuggestions?: string[];
+  specialistSuggestions?: string[];
+};
+
+export type ConnersItemInput = { itemId: number; score: number; scaleKey: string };
+
+export const SCALE_DOMAINS: Record<string, { title: string; domains: string[] }> = {
+  oppositional: {
+    title: "رفتار مقابله‌ای و نافرمانی",
+    domains: ["مخالفت با درخواست‌ها", "تحریک‌پذیری", "تعارض با والدین یا معلمان", "کنترل هیجانی", "واکنش به محدودیت‌ها", "مشکلات رفتاری گزارش‌شده"],
+  },
+  cognitive_problems: {
+    title: "مشکلات شناختی و نقص توجه",
+    domains: ["تمرکز", "توجه پایدار", "حواس‌پرتی", "فراموشکاری", "سازمان‌دهی تکالیف", "تکمیل وظایف", "عملکرد تحصیلی", "مدیریت فعالیت‌ها"],
+  },
+  hyperactivity: {
+    title: "بیش‌فعالی",
+    domains: ["بی‌قراری", "فعالیت حرکتی", "دشواری در نشستن", "کنترل رفتار", "تحمل انتظار", "تکانشگری"],
+  },
+  inattention: {
+    title: "کمبود توجه",
+    domains: ["توجه پایدار و تمرکز", "حواس‌پرتی", "فراموشکاری", "سازمان‌دهی فعالیت‌ها", "مدیریت زمان", "تکمیل وظایف", "توجه به جزئیات"],
+  },
+  hyperactivity_impulsivity: {
+    title: "بیش‌فعالی و تکانشگری",
+    domains: ["بی‌قراری و فعالیت حرکتی", "پرحرفی", "کنترل تکانه", "تحمل انتظار", "قطع صحبت دیگران", "دشواری در انجام فعالیت‌های آرام"],
+  },
+  adhd_index: {
+    title: "شاخص ADHD",
+    domains: ["الگوی کلی نشانه‌های مرتبط با ADHD بر اساس گویه‌های این شاخص بررسی می‌شود و باید در کنار سایر شاخص‌ها و مصاحبه بالینی تفسیر شود."],
+  },
 };
 
 const RESPONDENT_LABEL: Record<ConnersRespondentType, string> = {
@@ -34,6 +71,7 @@ export function buildDeterministicInterpretation(args: {
   ageOutOfRange: boolean;
   comparisonRows?: ConnersCompareRow[] | null;
   longitudinalSummary?: string | null;
+  items?: ConnersItemInput[];
 }): ConnersInterpretationContent {
   const elevated = args.scores
     .filter((s) => s.tScore !== null && (s.bandKey === "ELEVATED" || s.bandKey === "VERY_ELEVATED"))
@@ -71,6 +109,36 @@ export function buildDeterministicInterpretation(args: {
   ];
   if (args.licenseStatus === "DEMO_ONLY") limitations.unshift(DEMO_DISCLAIMER);
 
+  // تحلیل اختصاصی شاخص‌ها بر اساس گویه‌های پرامتیاز همان اجرا
+  const perScaleAnalyses = args.scores
+    .map((s) => {
+      const meta = SCALE_DOMAINS[s.key];
+      if (!meta) return null;
+      const topItemIds = (args.items ?? [])
+        .filter((it) => it.scaleKey === s.key && it.score >= 2)
+        .sort((a, b) => b.score - a.score || a.itemId - b.itemId)
+        .slice(0, 4)
+        .map((it) => it.itemId);
+      return { key: s.key, title: meta.title, domains: meta.domains, topItemIds };
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+
+  const hasCognitiveElevation = elevated.some((e) => e.key === "cognitive_problems" || e.key === "inattention");
+  const homeOrSchoolNotes: string[] = [];
+  if (args.respondentType === "PARENT") {
+    homeOrSchoolNotes.push("گزارش والد تصویری از رفتار در محیط خانه و تعامل با خانواده ارائه می‌دهد؛ بررسی انطباق آن با مشاهده مدرسه به تفسیر دقیق‌تر کمک می‌کند.");
+  }
+  if (args.respondentType === "TEACHER") {
+    homeOrSchoolNotes.push("گزارش معلم تصویری از رفتار در محیط آموزشی و تعامل با همسالان ارائه می‌دهد؛ بررسی انطباق آن با مشاهده خانه به تفسیر دقیق‌تر کمک می‌کند.");
+  }
+  if (args.respondentType === "SELF") {
+    homeOrSchoolNotes.push("خودگزارشی فرد بزرگسال باید در کنار اطلاعات تکمیلی و سابقه عملکرد روزانه تفسیر شود.");
+  }
+
+  const profileSummary = elevated.length
+    ? `نیمرخ این اجرا برجسته‌شدن شاخص‌های ${elevated.map((e) => e.title).join("، ")} را نشان می‌دهد${args.items?.some((i) => i.score === 3) ? " و چند گویه با پاسخ ۳ (کاملاً درست است) در مرکز نیمرخ قرار دارند" : ""}.`
+    : "در این اجرا شاخصی در محدوده افزایش‌یافته قرار نگرفت.";
+
   return {
     generatedBy: "deterministic-template-v1",
     summary: summaryParts.join(" "),
@@ -83,5 +151,24 @@ export function buildDeterministicInterpretation(args: {
       "در صورت نیاز، ارزیابی تکمیلی با ابزارهای مکمل و بررسی عوامل همراه (خواب، اضطراب، یادگیری)",
     ],
     limitations,
+    profileSummary,
+    perScaleAnalyses,
+    homeOrSchoolNotes,
+    executiveNotes: hasCognitiveElevation
+      ? ["با توجه به برجستگی شاخص توجه، بررسی عملکرد اجرایی (سازمان‌دهی، شروع و پی‌گیری تکالیف، مدیریت زمان) در مصاحبه بالینی پیشنهاد می‌شود."]
+      : null,
+    parentSuggestions:
+      args.respondentType === "SELF"
+        ? []
+        : ["ساختار روزانه منظم برای تکالیف و فعالیت‌ها", "دستورالعمل‌های کوتاه و یک‌مرحله‌ای", "ثبت مشاهده‌های روزانه از رفتارهای هدف و تقویت رفتار مثبت"],
+    teacherSuggestions:
+      args.respondentType === "SELF"
+        ? []
+        : ["نشستن نزدیک به معلم و دور از عوامل حواس‌پرتی", "تقسیم تکالیف طولانی به بخش‌های کوتاه با بازخورد فوری", "برنامه روشن برای شروع، ادامه و پایان فعالیت‌ها"],
+    specialistSuggestions: [
+      "مصاحبه بالینی تکمیلی درباره شاخص‌های افزایش‌یافته",
+      "بررسی تکمیل فرم مقابل (والد/معلم) در صورت نبود آن",
+      "در صورت نیاز، ارجاع برای ارزیابی عصب‌روان‌شناختی توجه و عملکرد اجرایی",
+    ],
   };
 }

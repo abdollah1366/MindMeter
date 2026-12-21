@@ -89,3 +89,45 @@ export function computeRCI(args: {
   if (!Number.isFinite(sDiff) || sDiff === 0) return null;
   return Math.round(((after - before) / sDiff) * 100) / 100;
 }
+
+export type ConnersSlopeRow = {
+  key: string;
+  title: string;
+  baseline: number | null;
+  current: number | null;
+  delta: number | null;
+  pctChange: number | null;
+  direction: "increase" | "decrease" | "same" | null;
+  source: "T" | "RAW";
+};
+
+/**
+ * تغییر از اولین (پیش‌آزمون) تا آخرین اجرای قابل مقایسه در یک گروه.
+ * منبع مقادیر: T اگر هر دو نقطه T داشته باشند، وگرنه خام؛ درصد تغییر فقط با پایه غیرصفر.
+ */
+export function buildSlopeData(points: ConnersLongitudinalPoint[]): ConnersSlopeRow[] {
+  if (points.length < 2) return [];
+  const first = points[0];
+  const last = points[points.length - 1];
+  return first.scales.map((s) => {
+    const lastScale = last.scales.find((x) => x.key === s.key);
+    const useT = s.tScore !== null && lastScale?.tScore != null;
+    const baseline = useT ? s.tScore : s.raw;
+    const current = useT ? lastScale?.tScore ?? null : lastScale?.raw ?? null;
+    const delta = baseline !== null && current !== null ? Math.round((current - baseline) * 10) / 10 : null;
+    const pctChange =
+      baseline !== null && current !== null && baseline !== 0
+        ? Math.round(((baseline - current) / baseline) * 1000) / 10
+        : null;
+    return {
+      key: s.key,
+      title: s.title,
+      baseline,
+      current,
+      delta,
+      pctChange,
+      direction: delta === null ? null : delta > 0 ? "increase" : delta < 0 ? "decrease" : "same",
+      source: useT ? "T" : "RAW",
+    };
+  });
+}

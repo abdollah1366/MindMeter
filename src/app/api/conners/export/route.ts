@@ -45,7 +45,7 @@ export async function GET(req: NextRequest) {
   const results = await db.connersResult.findMany({
     where: { subjectId },
     orderBy: { completedAt: "asc" },
-    include: { session: { select: { respondentType: true, timepoint: true, timepointLabel: true, administrationMode: true } } },
+    include: { session: { select: { respondentType: true, timepoint: true, timepointLabel: true, administrationMode: true, interventionStartDate: true, medicationNote: true } } },
   });
 
   const scaleKeys: { key: string; title: string }[] = [];
@@ -54,6 +54,15 @@ export async function GET(req: NextRequest) {
       if (!scaleKeys.some((x) => x.key === s.key)) scaleKeys.push({ key: s.key, title: s.title });
     }
   }
+  const itemIds: string[] = [];
+  for (const r of results) {
+    try {
+      const parsed = JSON.parse(r.answersJson) as Record<string, unknown>;
+      for (const k of Object.keys(parsed)) if (!itemIds.includes(k)) itemIds.push(k);
+    } catch {}
+  }
+  itemIds.sort((a, b) => Number(a.replace("q", "")) - Number(b.replace("q", "")));
+  const itemColumns: ExportColumn[] = itemIds.map((qid) => ({ key: qid, header: `پاسخ گویه ${qid.replace("q", "")}`, width: 10 }));
   const columns: ExportColumn[] = [
     { key: "resultId", header: "شناسه نتیجه", width: 22 },
     { key: "completedAt", header: "تاریخ تکمیل", width: 20 },
@@ -61,6 +70,9 @@ export async function GET(req: NextRequest) {
     { key: "respondentType", header: "پاسخ‌دهنده", width: 14 },
     { key: "timepoint", header: "نقطه زمانی", width: 18 },
     { key: "licenseStatus", header: "وضعیت مجوز", width: 14 },
+    { key: "interventionStartDate", header: "تاریخ شروع مداخله", width: 18 },
+    { key: "medicationNote", header: "دارو/مداخله ثبت‌شده", width: 24 },
+    ...itemColumns,
     ...scaleKeys.flatMap((s) => [
       { key: `${s.key}__raw`, header: `${s.title} (خام)`, width: 16 },
       { key: `${s.key}__t`, header: `${s.title} (T)`, width: 12 },
@@ -68,6 +80,11 @@ export async function GET(req: NextRequest) {
   ];
   const rows: ExportRow[] = results.map((r) => {
     const scores = new Map(parseScores(r.scoresJson).map((s) => [s.key, s]));
+    let parsedAnswers: Record<string, unknown> = {};
+    try {
+      const v = JSON.parse(r.answersJson) as unknown;
+      if (v && typeof v === "object" && !Array.isArray(v)) parsedAnswers = v as Record<string, unknown>;
+    } catch {}
     const row: ExportRow = {
       resultId: r.id,
       completedAt: r.completedAt.toISOString(),
@@ -75,11 +92,16 @@ export async function GET(req: NextRequest) {
       respondentType: r.session.respondentType,
       timepoint: connersTimepointLabel(r.session.timepoint, r.session.timepointLabel),
       licenseStatus: r.licenseStatus,
+      interventionStartDate: r.session.interventionStartDate?.toISOString() ?? "",
+      medicationNote: r.session.medicationNote ?? "",
     };
     for (const s of scaleKeys) {
       const score = scores.get(s.key);
       row[`${s.key}__raw`] = score?.raw ?? "";
       row[`${s.key}__t`] = score?.tScore ?? "";
+    }
+    for (const qid of itemIds) {
+      row[qid] = typeof parsedAnswers[qid] === "number" ? parsedAnswers[qid] : "";
     }
     return row;
   });

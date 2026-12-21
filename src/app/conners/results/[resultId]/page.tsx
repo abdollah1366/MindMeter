@@ -7,13 +7,15 @@ import { db } from "@/lib/db";
 import { getTest } from "@/data/tests";
 import { clinicianCanAccessConnersSubject, getApprovedClinicianProfile } from "@/lib/conners/conners.server";
 import { compareParentTeacher } from "@/lib/conners/compare";
-import { connersTimepointLabel } from "@/lib/conners/types";
+import { CONNERS_META, connersTimepointLabel } from "@/lib/conners/types";
 import type { ConnersScaleScore } from "@/lib/conners/scoring";
 import { ageYearsAt } from "@/lib/conners/scoring";
 import ConnersReportView, { type ConnersReportData } from "@/components/conners/ConnersReportView";
 import MchatReportView from "@/components/conners/MchatReportView";
 import MchatFollowUpForm from "@/components/conners/MchatFollowUpForm";
 import { mchatAgeMonths, type MchatScoreOutput } from "@/lib/mchat/scoring";
+import { buildConnersLongitudinal } from "@/lib/conners/longitudinal";
+import { rawPercent } from "@/components/conners/charts";
 import ConnersInterpretationForms from "@/components/conners/ConnersInterpretationForms";
 import PrintButton from "@/components/PrintButton";
 
@@ -128,23 +130,139 @@ export default async function ConnersResultPage({ params }: Props) {
   const scores = parseScores(result.scoresJson);
   const testDef = getTest(result.testSlug);
 
-  // مقایسه والد–معلم فقط روی آخرین نتیجه هر دو نوع برای همین آزمودنی
-  let comparisonNotes: string[] | null = null;
+  // مقایسه والد–معلم روی آخرین نتیجه هر دو نوع (فقط نمره استاندارد)
+  let compareRows: ReturnType<typeof compareParentTeacher> | null = null;
+  let parentRawPct: Record<string, number | null> = {};
+  let teacherRawPct: Record<string, number | null> = {};
   const [latestParent, latestTeacher] = await Promise.all([
     db.connersResult.findFirst({ where: { subjectId: result.subjectId, respondentType: "PARENT" }, orderBy: { completedAt: "desc" } }),
     db.connersResult.findFirst({ where: { subjectId: result.subjectId, respondentType: "TEACHER" }, orderBy: { completedAt: "desc" } }),
   ]);
   if (latestParent && latestTeacher && (result.respondentType === "PARENT" || result.respondentType === "TEACHER")) {
-    const rows = compareParentTeacher(parseScores(latestParent.scoresJson), parseScores(latestTeacher.scoresJson));
-    comparisonNotes = rows
-      .filter((r) => r.parentT !== null && r.teacherT !== null)
-      .map((r) => {
-        if (r.diffT === null || Math.abs(r.diffT) < 5) return `در شاخص «${r.title}» نمره استاندارد والد و معلم نزدیک به هم است.`;
-        return r.diffT > 0
-          ? `در شاخص «${r.title}» نمره استاندارد گزارش معلم بالاتر از والد است.`
-          : `در شاخص «${r.title}» نمره استاندارد گزارش والد بالاتر از معلم است.`;
-      });
+    const pScores = parseScores(latestParent.scoresJson);
+    const tScores = parseScores(latestTeacher.scoresJson);
+    compareRows = compareParentTeacher(pScores, tScores);
+    parentRawPct = Object.fromEntries(pScores.map((s) => [s.key, rawPercent(s.raw, s.maxRaw)]));
+    teacherRawPct = Object.fromEntries(tScores.map((s) => [s.key, rawPercent(s.raw, s.maxRaw)]));
   }
+
+  // اجرای قبلی هم‌گروه و همه اجراهای هم‌گروه (روند طولی)
+  const previousResult = await db.connersResult.findFirst({
+    where: {
+      subjectId: result.subjectId,
+      testSlug: result.testSlug,
+      respondentType: result.respondentType,
+      completedAt: { lt: result.completedAt },
+    },
+    orderBy: { completedAt: "desc" },
+  });
+  const previousScores = previousResult
+    ? parseScores(previousResult.scoresJson).map((s) => ({ key: s.key, raw: s.raw, tScore: s.tScore }))
+    : null;
+  const longitudinalResults = await db.connersResult.findMany({
+    where: { subjectId: result.subjectId, testSlug: result.testSlug, respondentType: result.respondentType },
+    orderBy: { completedAt: "asc" },
+    include: { session: { select: { timepoint: true } } },
+  });
+  const longitudinalGroups = longitudinalResults.length
+    ? buildConnersLongitudinal(
+        longitudinalResults.map((r) => ({
+          resultId: r.id,
+          sessionId: r.sessionId,
+          testSlug: r.testSlug,
+          respondentType: r.respondentType,
+          timepoint: r.session.timepoint,
+          definitionVersion: r.definitionVersion,
+          normSource: r.normSource,
+          completedAt: r.completedAt,
+          scales: parseScores(r.scoresJson),
+        })),
+      ).groups
+    : null;
+
+  // رویدادهای درمانی ثبت‌شده روی جلسات این آزمودنی
+  const eventSessions = await db.connersSession.findMany({
+    where: { subjectId: result.subjectId, OR: [{ interventionStartDate: { not: null } }, { medicationNote: { not: null } }] },
+    select: { interventionStartDate: true, medicationNote: true, createdAt: true },
+    orderBy: { createdAt: "asc" },
+  });
+  const events = eventSessions
+    .flatMap((s) => {
+      const out: { dateISO: string; label: string; detail: string | null }[] = [];
+      if (s.interventionStartDate) out.push({ dateISO: s.interventionStartDate.toISOString(), label: "شروع مداخله", detail: null });
+      if (s.medicationNote) out.push({ dateISO: s.createdAt.toISOString(), label: "دارو/مداخله ثبت‌شده", detail: s.medicationNote });
+      return out;
+    })
+    .sort((a, b) => a.dateISO.localeCompare(b.dateISO));
+
+  // پاسخ گویه‌ها، آیتم‌های برجسته و پاسخ‌های قبلی
+  const parseAnswers = (json: string): Record<string, number> => {
+    try {
+      const v = JSON.parse(json) as unknown;
+      return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, number>) : {};
+    } catch {
+      return {};
+    }
+  };
+  const answersMap = parseAnswers(result.answersJson);
+  const prevAnswersMap = previousResult ? parseAnswers(previousResult.answersJson) : {};
+  const metaForItems = (CONNERS_META as Record<string, { scales: { key: string; title: string; itemIds: string[] }[] } | undefined>)[
+    result.testSlug
+  ];
+  const scaleTitleOf = (itemId: string): string =>
+    metaForItems?.scales.find((p) => p.itemIds.includes(itemId))?.title ?? "";
+  const scaleKeyOf = (itemId: string): string =>
+    metaForItems?.scales.find((p) => p.itemIds.includes(itemId))?.key ?? "";
+  const answerLabelOf = (qid: string, val: number): string => {
+    const q = testDef?.questions.find((x) => x.id === qid);
+    return q?.options?.find((o) => o.value === val)?.label ?? testDef?.options.find((o) => o.value === val)?.label ?? String(val);
+  };
+  const itemRowsAll = (testDef?.questions ?? []).map((q) => {
+    const v = answersMap[q.id];
+    return {
+      itemId: Number(q.id.replace("q", "")),
+      text: q.text,
+      answerLabel: typeof v === "number" ? answerLabelOf(q.id, v) : "—",
+      score: typeof v === "number" ? v : 0,
+      scaleKey: scaleKeyOf(q.id),
+      scaleTitle: scaleTitleOf(q.id),
+    };
+  });
+  const topItems = itemRowsAll
+    .filter((i) => i.score >= 2)
+    .sort((a, b) => b.score - a.score || a.itemId - b.itemId)
+    .slice(0, 8)
+    .map((i) => ({ itemId: i.itemId, text: i.text, score: i.score }));
+  const previousAnswers = previousResult
+    ? Object.fromEntries(
+        Object.entries(prevAnswersMap)
+          .filter(([, v]) => typeof v === "number")
+          .map(([k, v]) => [k, { answerLabel: answerLabelOf(k, v), score: v }]),
+      )
+    : null;
+  const itemScoreValues = Object.values(answersMap).filter((v) => typeof v === "number");
+  const normCurves =
+    result.licenseStatus === "AUTHORIZED"
+      ? scores
+          .filter((s) => s.tScore !== null)
+          .map((s) => ({ key: s.key, title: s.title, tScore: s.tScore!, groupLabel: s.normGroupLabel ?? "گروه مرجع" }))
+      : null;
+  const longitudinalHeatmap =
+    longitudinalResults.length >= 2
+      ? {
+          sessions: longitudinalResults.map((r) => ({
+            resultId: r.id,
+            label: connersTimepointLabel(r.session.timepoint),
+            dateISO: r.completedAt.toISOString(),
+            answers: parseAnswers(r.answersJson),
+          })),
+          items: (testDef?.questions ?? []).map((q) => ({
+            itemId: Number(q.id.replace("q", "")),
+            scaleTitle: scaleTitleOf(q.id),
+          })),
+        }
+      : null;
+  const viewerMode = canEditInterpretation ? ("specialist" as const) : ("parent" as const);
 
   const interpretation = result.session.interpretation;
   let approvedByName: string | null = null;
@@ -163,6 +281,11 @@ export default async function ConnersResultPage({ params }: Props) {
       content = null;
     }
   }
+
+  const draftSummary =
+    interpretation && interpretation.status === "DRAFT"
+      ? ((content as unknown as { summary?: string } | null)?.summary ?? null)
+      : null;
 
   const birthDate = result.session.subjectBirthDate ?? result.subject.birthDate;
   const data: ConnersReportData = {
@@ -190,6 +313,8 @@ export default async function ConnersResultPage({ params }: Props) {
       observationConditions: result.session.observationConditions,
       adultEducation: result.session.adultEducation,
       adultEmployment: result.session.adultEmployment,
+      maritalStatus: result.session.maritalStatus,
+      fieldOfStudy: result.session.fieldOfStudy,
       priorDiagnosis: result.session.priorDiagnosis,
       medicationStatus: result.session.medicationStatus,
       timepointLabel: connersTimepointLabel(result.session.timepoint, result.session.timepointLabel),
@@ -206,13 +331,31 @@ export default async function ConnersResultPage({ params }: Props) {
           approvedAtISO: interpretation.approvedAt ? interpretation.approvedAt.toISOString() : null,
         }
       : null,
-    comparisonNotes,
+    viewerMode,
+    previousScores,
+    compareRows,
+    parentRawPct,
+    teacherRawPct,
+    longitudinalGroups,
+    longitudinalHeatmap,
+    events,
+    itemRows: canEditInterpretation ? itemRowsAll : null,
+    topItems,
+    previousAnswers,
+    itemScoreValues,
+    normCurves,
+    interpretationSlot:
+      canEditInterpretation && interpretation?.status !== "APPROVED" ? (
+        <ConnersInterpretationForms
+          sessionId={result.sessionId}
+          hasDraft={Boolean(interpretation)}
+          draftSummary={draftSummary}
+          draftNote={interpretation?.specialistNote ?? null}
+        />
+      ) : undefined,
+    exportHref: `/api/conners/export?subjectId=${result.subjectId}`,
+    isChildForm: result.testSlug === "conners-parent" || result.testSlug === "conners-teacher",
   };
-
-  const draftSummary =
-    interpretation && interpretation.status === "DRAFT"
-      ? ((content as unknown as { summary?: string } | null)?.summary ?? null)
-      : null;
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-6">
@@ -223,15 +366,6 @@ export default async function ConnersResultPage({ params }: Props) {
         <PrintButton />
       </div>
       <ConnersReportView data={data} />
-      {canEditInterpretation && interpretation?.status !== "APPROVED" && (
-        <ConnersInterpretationForms
-          sessionId={result.sessionId}
-          hasDraft={Boolean(interpretation)}
-          draftSummary={draftSummary}
-          draftNote={interpretation?.specialistNote ?? null}
-        />
-      )}
-      {canEditInterpretation && !interpretation && <ConnersInterpretationForms sessionId={result.sessionId} hasDraft={false} draftSummary={null} draftNote={null} />}
     </div>
   );
 }

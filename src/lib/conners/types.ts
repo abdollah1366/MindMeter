@@ -31,6 +31,7 @@ export type ConnersDefinitionMeta = {
   ageMin: number;
   ageMax: number;
   definitionVersion: string;
+  scoringKeyVersion: string;
   scales: ConnersScalePlan[];
   /** ضرایب پایایی برای RCI؛ تا منبع رسمی تأمین نشود null است و RCI محاسبه نمی‌شود */
   reliability: Record<string, { sd: number; coefficient: number } | null> | null;
@@ -43,6 +44,7 @@ export const CONNERS_META: Record<ConnersSlug, ConnersDefinitionMeta> = {
     ageMin: 6,
     ageMax: 18,
     definitionVersion: "owner-parent-v1",
+    scoringKeyVersion: "owner-parent-key-v1",
     reliability: null,
     // کلید چهارشاخصی فرم والدین ارائه‌شده توسط مالک سایت (فرم کوتاه ۲۶ گویه‌ای)
     scales: [
@@ -58,6 +60,7 @@ export const CONNERS_META: Record<ConnersSlug, ConnersDefinitionMeta> = {
     ageMin: 3,
     ageMax: 17,
     definitionVersion: "demo-0.1.0",
+    scoringKeyVersion: "demo-key-v1",
     reliability: null,
     scales: [
       { key: "oppositional", title: "رفتار مقابله‌ای و نافرمانی", itemIds: ["q1", "q6", "q11", "q16", "q21", "q26"] },
@@ -72,6 +75,7 @@ export const CONNERS_META: Record<ConnersSlug, ConnersDefinitionMeta> = {
     ageMin: 18,
     ageMax: 99,
     definitionVersion: "owner-sv-v1",
+    scoringKeyVersion: "caars-sv-key-v1.0.0",
     reliability: null,
     // CAARS-S:SV (غربالگری خودگزارشی ۳۰ گویه‌ای) — کلید چهارشاخصی:
     // کمبود توجه ۹، بیش‌فعالی/تکانشگری ۹، شاخص ADHD ‏۱۲، نشانگان کلی = مجموع دو شاخص اول (۱۸).

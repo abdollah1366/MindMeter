@@ -92,7 +92,31 @@ export default async function PanelConnersSubjectPage({ params }: Props) {
         </p>
       </header>
 
-      <section aria-label="ارسال فرم جدید">
+      <section className={CARD} aria-label="خلاصه پرونده تخصصی">
+        <h2 className="text-sm font-extrabold text-slate-900">خلاصه پرونده تخصصی ADHD</h2>
+        <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
+          {(["PARENT", "TEACHER", "SELF"] as const).map((type) => {
+            const latest = subject.sessions.find((s) => s.respondentType === type && s.result);
+            return latest?.result ? (
+              <span key={type} className="rounded-full bg-surface px-3 py-1.5 font-bold text-slate-700">
+                {RESPONDENT_LABEL[type]}: آخرین نتیجه {faDate(latest.result.completedAt)} ·{" "}
+                <Link href={`/conners/results/${latest.result.id}`} className="text-brand-700 hover:underline">
+                  گزارش
+                </Link>
+              </span>
+            ) : (
+              <span key={type} className="rounded-full bg-surface px-3 py-1.5 font-bold text-slate-400">
+                {RESPONDENT_LABEL[type]}: هنوز نتیجه‌ای ثبت نشده است
+              </span>
+            );
+          })}
+        </div>
+        <p className="mt-2 text-[11px] leading-6 text-slate-500">
+          تعداد جلسات: {faNum(subject.sessions.length)} · نتایج تکمیل‌شده: {faNum(completedSessions.length)} · مقایسه و روند طولی در بخش‌های پایین همین صفحه است.
+        </p>
+      </section>
+
+      <section id="send-forms" aria-label="ارسال فرم جدید">
         <h2 className="text-base font-extrabold text-slate-900">ارسال فرم جدید</h2>
         <div className="mt-3">
           <ConnersSendForms subjectId={subject.id} />
