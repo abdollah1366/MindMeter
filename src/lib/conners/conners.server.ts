@@ -396,7 +396,7 @@ export async function completeConnersSessionCore(args: {
         select: { id: true, status: true },
       });
       let purchaseId: string | null = null;
-      if (creatorProfile) {
+      if (creatorProfile && session.administrationMode !== "SELF") {
         if (creatorProfile.status !== "APPROVED") throw NO_ACCESS;
         await consumeClinicianCreditTx(tx, creatorProfile.id);
       } else {

@@ -433,4 +433,46 @@ describe("Conners DB integration (demo norms, blocked activation)", () => {
     const sess = await db.connersSession.findUnique({ where: { id: created.sessionId }, select: { childAgeMonths: true } });
     assert.equal(sess.childAgeMonths, 30);
   });
+
+  it("کاربر با پروفایل متخصص ردشده هم جلسه خوداجرایی والدین را کامل می‌کند", async () => {
+    let phone = genPhone();
+    while (await db.user.findUnique({ where: { phone }, select: { id: true } })) phone = genPhone();
+    const rejectedUser = await db.user.create({
+      data: {
+        phone,
+        username: `mmconners_${RUN}_rejected`,
+        role: "PATIENT",
+        firstName: "والد",
+        lastName: "ردشده",
+        phoneVerifiedAt: new Date(),
+      },
+    });
+    users.rejected = rejectedUser;
+    await db.clinicianProfile.create({
+      data: {
+        userId: rejectedUser.id,
+        kind: "PSYCHOLOGIST",
+        title: "خانم",
+        specialty: "روان‌شناسی",
+        licenseNumber: `TEST-REJ-${RUN}`,
+        status: "REJECTED",
+      },
+    });
+    setUser(rejectedUser.id);
+    const created = await actions.createSelfParentConnersSessionAction(
+      {},
+      fd({ childName: "کودک والد ردشده", birthDate: "2016-03-10", sex: "MALE", grade: "سوم ابتدایی" }),
+    );
+    assert.ok(created.ok && created.sessionId, JSON.stringify(created));
+    const answers: Record<string, number> = {};
+    for (let i = 1; i <= 26; i++) answers[`q${i}`] = 1;
+    const done = await actions.completeConnersSessionAction({
+      sessionId: created.sessionId,
+      answers,
+      demographics: { subjectName: "کودک والد ردشده", birthDate: "2016-03-10", sex: "MALE", respondentName: "والد ردشده", respondentRelation: "مادر" },
+    });
+    assert.ok(done.ok, JSON.stringify(done));
+    const result = await db.connersResult.findUnique({ where: { id: done.resultId } });
+    assert.ok(result);
+  });
 });
