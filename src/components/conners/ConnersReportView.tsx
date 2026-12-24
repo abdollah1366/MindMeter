@@ -384,7 +384,7 @@ export default function ConnersReportView({ data }: { data: ConnersReportData })
       label: "تحلیل گویه‌ها",
       content: (
         <div className="space-y-4 print:break-before-page">
-          {specialist && data.itemRows ? (
+          {data.itemRows && data.itemRows.length > 0 ? (
             <section className={CARD} aria-label="نقشه حرارتی پاسخ‌ها">
               <h2 className={H2}>نقشه حرارتی پاسخ گویه‌ها</h2>
               <div className="mt-3">
@@ -437,14 +437,14 @@ export default function ConnersReportView({ data }: { data: ConnersReportData })
           },
         ]
       : []),
-    ...(data.longitudinalGroups && data.longitudinalGroups.length
+    ...(data.longitudinalGroups && data.longitudinalGroups.some((g) => g.points.length >= 2)
       ? [
           {
             key: "longitudinal",
             label: "روند طولی",
             content: (
               <div className="space-y-3 print:break-before-page">
-                {data.longitudinalGroups.map((g) => {
+                {data.longitudinalGroups.filter((g) => g.points.length >= 2).map((g) => {
                   const slope = buildSlopeData(g.points);
                   return (
                     <section key={g.key} className={CARD} aria-label="روند طولی درمان">

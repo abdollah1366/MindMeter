@@ -1,10 +1,29 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { requireClinician } from "@/lib/auth/guards";
+import { getCurrentUser } from "@/lib/auth/session";
+import { db } from "@/lib/db";
 import { displayName } from "@/lib/clinicians";
 import { subscriptionState } from "@/lib/subscriptions";
 import { toPersianDigits } from "@/lib/scoring";
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
+  const currentUser = await getCurrentUser();
+  if (!currentUser) redirect("/login?next=/panel");
+  if (currentUser.role === "ADMIN") {
+    const adminProfile = await db.clinicianProfile.findUnique({ where: { userId: currentUser.id } });
+    if (!adminProfile || adminProfile.status !== "APPROVED") {
+      // مدیر بدون پروفایل متخصص: پوسته ساده (صفحات پنل گارد خودشان را همچنان دارند؛ فقط صفحات مدیرپذیر مثل پرونده کانرز باز می‌شوند)
+      return (
+        <div>
+          <p className="mb-4 rounded-2xl bg-gradient-to-l from-brand-50 to-calm-50 p-4 text-xs font-bold text-slate-600">
+            پنل متخصص — دسترسی مدیر سایت
+          </p>
+          {children}
+        </div>
+      );
+    }
+  }
   const { user, profile } = await requireClinician();
   const sub = await subscriptionState(profile.id);
   return (

@@ -5,7 +5,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 import { db } from "@/lib/db";
 import { getTest } from "@/data/tests";
-import { clinicianCanAccessConnersSubject, getApprovedClinicianProfile } from "@/lib/conners/conners.server";
+import { clinicianCanAccessConnersSubject, getApprovedClinicianProfile, loadConnersItemTexts } from "@/lib/conners/conners.server";
 import { compareParentTeacher } from "@/lib/conners/compare";
 import { CONNERS_META, connersTimepointLabel } from "@/lib/conners/types";
 import type { ConnersScaleScore } from "@/lib/conners/scoring";
@@ -62,6 +62,7 @@ export default async function ConnersResultPage({ params }: Props) {
   const canView = isAdmin || isCreator || isRespondent || isSubjectOwner || clinicianAccess;
   if (!canView) notFound();
   const canEditInterpretation = isAdmin || isCreator || clinicianAccess;
+  const canOpenPanel = isAdmin || clinicianAccess;
 
   if (!isCreator && !isSubjectOwner && !isRespondent) {
     await audit(user.id, "conners.result.view", { targetType: "ConnersResult", targetId: result.id, patientId: result.subject.patientUserId });
@@ -106,14 +107,12 @@ export default async function ConnersResultPage({ params }: Props) {
             followUp: fu
               ? { score: fu.score, finalStatus: fu.finalStatus, notes: fu.notes, createdAtISO: fu.createdAt.toISOString() }
               : null,
-            itemRows: canEditInterpretation
-              ? mchatScore.itemScores.map((it) => ({
-                  itemId: it.itemId,
-                  text: mchatDef?.questions.find((q) => q.id === `q${it.itemId}`)?.text ?? "",
-                  answerLabel: it.answer === "YES" ? "بله" : "خیر",
-                  score: it.score,
-                }))
-              : null,
+            itemRows: mchatScore.itemScores.map((it) => ({
+              itemId: it.itemId,
+              text: mchatDef?.questions.find((q) => q.id === `q${it.itemId}`)?.text ?? "",
+              answerLabel: it.answer === "YES" ? "بله" : "خیر",
+              score: it.score,
+            })),
           }}
         />
         {canEditInterpretation && mchatScore.elevatedItems.length > 0 && (
@@ -217,11 +216,13 @@ export default async function ConnersResultPage({ params }: Props) {
     const q = testDef?.questions.find((x) => x.id === qid);
     return q?.options?.find((o) => o.value === val)?.label ?? testDef?.options.find((o) => o.value === val)?.label ?? String(val);
   };
+  // متن واقعی گویه‌ها از فایل دارای مجوز روی سرور خوانده می‌شود؛ متن تعریف پایه فقط جای‌نگهدار («گویهٔ شمارهٔ X») است
+  const licensedItemTexts = loadConnersItemTexts(result.testSlug)?.items ?? null;
   const itemRowsAll = (testDef?.questions ?? []).map((q) => {
     const v = answersMap[q.id];
     return {
       itemId: Number(q.id.replace("q", "")),
-      text: q.text,
+      text: licensedItemTexts?.[q.id] ?? q.text,
       answerLabel: typeof v === "number" ? answerLabelOf(q.id, v) : "—",
       score: typeof v === "number" ? v : 0,
       scaleKey: scaleKeyOf(q.id),
@@ -339,7 +340,7 @@ export default async function ConnersResultPage({ params }: Props) {
     longitudinalGroups,
     longitudinalHeatmap,
     events,
-    itemRows: canEditInterpretation ? itemRowsAll : null,
+    itemRows: itemRowsAll,
     topItems,
     previousAnswers,
     itemScoreValues,
@@ -360,9 +361,11 @@ export default async function ConnersResultPage({ params }: Props) {
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-6">
       <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-2">
-        <Link href={`/panel/conners/${result.subjectId}`} className="text-xs font-bold text-brand-700 hover:underline">
-          → پرونده آزمودنی
-        </Link>
+        {canOpenPanel && (
+          <Link href={`/panel/conners/${result.subjectId}`} className="text-xs font-bold text-brand-700 hover:underline">
+            → پرونده آزمودنی
+          </Link>
+        )}
         <PrintButton />
       </div>
       <ConnersReportView data={data} />

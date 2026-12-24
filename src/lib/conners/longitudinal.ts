@@ -90,6 +90,28 @@ export function computeRCI(args: {
   return Math.round(((after - before) / sDiff) * 100) / 100;
 }
 
+/**
+ * متریک نمودار/جدول طولی: فقط وقتی همه نقاط و همه شاخص‌ها T معتبر داشته باشند T است؛
+ * در غیر این صورت درصد از حداکثر نمره خام (با برچسب صریح در نما) تا روند قابل رسم باشد.
+ */
+export type LongitudinalMetric = "T" | "RAW";
+
+export function longitudinalMetric(points: ConnersLongitudinalPoint[]): LongitudinalMetric {
+  const allT =
+    points.length > 0 &&
+    points.every((p) => p.scales.length > 0 && p.scales.every((s) => s.tScore !== null));
+  return allT ? "T" : "RAW";
+}
+
+export function longitudinalValue(
+  scale: ConnersScaleScore,
+  metric: LongitudinalMetric,
+): number | null {
+  if (metric === "T") return scale.tScore;
+  if (scale.raw === null || scale.maxRaw <= 0) return null;
+  return Math.round((scale.raw / scale.maxRaw) * 1000) / 10;
+}
+
 export type ConnersSlopeRow = {
   key: string;
   title: string;

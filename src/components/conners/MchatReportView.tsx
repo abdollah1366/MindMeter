@@ -95,9 +95,9 @@ export default function MchatReportView({ data }: { data: MchatReportData }) {
         </div>
         <div className="relative mt-4" role="img" aria-label={`نشانگر نمره کودک روی مقیاس صفر تا بیست: ${total}`}>
           <div className="flex h-5 overflow-hidden rounded-full">
-            <div className="bg-emerald-400" style={{ width: "15%" }} />
+            <div className="bg-emerald-400" style={{ width: "12.5%" }} />
             <div className="bg-amber-400" style={{ width: "25%" }} />
-            <div className="bg-rose-500" style={{ width: "60%" }} />
+            <div className="bg-rose-500" style={{ width: "62.5%" }} />
           </div>
           <div className="absolute -top-1" style={{ left: `calc(${markerLeft}% - 10px)` }} aria-hidden="true">
             <div className="h-0 w-0 border-x-8 border-t-[10px] border-x-transparent border-t-slate-800" />
@@ -136,7 +136,7 @@ export default function MchatReportView({ data }: { data: MchatReportData }) {
 
       {data.itemRows && (
         <section aria-label="پاسخ گویه‌ها" className="mt-6">
-          <h2 className="text-sm font-extrabold text-slate-900">پاسخ گویه‌ها (نمای متخصص)</h2>
+          <h2 className="text-sm font-extrabold text-slate-900">پاسخ گویه‌ها</h2>
           <div className="mt-2 overflow-x-auto">
             <table className="w-full min-w-[640px] text-xs">
               <thead className="text-slate-500">

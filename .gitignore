@@ -29,4 +29,5 @@ dist/
 
 # پرسشنامه‌های دارای مجوز تجاری (فقط روی سرور؛ هرگز در گیت منتشر نشود)
 licensed-tests/*.json
+licensed-tests/conners-items/
 !licensed-tests/*.sample.json

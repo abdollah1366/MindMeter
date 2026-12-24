@@ -27,7 +27,9 @@ export function ItemHeatmap({
 }) {
   const [selectedId, setSelectedId] = useState<number | null>(items.find((i) => i.score >= 2)?.itemId ?? items[0]?.itemId ?? null);
   const selected = items.find((i) => i.itemId === selectedId) ?? null;
-  const prev = selected ? previous?.[String(selected.itemId)] : undefined;
+  const prev = selected
+    ? previous?.[String(selected.itemId)] ?? previous?.[`q${selected.itemId}`]
+    : undefined;
 
   return (
     <div>

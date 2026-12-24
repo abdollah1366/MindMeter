@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { requireClinician } from "@/lib/auth/guards";
+import { getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getTest } from "@/data/tests";
 import { clinicianCanAccessConnersSubject } from "@/lib/conners/conners.server";
 import { compareParentTeacher, describeParentTeacherDifferences } from "@/lib/conners/compare";
-import { buildConnersLongitudinal } from "@/lib/conners/longitudinal";
+import { buildConnersLongitudinal, longitudinalMetric } from "@/lib/conners/longitudinal";
 import { connersTimepointLabel } from "@/lib/conners/types";
 import type { ConnersScaleScore } from "@/lib/conners/scoring";
 import { ageYearsAt } from "@/lib/conners/scoring";
@@ -31,8 +32,11 @@ function parseScores(json: string): ConnersScaleScore[] {
 }
 
 export default async function PanelConnersSubjectPage({ params }: Props) {
-  const { user, profile } = await requireClinician();
   const { subjectId } = await params;
+  const currentUser = await getCurrentUser();
+  if (!currentUser) redirect(`/login?next=${encodeURIComponent(`/panel/conners/${subjectId}`)}`);
+  const isAdmin = currentUser.role === "ADMIN";
+  const clinician = isAdmin ? null : await requireClinician(`/panel/conners/${subjectId}`);
   const subject = await db.connersSubject.findUnique({
     where: { id: subjectId },
     include: {
@@ -46,7 +50,7 @@ export default async function PanelConnersSubjectPage({ params }: Props) {
     },
   });
   if (!subject) notFound();
-  if (!(await clinicianCanAccessConnersSubject(profile.id, user.id, subject))) notFound();
+  if (!isAdmin && !(await clinicianCanAccessConnersSubject(clinician!.profile.id, clinician!.user.id, subject))) notFound();
 
   const completedSessions = subject.sessions.filter((s) => s.result);
   const latestParent = subject.sessions.find((s) => s.respondentType === "PARENT" && s.result);
@@ -214,10 +218,13 @@ export default async function PanelConnersSubjectPage({ params }: Props) {
         <section className={CARD} aria-label="روند طولی">
           <h2 className="text-base font-extrabold text-slate-900">روند طولی درمان</h2>
           <p className="mt-1 text-[11px] leading-6 text-slate-500">
-            هر گروه فقط اجراهای هم‌فرم و هم‌پاسخ‌دهنده را شامل می‌شود. تغییر T فقط وقتی گزارش می‌شود که نسخه تعریف و منبع هنجار یکسان باشند؛ بهبود به‌معنای اثربخشی قطعی درمان نیست.
+            هر گروه فقط اجراهای هم‌فرم و هم‌پاسخ‌دهنده را شامل می‌شود. مقادیر بر اساس T نمایش داده می‌شوند و نبود T معتبر در همه نقاط با نمره خام جایگزین می‌شود؛ تغییر فقط وقتی گزارش می‌شود که نسخه تعریف و منبع هنجار یکسان باشند؛ بهبود به‌معنای اثربخشی قطعی درمان نیست.
           </p>
           <div className="mt-3 space-y-4">
-            {longitudinal.groups.map((g) => (
+            {longitudinal.groups.map((g) => {
+              const metric = longitudinalMetric(g.points);
+              const metricSuffix = metric === "T" ? "T" : "نمره خام";
+              return (
               <div key={g.key}>
                 <h3 className="text-xs font-extrabold text-slate-700">
                   {getTest(g.testSlug)?.title ?? g.testSlug} — {RESPONDENT_LABEL[g.respondentType] ?? g.respondentType}
@@ -228,7 +235,7 @@ export default async function PanelConnersSubjectPage({ params }: Props) {
                       <tr>
                         <th className="p-1.5 text-start">تاریخ / نقطه زمانی</th>
                         {g.points[0]?.scales.map((s) => (
-                          <th key={s.key} className="p-1.5 text-start">{s.title} (T)</th>
+                          <th key={s.key} className="p-1.5 text-start">{s.title} ({metricSuffix})</th>
                         ))}
                         <th className="p-1.5 text-start">پرچم‌ها</th>
                       </tr>
@@ -240,10 +247,15 @@ export default async function PanelConnersSubjectPage({ params }: Props) {
                             {faDate(p.completedAt)} · {connersTimepointLabel(p.timepoint)}
                           </td>
                           {p.scales.map((s) => {
-                            const delta = p.deltaVsPrevious?.comparable ? p.deltaVsPrevious.tDelta[s.key] : null;
+                            const cellValue = metric === "T" ? s.tScore : s.raw;
+                            const delta = p.deltaVsPrevious?.comparable
+                              ? metric === "T"
+                                ? p.deltaVsPrevious.tDelta[s.key]
+                                : p.deltaVsPrevious.rawDelta[s.key]
+                              : null;
                             return (
                               <td key={s.key} className="whitespace-nowrap p-1.5 font-bold text-slate-700">
-                                {s.tScore !== null ? faNum(s.tScore) : "—"}
+                                {cellValue !== null && cellValue !== undefined ? faNum(cellValue) : "—"}
                                 {delta !== null && delta !== undefined && (
                                   <span className={`ms-1 text-[10px] ${delta < 0 ? "text-emerald-700" : delta > 0 ? "text-rose-700" : "text-slate-400"}`}>
                                     ({delta > 0 ? "+" : ""}{faNum(delta)})
@@ -260,7 +272,8 @@ export default async function PanelConnersSubjectPage({ params }: Props) {
                 </div>
                 <ConnersLongitudinalChart points={g.points} />
               </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}

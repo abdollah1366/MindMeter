@@ -74,13 +74,14 @@ export type RadarAxis = { key: string; title: string; tScore: number | null; raw
 
 /** نمودار راداری نیمرخ شاخص‌ها (T در صورت وجود، وگرنه درصد خام با برچسب صریح) */
 export function RadarChart({ axes, previous }: { axes: RadarAxis[]; previous?: RadarAxis[] | null }) {
-  const useT = axes.length > 0 && axes.every((a) => a.tScore !== null);
+  const prevAllT = !previous || previous.every((a) => a.tScore !== null);
+  const useT = axes.length > 0 && axes.every((a) => a.tScore !== null) && prevAllT;
   const valueOf = (a: RadarAxis): number => {
-    if (useT) return Math.max(0, Math.min(100, ((a.tScore! - 20) / 80) * 100));
+    if (useT && a.tScore !== null) return Math.max(0, Math.min(100, ((a.tScore - 20) / 80) * 100));
     return rawPercent(a.raw, a.maxRaw) ?? 0;
   };
-  const cx = 150;
-  const cy = 140;
+  const cx = 180;
+  const cy = 145;
   const radius = 95;
   const n = axes.length;
   const pt = (i: number, frac: number) => {
@@ -94,7 +95,7 @@ export function RadarChart({ axes, previous }: { axes: RadarAxis[]; previous?: R
 
   return (
     <figure>
-      <svg viewBox="0 0 300 285" className="mx-auto h-auto w-full max-w-[340px]" role="img" aria-label="نمودار راداری نیمرخ شاخص‌ها">
+      <svg viewBox="0 0 360 295" className="mx-auto h-auto w-full max-w-[380px]" role="img" aria-label="نمودار راداری نیمرخ شاخص‌ها">
         {[25, 50, 75, 100].map((ring) => (
           <polygon key={ring} points={axes.map((_, i) => pt(i, ring / 100).join(",")).join(" ")} fill="none" stroke="#e2e8f0" strokeWidth="1" />
         ))}

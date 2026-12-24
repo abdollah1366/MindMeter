@@ -20,7 +20,7 @@ import {
   type ConnersScaleScore,
 } from "../src/lib/conners/scoring";
 import { compareParentTeacher, describeParentTeacherDifferences } from "../src/lib/conners/compare";
-import { buildConnersLongitudinal, buildSlopeData, computeRCI } from "../src/lib/conners/longitudinal";
+import { buildConnersLongitudinal, buildSlopeData, computeRCI, longitudinalMetric, longitudinalValue } from "../src/lib/conners/longitudinal";
 import { rawPercent, responseDistribution } from "../src/components/conners/charts";
 import { buildDeterministicInterpretation } from "../src/lib/conners/interpretation";
 import { CONNERS_META, bandForT } from "../src/lib/conners/types";
@@ -363,5 +363,27 @@ describe("نمودارها و تغییر طولی", () => {
     const zeroBase = buildSlopeData([mk("r1", "2026-01-01", 0, 0), mk("r2", "2026-03-01", 3, 55)] as never);
     assert.equal(zeroBase[0].pctChange, null);
     assert.equal(zeroBase[0].direction, "increase");
+  });
+
+  it("longitudinalMetric: نبود T در هر نقطه یعنی حالت خام (درصد از حداکثر)", () => {
+    const mk = (resultId: string, raw: number | null, t: number | null) => ({
+      resultId,
+      sessionId: resultId,
+      testSlug: "conners-parent",
+      respondentType: "PARENT",
+      timepoint: "BASELINE",
+      definitionVersion: "v1",
+      normSource: "N",
+      completedAt: new Date("2026-01-01"),
+      scales: [fakeScore("oppositional", raw, t)],
+      flags: [] as string[],
+      deltaVsPrevious: null,
+    });
+    assert.equal(longitudinalMetric([mk("r1", 12, 60), mk("r2", 9, 54)] as never), "T");
+    assert.equal(longitudinalValue(fakeScore("oppositional", 12, 60), "T"), 60);
+    assert.equal(longitudinalMetric([mk("r1", 9, null), mk("r2", 6, null)] as never), "RAW");
+    assert.equal(longitudinalValue(fakeScore("oppositional", 9, null), "RAW"), 50);
+    assert.equal(longitudinalMetric([mk("r1", 12, 60), mk("r2", 6, null)] as never), "RAW");
+    assert.equal(longitudinalValue(fakeScore("oppositional", null, null), "RAW"), null);
   });
 });
