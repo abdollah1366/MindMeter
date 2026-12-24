@@ -46,20 +46,21 @@ export async function sendOtpSms(phone: string, code: string) {
 }
 
 /**
- * ارسال پیامک متنی (یادآوری‌ها). با کاوه‌نگار از خط KAVENEGAR_SENDER ارسال می‌شود.
- * بدون تنظیم، در حالت توسعه متن در ترمینال چاپ می‌شود و در production بی‌صدا رد می‌شود.
+ * ارسال پیامک متنی (یادآوری‌ها و لینک آزمون). با کاوه‌نگار از خط KAVENEGAR_SENDER ارسال می‌شود؛
+ * اگر SENDER تنظیم نشده باشد، پارامتر sender فرستاده نمی‌شود و کاوه‌نگار از شماره پیش‌فرض حساب استفاده می‌کند.
+ * بدون کلید، در حالت توسعه متن در ترمینال چاپ می‌شود و در production ارسال نمی‌شود.
  * خروجی: آیا ارسال شد
  */
 export async function sendTextSms(phone: string, message: string, { sensitive = false } = {}) {
   const key = process.env.KAVENEGAR_API_KEY;
-  const sender = process.env.KAVENEGAR_SENDER;
-  if (!key || !sender) {
+  const sender = process.env.KAVENEGAR_SENDER?.trim();
+  if (!key) {
     if (!sensitive && process.env.NODE_ENV !== "production") console.log(`\n📱 [DEV] پیامک به ${phone}:\n${message}\n`);
     return false;
   }
   const url = new URL(`https://api.kavenegar.com/v1/${key}/sms/send.json`);
   url.searchParams.set("receptor", phone);
-  url.searchParams.set("sender", sender);
+  if (sender) url.searchParams.set("sender", sender);
   url.searchParams.set("message", message);
   try {
     const res = await fetch(url, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(10_000) });

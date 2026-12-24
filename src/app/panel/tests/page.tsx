@@ -5,6 +5,8 @@ import { db } from "@/lib/db";
 import { displayName } from "@/lib/clinicians";
 import { getRunnableTests } from "@/lib/tests-service";
 import { getTest } from "@/data/tests";
+import { getCategory } from "@/data/categories";
+import TestPicker from "@/components/TestPicker";
 import { formatJalali } from "@/lib/jalali";
 import { formatToman } from "@/lib/tehran-time";
 import { toPersianDigits } from "@/lib/scoring";
@@ -127,16 +129,26 @@ export default async function PanelTestsPage({
             </label>
             <label>
               <span className="text-sm text-slate-600">تست *</span>
-              <select name="testSlug" required className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5">
-                <option value="">انتخاب تست</option>
-                {sortedTests.map((t) => (
-                  <option key={t.slug} value={t.slug}>{t.code} — {t.title}</option>
-                ))}
-              </select>
+              <TestPicker
+                name="testSlug"
+                placeholder="جستجو و انتخاب تست…"
+                tests={sortedTests.map((t) => ({
+                  slug: t.slug,
+                  title: t.title,
+                  code: t.code,
+                  englishTitle: t.englishTitle,
+                  categoryTitle: getCategory(t.category)?.title,
+                }))}
+              />
             </label>
             <button className="rounded-xl bg-brand-600 px-6 py-2.5 font-bold text-white hover:bg-brand-700">شروع تست</button>
           </form>
         )}
+        <p className="mt-3 rounded-xl bg-calm-50 px-4 py-3 text-xs leading-6 text-calm-800">
+          فرم‌های کانرز (والدین، معلمان و بزرگسالان) مسیر جدا دارند و از{" "}
+          <Link href="/panel/conners" className="font-bold text-brand-700 hover:underline">پرونده کانرز آزمودنی</Link>{" "}
+          ارسال می‌شوند؛ آن‌جا امکان ارسال لینک با پیامک به شماره موبایل پاسخ‌دهنده هم هست.
+        </p>
       </section>
 
       <section className="mt-8">

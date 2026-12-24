@@ -13,6 +13,8 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 import { workflowToken, workflowTokenHash } from "@/lib/workflow-token";
 import { normalizeIranMobile } from "@/lib/validation";
+import { sendTextSms } from "@/lib/sms";
+import { absoluteUrl } from "@/lib/site";
 import { getTest } from "@/data/tests";
 import {
   CONNERS_META,
@@ -139,6 +141,37 @@ async function createSessionRecord(args: {
   return { sessionId: session.id, link: plainToken ? `/conners/session/${plainToken}` : null };
 }
 
+/**
+ * ارسال پیامکی لینک جلسه کانرز به موبایل پاسخ‌دهنده (بدون نیاز به ثبت‌نام پاسخ‌دهنده).
+ * فقط وقتی متخصص شماره وارد کرده باشد؛ خروجی متن کوتاه وضعیت برای نمایش کنار لینک است.
+ */
+async function sendConnersLinkSms(args: {
+  clinicianUserId: string;
+  sessionId: string;
+  slug: string;
+  phoneRaw: string;
+  link: string | null;
+}): Promise<string | null> {
+  if (!args.link) return null;
+  const raw = args.phoneRaw.trim();
+  if (!raw) return null;
+  const phone = normalizeIranMobile(raw.length <= 30 ? raw : "");
+  if (!phone) return "شماره موبایل پاسخ‌دهنده معتبر نیست؛ پیامک ارسال نشد (لینک را کپی کنید).";
+  const recentCount = await db.connersSession.count({
+    where: { createdById: args.clinicianUserId, createdAt: { gt: new Date(Date.now() - 24 * 3600_000) } },
+  });
+  if (recentCount > 50) return "سقف ارسال روزانه لینک پیامکی رسیده است؛ لینک را دستی ارسال کنید.";
+  const title = getTest(args.slug)?.title ?? args.slug;
+  const message = `مایندمتر | لینک «${title}» آماده شد. بدون نیاز به ثبت‌نام از این لینک تکمیل کنید:\n${absoluteUrl(args.link)}`;
+  const sent = await sendTextSms(phone, message, { sensitive: true });
+  await audit(args.clinicianUserId, "conners.session.sms", {
+    targetType: "ConnersSession",
+    targetId: args.sessionId,
+    meta: { test: args.slug, sent, phoneLast4: phone.slice(-4) },
+  });
+  return sent ? "پیامک لینک نیز برای پاسخ‌دهنده ارسال شد." : "پیامک ارسال نشد؛ لینک را کپی و ارسال کنید.";
+}
+
 function parseTimepoint(form: FormData): { timepoint: string; timepointLabel: string | null } | null {
   const timepoint = str(form, "timepoint") || "BASELINE";
   if (!CONNERS_TIMEPOINTS.some((t) => t.key === timepoint)) return null;
@@ -224,9 +257,16 @@ export async function createConnersSessionAction(_prev: ConnersActionState, form
       createdById: user.id,
       actorName: actorNameOf(user),
     });
+    const smsNote = await sendConnersLinkSms({
+      clinicianUserId: user.id,
+      sessionId: created.sessionId,
+      slug: slugRaw,
+      phoneRaw: str(form, "respondentPhone"),
+      link: created.link,
+    });
     return {
       ok: true,
-      message: created.link ? "لینک پاسخ‌دهنده ساخته شد؛ آن را فقط یک‌بار مشاهده و کپی کنید." : "جلسه حضوری ساخته شد.",
+      message: `${created.link ? "لینک پاسخ‌دهنده ساخته شد؛ آن را فقط یک‌بار مشاهده و کپی کنید." : "جلسه حضوری ساخته شد."}${smsNote ? ` ${smsNote}` : ""}`,
       link: created.link,
       sessionId: created.sessionId,
     };
@@ -277,9 +317,24 @@ export async function createConnersPairAction(_prev: ConnersActionState, form: F
       respondentUserId: null,
       respondentName: clamp(str(form, "respondentNameTeacher"), 120) || null,
     });
+    const parentSmsNote = await sendConnersLinkSms({
+      clinicianUserId: user.id,
+      sessionId: parent.sessionId,
+      slug: "conners-parent",
+      phoneRaw: str(form, "respondentPhoneParent"),
+      link: parent.link,
+    });
+    const teacherSmsNote = await sendConnersLinkSms({
+      clinicianUserId: user.id,
+      sessionId: teacher.sessionId,
+      slug: "conners-teacher",
+      phoneRaw: str(form, "respondentPhoneTeacher"),
+      link: teacher.link,
+    });
+    const smsNotes = [parentSmsNote && `والد: ${parentSmsNote}`, teacherSmsNote && `معلم: ${teacherSmsNote}`].filter(Boolean);
     return {
       ok: true,
-      message: "هر دو لینک والد و معلم ساخته شد؛ هر لینک فقط یک‌بار نمایش داده می‌شود.",
+      message: `هر دو لینک والد و معلم ساخته شد؛ هر لینک فقط یک‌بار نمایش داده می‌شود.${smsNotes.length ? ` ${smsNotes.join(" ")}` : ""}`,
       link: parent.link,
       link2: teacher.link,
       sessionId: parent.sessionId,

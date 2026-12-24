@@ -11,6 +11,7 @@ import { levelStyle } from "@/lib/levels";
 import { toPersianDigits, type Answers } from "@/lib/scoring";
 import type { ScaleScore, TestAlert } from "@/lib/types";
 import { getTest } from "@/data/tests";
+import { getCategory } from "@/data/categories";
 import { addClinicalNote } from "@/server/clinician";
 import { parseGrbasStored } from "@/lib/speech/grbas-payload";
 import { formatGrbasSummary } from "@/lib/speech/grbas-scoring";
@@ -49,7 +50,13 @@ export default async function PatientPage({ params }: { params: Promise<{ id: st
       take: 20,
     }),
   ]);
-  const remoteTests = availableTests.filter(isRemoteTest).map(({ slug, title }) => ({ slug, title }));
+  const remoteTests = availableTests.filter(isRemoteTest).map((t) => ({
+    slug: t.slug,
+    title: t.title,
+    code: t.code,
+    englishTitle: t.englishTitle,
+    categoryTitle: getCategory(t.category)?.title,
+  }));
   const trendGroups = new Map<string, TrendGroup>();
   for (const result of [...patient.results].reverse()) {
     const scales = parseTrendScales(result.scores);

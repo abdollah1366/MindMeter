@@ -159,7 +159,7 @@ export function ConnersSendForms({ subjectId }: { subjectId: string }) {
             <select name="testSlug" required defaultValue="conners-parent" className={INPUT}>
               <option value="conners-parent">کانرز والدین (CPRS-R:S)</option>
               <option value="conners-teacher">کانرز معلمان (CTRS)</option>
-              <option value="conners-adult">کانرز بزرگسالان (CAARS-S:S)</option>
+              <option value="conners-adult">کانرز بزرگسالان (CAARS-S:SV)</option>
             </select>
           </label>
           <label className={LABEL}>
@@ -181,6 +181,13 @@ export function ConnersSendForms({ subjectId }: { subjectId: string }) {
           <label className={LABEL}>
             نام پاسخ‌دهنده (اختیاری)
             <input name="respondentName" maxLength={120} className={INPUT} placeholder="مثلاً نام معلم یا والد" />
+          </label>
+          <label className={`${LABEL} sm:col-span-2`}>
+            موبایل پاسخ‌دهنده برای ارسال پیامک لینک (اختیاری)
+            <input name="respondentPhone" inputMode="tel" dir="ltr" maxLength={30} className={`${INPUT} text-left`} placeholder="0912…" />
+            <span className="mt-1 block text-[10px] font-normal leading-5 text-slate-500">
+              فقط برای شیوه «غیرحضوری»؛ لینک پس از ساخت با پیامک ارسال می‌شود و پاسخ‌دهنده نیازی به ثبت‌نام ندارد.
+            </span>
           </label>
           <label className={`${LABEL} sm:col-span-2`}>
             شناسه کاربری پاسخ‌دهنده (اختیاری؛ برای معلم خالی بماند — معلم فقط با لینک پاسخ می‌دهد)
@@ -216,6 +223,14 @@ export function ConnersSendForms({ subjectId }: { subjectId: string }) {
           <label className={LABEL}>
             نام معلم (اختیاری)
             <input name="respondentNameTeacher" maxLength={120} className={INPUT} />
+          </label>
+          <label className={LABEL}>
+            موبایل والد برای پیامک لینک (اختیاری)
+            <input name="respondentPhoneParent" inputMode="tel" dir="ltr" maxLength={30} className={`${INPUT} text-left`} placeholder="0912…" />
+          </label>
+          <label className={LABEL}>
+            موبایل معلم برای پیامک لینک (اختیاری)
+            <input name="respondentPhoneTeacher" inputMode="tel" dir="ltr" maxLength={30} className={`${INPUT} text-left`} placeholder="0912…" />
           </label>
         </div>
         <button type="submit" disabled={pairPending} className={`${BTN} mt-4`}>

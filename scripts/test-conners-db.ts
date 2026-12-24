@@ -5,6 +5,9 @@
  * همه داده‌های تست با پیشوند mmconners ساخته و در after() پاک می‌شوند.
  */
 import "./test-careers-admin-env"; // اولین import: env امن قبل از ماژول‌های دیگر
+// پیامک واقعی در تست DB ارسال نمی‌شود: کلیدهای کاوه‌نگار خالی می‌شوند تا sendTextSms بدون شبکه false برگرداند
+process.env.KAVENEGAR_API_KEY = "";
+process.env.KAVENEGAR_SENDER = "";
 import assert from "node:assert/strict";
 import { createHmac, randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -395,6 +398,28 @@ describe("Conners DB integration (demo norms, blocked activation)", () => {
     assert.equal(session.testSlug, "conners-parent");
     assert.equal(session.respondentUserId, users.patient.id);
     assert.equal(session.respondentType, "PARENT");
+  });
+
+  it("ساخت جلسه با شماره موبایل نامعتبر: جلسه و لینک ساخته می‌شود و پیامک رد می‌شود", async () => {
+    setUser(users.clin1.id);
+    const created = await actions.createConnersSessionAction(
+      {},
+      fd({ subjectId, testSlug: "conners-parent", timepoint: "BASELINE", administrationMode: "REMOTE_LINK", expiresHours: "72", respondentPhone: "123" }),
+    );
+    assert.ok(created.ok && created.sessionId && created.link, JSON.stringify(created));
+    extraSessionIds.push(created.sessionId);
+    assert.ok(String(created.message).includes("معتبر نیست"), JSON.stringify(created));
+  });
+
+  it("ساخت جلسه با موبایل معتبر و کاوه‌نگار خاموش: لینک ساخته می‌شود و وضعیت پیامک گزارش می‌شود", async () => {
+    setUser(users.clin1.id);
+    const created = await actions.createConnersSessionAction(
+      {},
+      fd({ subjectId, testSlug: "conners-teacher", timepoint: "BASELINE", administrationMode: "REMOTE_LINK", expiresHours: "72", respondentPhone: "09120000000" }),
+    );
+    assert.ok(created.ok && created.sessionId && created.link, JSON.stringify(created));
+    extraSessionIds.push(created.sessionId);
+    assert.ok(String(created.message).includes("پیامک ارسال نشد"), JSON.stringify(created));
   });
 
   it("جلسه M-CHAT با لینک والد تکمیل و نمره‌گذاری می‌شود", async () => {

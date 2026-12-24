@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { asRangePercent, comparableScale, parseTrendScales } from "../src/lib/result-trends";
 import { workflowToken, workflowTokenHash } from "../src/lib/workflow-token";
+import { matchesSearch, normalizeSearchText } from "../src/lib/search-text";
 
 test("workflow links use opaque tokens and reject invalid token formats", () => {
   const { token, tokenHash } = workflowToken();
@@ -12,6 +13,15 @@ test("workflow links use opaque tokens and reject invalid token formats", () => 
   assert.notEqual(token, workflowToken().token);
   assert.equal(workflowTokenHash(`${token}/`), null);
   assert.equal(workflowTokenHash(""), null);
+});
+
+test("test picker search normalizes Persian/Arabic variants and multi-word queries", () => {
+  assert.equal(normalizeSearchText("می‌شود ۱۲٣"), "می شود 123");
+  assert.ok(matchesSearch("کانرز معلمان", "مقیاس درجه‌بندی کانرز — فرم معلم", "CTRS"));
+  assert.ok(matchesSearch("ctrs", "مقیاس درجه‌بندی کانرز — فرم معلم", "CTRS"));
+  assert.ok(matchesSearch("اضطراب", "پرسشنامه اضطراب", "GAD-7", "سلامت روان"));
+  assert.ok(!matchesSearch("افسردگی", "پرسشنامه اضطراب", "GAD-7"));
+  assert.ok(matchesSearch("", "هر چیزی"));
 });
 
 test("trend comparisons use the same subscale and scoring range", () => {

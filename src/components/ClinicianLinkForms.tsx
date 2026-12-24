@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { createRemoteTest, invitePatient, respondToInvitation, type LinkFormState } from "@/server/clinician-links";
 import CopyLink from "@/components/CopyLink";
+import TestPicker, { type TestPickerItem } from "@/components/TestPicker";
 
 const input = "mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm";
 const button = "rounded-xl bg-brand-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50";
@@ -36,7 +37,7 @@ export function InvitePatientForm() {
 export function RemoteTestForm({ patientId, canText, tests }: {
   patientId: string;
   canText: boolean;
-  tests: { slug: string; title: string }[];
+  tests: TestPickerItem[];
 }) {
   const [state, action, pending] = useActionState(createRemoteTest, {});
   if (!tests.length) return <p className="mt-2 text-sm text-slate-500">آزمون فعالی برای ارسال از راه دور وجود ندارد.</p>;
@@ -44,12 +45,9 @@ export function RemoteTestForm({ patientId, canText, tests }: {
     <div className="mt-3 space-y-3">
       <form action={action} className="flex flex-wrap items-end gap-3">
         <input type="hidden" name="patientId" value={patientId} />
-        <label className="text-sm">
+        <label className="block min-w-56 flex-1 text-sm">
           آزمون
-          <select name="testSlug" required className={input}>
-            <option value="">انتخاب آزمون</option>
-            {tests.map((test) => <option value={test.slug} key={test.slug}>{test.title}</option>)}
-          </select>
+          <TestPicker name="testSlug" tests={tests} placeholder="جستجو و انتخاب آزمون…" />
         </label>
         <label className="text-sm">
           اعتبار لینک
@@ -59,10 +57,14 @@ export function RemoteTestForm({ patientId, canText, tests }: {
             <option value="168">۷ روز</option>
           </select>
         </label>
-        {canText && (
+        {canText ? (
           <label className="flex items-center gap-2 py-2 text-sm">
             <input type="checkbox" name="sms" value="yes" /> ارسال پیامک به مراجع
           </label>
+        ) : (
+          <p className="py-1 text-[11px] leading-5 text-slate-500">
+            این مراجع شماره موبایل ثبت‌شده ندارد؛ برای ارسال پیامکی ابتدا از «دعوت مراجع با شماره موبایل» در صفحه متخصصان دعوت بفرستید.
+          </p>
         )}
         <button disabled={pending} className={button}>ساخت لینک</button>
       </form>
