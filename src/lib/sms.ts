@@ -29,20 +29,31 @@ async function assertKavenegar(res: Response, action: string) {
 
 export async function sendOtpSms(phone: string, code: string) {
   const key = process.env.KAVENEGAR_API_KEY;
-  const template = process.env.KAVENEGAR_OTP_TEMPLATE;
+  const template = process.env.KAVENEGAR_OTP_TEMPLATE?.trim();
 
-  if (!key || !template) {
+  if (!key) {
     if (process.env.NODE_ENV === "production") throw new Error("SMS provider is not configured");
     console.log(`\n📱 [DEV] کد ورود برای ${phone}: ${code}\n`);
     return;
   }
 
-  const url = new URL(`https://api.kavenegar.com/v1/${key}/verify/lookup.json`);
-  url.searchParams.set("receptor", phone);
-  url.searchParams.set("token", code);
-  url.searchParams.set("template", template);
-  const res = await fetch(url, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(10_000) });
-  await assertKavenegar(res, "verify/lookup");
+  if (template) {
+    try {
+      const url = new URL(`https://api.kavenegar.com/v1/${key}/verify/lookup.json`);
+      url.searchParams.set("receptor", phone);
+      url.searchParams.set("token", code);
+      url.searchParams.set("template", template);
+      const res = await fetch(url, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(10_000) });
+      await assertKavenegar(res, "verify/lookup");
+      return;
+    } catch (e) {
+      // قالب تأیید نشده/یافت‌نشده نباید ورود با پیامک را از کار بیندازد؛ ارسال متنی عادی جایگزین می‌شود
+      console.error("Kavenegar verify/lookup failed, falling back to plain SMS:", e instanceof Error ? e.message : e);
+    }
+  }
+
+  const sent = await sendTextSms(phone, `کد تأیید مایندمتر: ${code}`, { sensitive: true });
+  if (!sent) throw new Error("SMS provider is not configured or delivery failed");
 }
 
 /**
