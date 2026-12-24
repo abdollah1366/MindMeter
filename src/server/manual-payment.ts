@@ -69,7 +69,7 @@ export async function confirmManualPayment(
 
   const payment = await db.payment.findUnique({
     where: { id: ticket.paymentId },
-    include: { testPurchase: true, clinicianPlan: true, enrollment: true, appointment: true, certificate: true },
+    include: { testPurchase: true, clinicianPlan: true, enrollment: true, appointment: true, certificate: true, gameTokenPurchase: true },
   });
   if (!payment) return { error: "پرداخت یافت نشد." };
   if (payment.status === "PAID") return { error: "این پرداخت قبلاً تأیید شده است." };
@@ -90,6 +90,18 @@ export async function confirmManualPayment(
     }
     if (payment.appointment) {
       await tx.appointment.update({ where: { id: payment.appointment.id }, data: { status: "CONFIRMED" } });
+    }
+    if (payment.gameTokenPurchase) {
+      const claimed = await tx.gameTokenPurchase.updateMany({
+        where: { id: payment.gameTokenPurchase.id, status: "PENDING_PAYMENT" },
+        data: { status: "PAID", paidAt: new Date() },
+      });
+      if (claimed.count) {
+        await tx.user.update({ where: { id: payment.userId }, data: { gameTokens: { increment: payment.gameTokenPurchase.tokens } } });
+        await tx.gameTokenTransaction.create({
+          data: { userId: payment.userId, amount: payment.gameTokenPurchase.tokens, kind: "PACK_PURCHASE", sourceId: payment.gameTokenPurchase.id, note: `خرید بسته ژتون (${payment.gameTokenPurchase.packId})` },
+        });
+      }
     }
     if (payment.certificate) {
       await tx.certificate.updateMany({

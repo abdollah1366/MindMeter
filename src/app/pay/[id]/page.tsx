@@ -33,6 +33,7 @@ export default async function PayPage({ params, searchParams }: Props) {
       clinicianPlan: true,
       subscription: { include: { plan: true } },
       certificate: { select: { code: true, courseTitle: true, associationStatus: true } },
+      gameTokenPurchase: { select: { tokens: true, status: true, packId: true } },
     },
   });
   if (!payment || payment.userId !== user.id) notFound();
@@ -41,6 +42,7 @@ export default async function PayPage({ params, searchParams }: Props) {
   if (payment.clinicianPlan) return <PlanPay payment={payment} plan={payment.clinicianPlan} failed={Boolean(failed)} />;
   if (payment.testPurchase) return <TestPay payment={payment} purchase={payment.testPurchase} failed={Boolean(failed)} />;
   if (payment.certificate) return <CertificatePay payment={payment} certificate={payment.certificate} failed={Boolean(failed)} />;
+  if (payment.gameTokenPurchase) return <GameTokenPay payment={payment} purchase={payment.gameTokenPurchase} failed={Boolean(failed)} />;
   const e = payment.enrollment;
   if (payment.enrollmentId) return <CoursePay payment={payment} enrollment={e} failed={Boolean(failed)} />;
   const a = payment.appointment;
@@ -273,6 +275,55 @@ function CertificatePay({
         )}
         <Link href={`/certificates/${certificate.code}`} className="mt-4 block text-center text-sm text-slate-500 hover:text-brand-600">
           بازگشت به گواهی
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+function GameTokenPay({
+  payment,
+  purchase,
+  failed,
+}: {
+  payment: { id: string; amount: number; provider: string };
+  purchase: { tokens: number; status: string; packId: string };
+  failed: boolean;
+}) {
+  const payable = purchase.status === "PENDING_PAYMENT";
+  return (
+    <div className="mx-auto max-w-lg">
+      <h1 className="text-2xl font-extrabold">خرید ژتون بازی روزانه</h1>
+      <div className="mt-5 rounded-3xl border border-slate-200 bg-white p-6">
+        <dl className="space-y-3 text-sm">
+          <div className="flex justify-between gap-3">
+            <dt className="text-slate-500">بسته</dt>
+            <dd className="font-medium">{toPersianDigits(purchase.tokens)} ژتون</dd>
+          </div>
+          <div className="flex justify-between gap-3 border-t border-slate-100 pt-3">
+            <dt className="text-slate-500">مبلغ قابل پرداخت</dt>
+            <dd className="text-lg font-extrabold text-brand-700">{formatToman(payment.amount)}</dd>
+          </div>
+        </dl>
+        {failed && payable && (
+          <p className="mt-5 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">پرداخت انجام نشد یا لغو شد. می‌توانید دوباره تلاش کنید.</p>
+        )}
+        {payable ? (
+          <>
+            <ManualPaymentCard paymentId={payment.id} amount={payment.amount} />
+            <form action={startPayment} className="mt-6">
+              <input type="hidden" name="paymentId" value={payment.id} />
+              <button className="w-full rounded-xl bg-slate-100 py-3 font-bold text-slate-700 hover:bg-slate-200">
+                {payment.provider === "DEV" ? "پرداخت آزمایشی (حالت توسعه)" : "یا پرداخت آنلاین با زرین‌پال"}
+              </button>
+              {payment.provider === "DEV" && <p className="mt-3 text-center text-xs text-slate-400">در حالت توسعه پولی جابه‌جا نمی‌شود.</p>}
+            </form>
+          </>
+        ) : (
+          <p className="mt-6 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">این پرداخت دیگر معتبر نیست.</p>
+        )}
+        <Link href="/game" className="mt-4 block text-center text-sm text-slate-500 hover:text-brand-600">
+          بازگشت به بازی روزانه
         </Link>
       </div>
     </div>

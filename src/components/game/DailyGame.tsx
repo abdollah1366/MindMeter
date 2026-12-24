@@ -2,19 +2,41 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { GAME_COLORS, GAME_ROUNDS, MAX_DAILY_POINTS } from "@/lib/daily-game";
+import {
+  comboMultiplier,
+  CONTINUE_TOKEN_COST,
+  GAME_COLORS,
+  QUESTION_CATEGORY_LABEL,
+  STATIONS_PER_STAGE,
+  TOKEN_PACKS,
+  type PublicStation,
+} from "@/lib/daily-game";
 import { toPersianDigits } from "@/lib/scoring";
-import { startDailyGame, submitDailyGame, type DailyGameResult } from "@/server/daily-game";
+import { formatToman } from "@/lib/tehran-time";
+import {
+  buyGameTokens,
+  continueWithToken,
+  endDailyGame,
+  startDailyGame,
+  submitStation,
+  type DailyGameSummary,
+} from "@/server/daily-game";
 
-type Phase = "idle" | "starting" | "showing" | "input" | "checking" | "done";
+type Phase = "idle" | "playing" | "gameover" | "done";
 
-const ERROR_TEXT: Record<string, string> = {
-  auth: "برای بازی روزانه ابتدا وارد حساب شوید.",
-  already: "نتیجه‌ی امروز شما ثبت شده است؛ فردا دوباره سر بزنید.",
-  "not-started": "بازی را از ابتدا شروع کنید.",
-  "too-fast": "ثبت پاسخ خیلی سریع بود؛ لطفاً یک بار دیگر بازی کنید.",
-  expired: "زمان این تلاش تمام شد؛ فردا دوباره بازی کنید.",
-  failed: "ارتباط با سرور برقرار نشد؛ دوباره تلاش کنید.",
+export type DailyGameInitial = {
+  played: boolean;
+  awaitingContinue: boolean;
+  tokens: number;
+  creditBalance: number;
+  todayPoints: number;
+  currentStage: number;
+  finishedStage: number;
+  hearts: number;
+  tokensEarned: number;
+  tokensSpent: number;
+  streak: number;
+  totalPoints: number;
 };
 
 function countdownText(iso: string) {
@@ -26,34 +48,42 @@ function countdownText(iso: string) {
 }
 
 export default function DailyGame({
-  playedInitially,
-  initialResult,
+  initial,
   nextResetAt,
 }: {
-  playedInitially: boolean;
-  initialResult: DailyGameResult | null;
+  initial: DailyGameInitial;
   nextResetAt: string;
 }) {
-  const [phase, setPhase] = useState<Phase>(playedInitially ? "done" : "idle");
-  const [challenge, setChallenge] = useState<number[][] | null>(null);
-  const [round, setRound] = useState(0);
-  const [input, setInput] = useState<number[]>([]);
-  const [active, setActive] = useState<number | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
-  const [result, setResult] = useState<DailyGameResult | null>(initialResult);
+  const [phase, setPhase] = useState<Phase>(initial.played ? "done" : initial.awaitingContinue ? "gameover" : "idle");
+  const [stations, setStations] = useState<PublicStation[] | null>(null);
+  const [stationIndex, setStationIndex] = useState(0);
+  const [stage, setStage] = useState(initial.currentStage);
+  const [stageVersion, setStageVersion] = useState(0);
+  const [hearts, setHearts] = useState(initial.hearts);
+  const [combo, setCombo] = useState(0);
+  const [tokens, setTokens] = useState(initial.tokens);
+  const [todayPoints, setTodayPoints] = useState(initial.todayPoints);
+  const [feedback, setFeedback] = useState<{ correct: boolean; points: number; correctAnswer?: number; chosen?: number } | null>(null);
+  const [banner, setBanner] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [summary, setSummary] = useState<DailyGameSummary | null>(null);
+  const [activeColor, setActiveColor] = useState<number | null>(null);
+  const [colorPicks, setColorPicks] = useState<number[]>([]);
   const [countdown, setCountdown] = useState(() => countdownText(nextResetAt));
-  const router = useRouter();
 
+  const router = useRouter();
   const runToken = useRef(0);
-  const inputRef = useRef<number[]>([]);
-  const answersRef = useRef<number[][]>([]);
   const timers = useRef<number[]>([]);
+
+  const station: PublicStation | null = stations ? stations[stationIndex] ?? null : null;
+  const colorShowing = station?.type === "color" && activeColor !== null;
+  const colorInputActive = station?.type === "color" && !feedback && phase === "playing";
 
   useEffect(() => {
     return () => {
       runToken.current += 1;
-      for (const timer of timers.current) window.clearTimeout(timer);
+      for (const t of timers.current) window.clearTimeout(t);
     };
   }, []);
 
@@ -71,268 +101,396 @@ export default function DailyGame({
     });
   }
 
-  async function showRound(sequence: number[], token: number) {
-    setPhase("showing");
-    setInput([]);
-    inputRef.current = [];
-    setActive(null);
-    await wait(450);
-    for (const color of sequence) {
+  async function showColorSequence(seq: number[], token: number, stageNum: number) {
+    const onMs = Math.max(360, 640 - stageNum * 35);
+    setActiveColor(-1);
+    await wait(420);
+    for (const c of seq) {
       if (token !== runToken.current) return;
-      setActive(color);
-      await wait(650);
+      setActiveColor(c);
+      await wait(onMs);
       if (token !== runToken.current) return;
-      setActive(null);
-      await wait(220);
+      setActiveColor(null);
+      await wait(180);
     }
     if (token !== runToken.current) return;
-    setPhase("input");
+    setActiveColor(null);
+    setColorPicks([]);
+  }
+
+  function maybeShowColor(st: PublicStation | null, idx: number, list: PublicStation[] | null, token: number, stageNum: number) {
+    const cur = st ?? (list ? list[idx] ?? null : null);
+    if (cur?.type === "color") void showColorSequence(cur.sequence, token, stageNum);
+    else setActiveColor(null);
   }
 
   async function start() {
     setError(null);
     setFeedback(null);
-    setResult(null);
-    setPhase("starting");
+    setBanner(null);
+    setBusy(true);
     const token = ++runToken.current;
-    const response = await startDailyGame();
+    const res = await startDailyGame();
     if (token !== runToken.current) return;
-    if (!response.ok) {
-      if (response.error === "already") {
-        setError(ERROR_TEXT.already);
+    setBusy(false);
+    if (!res.ok) {
+      if (res.error === "already") {
         setPhase("done");
+        router.refresh();
+      } else if (res.error === "auth") {
+        setError("برای بازی روزانه ابتدا وارد حساب شوید.");
       } else {
-        setError(ERROR_TEXT[response.error] ?? "شروع بازی ممکن نشد.");
-        setPhase("idle");
+        setError("شروع بازی ممکن نشد؛ دوباره تلاش کنید.");
       }
       return;
     }
-    if (response.challenge.length !== GAME_ROUNDS.length) {
-      setError("دنباله‌ی بازی معتبر نیست؛ دوباره تلاش کنید.");
-      setPhase("idle");
+    setStations(res.stations);
+    setStationIndex(res.stationIndex);
+    setStage(res.stage);
+    setStageVersion(res.stageVersion);
+    setHearts(res.hearts);
+    setCombo(res.combo);
+    setTokens(res.tokens);
+    if (res.awaitingContinue) {
+      setPhase("gameover");
       return;
     }
-    setChallenge(response.challenge);
-    answersRef.current = [];
-    setRound(0);
-    void showRound(response.challenge[0], token);
+    setPhase("playing");
+    maybeShowColor(res.stations[res.stationIndex] ?? null, res.stationIndex, res.stations, token, res.stage);
   }
 
-  async function finish(all: number[][], token: number) {
-    setPhase("checking");
-    const response = await submitDailyGame(all);
-    if (token !== runToken.current) return;
-    if (response.ok) {
-      setResult(response.result);
-      setFeedback(null);
-      setPhase("done");
-      // جدول هفتگی و امتیاز بالای صفحه در سرور رندر می‌شوند؛ با refresh به‌روز می‌شوند.
-      router.refresh();
-      return;
-    }
-    if (response.result) setResult(response.result);
-    setError(ERROR_TEXT[response.error] ?? "ثبت نتیجه انجام نشد.");
-    setPhase(response.result ? "done" : "idle");
-  }
-
-  async function pick(color: number) {
-    if (phase !== "input" || !challenge) return;
-    const expected = challenge[round];
-    const next = [...inputRef.current, color];
-    inputRef.current = next;
-    setInput(next);
-    if (next.length < expected.length) return;
-
-    const correct = next.every((value, index) => value === expected[index]);
-    const all = [...answersRef.current, next];
-    answersRef.current = all;
-    setPhase("checking");
+  async function answerCurrent(answer: number | number[]) {
+    if (busy || phase !== "playing" || !station) return;
+    setBusy(true);
+    setError(null);
     const token = ++runToken.current;
-
-    if (correct) {
-      setFeedback("✓ درست بود");
-      if (round + 1 >= challenge.length) {
-        await wait(650);
-        if (token !== runToken.current) return;
-        void finish(all, token);
+    const chosen = typeof answer === "number" ? answer : undefined;
+    const res = await submitStation(answer, stageVersion);
+    if (token !== runToken.current) return;
+    setBusy(false);
+    if (!res.ok) {
+      if (res.error === "stale" || res.error === "not-started") {
+        setError("مرحله تغییر کرده است؛ بازی را از ابتدا بارگذاری می‌کنیم.");
+        void start();
+      } else if (res.error === "gameover" || res.error === "already") {
+        setPhase(res.error === "gameover" ? "gameover" : "done");
+        router.refresh();
+      } else if (res.error === "too-fast") {
+        setError("کمی صبر کنید و دوباره پاسخ دهید.");
+        if (station.type === "color") maybeShowColor(station, stationIndex, stations, token, stage);
       } else {
-        await wait(750);
-        if (token !== runToken.current) return;
-        setRound(round + 1);
-        void showRound(challenge[round + 1], token);
+        setError("ثبت پاسخ انجام نشد؛ دوباره تلاش کنید.");
       }
-    } else {
-      setFeedback("✗ ترتیب اشتباه بود");
-      await wait(750);
+      return;
+    }
+
+    const o = res.outcome;
+    setTokens(res.tokens);
+    setTodayPoints(res.todayPoints);
+    setHearts(o.hearts);
+    setCombo(o.combo);
+    setFeedback({ correct: o.correct, points: o.points, correctAnswer: o.correctAnswer, chosen });
+    await wait(o.correct ? 800 : 1100);
+    if (token !== runToken.current) return;
+    setFeedback(null);
+
+    if (o.gameOver) {
+      setPhase("gameover");
+      return;
+    }
+    if (o.stageCleared && o.stations) {
+      setBanner(
+        o.perfectStage
+          ? `مرحله ${toPersianDigits(o.stage - 1)} بی‌نقص پاک شد! +${toPersianDigits(o.rewardTokens)} ژتون جایزه`
+          : `مرحله ${toPersianDigits(o.stage - 1)} پاک شد! +${toPersianDigits(o.rewardTokens)} ژتون جایزه`,
+      );
+      setStations(o.stations);
+      setStationIndex(0);
+      setStage(o.stage);
+      if (o.stageVersion) setStageVersion(o.stageVersion);
+      await wait(1500);
       if (token !== runToken.current) return;
-      void finish(all, token);
+      setBanner(null);
+      maybeShowColor(o.stations[0] ?? null, 0, o.stations, token, o.stage);
+      return;
+    }
+    const nextIdx = stationIndex + 1;
+    setStationIndex(nextIdx);
+    maybeShowColor(null, nextIdx, stations, token, stage);
+  }
+
+  async function continueFlow() {
+    setBusy(true);
+    setError(null);
+    const token = ++runToken.current;
+    const res = await continueWithToken();
+    if (token !== runToken.current) return;
+    setBusy(false);
+    if (!res.ok) {
+      if (res.error === "no-tokens") setError("ژتون کافی ندارید؛ از بسته‌های زیر بخرید یا بازی امروز را پایان دهید.");
+      else if (res.error === "already") { setPhase("done"); router.refresh(); }
+      else setError("ادامه ممکن نشد؛ دوباره تلاش کنید.");
+      return;
+    }
+    setStations(res.stations);
+    setStationIndex(0);
+    setStage(res.stage);
+    setStageVersion(res.stageVersion);
+    setHearts(res.hearts);
+    setCombo(0);
+    setTokens(res.tokens);
+    setFeedback(null);
+    setPhase("playing");
+    maybeShowColor(res.stations[0] ?? null, 0, res.stations, token, res.stage);
+  }
+
+  async function endFlow() {
+    setBusy(true);
+    const token = ++runToken.current;
+    const res = await endDailyGame();
+    if (token !== runToken.current) return;
+    setBusy(false);
+    if (res.ok) {
+      setSummary(res.summary);
+      setTokens(res.summary.tokens);
+      setTodayPoints(res.summary.points);
+      setPhase("done");
+      router.refresh();
+    } else {
+      setError("پایان بازی ثبت نشد؛ دوباره تلاش کنید.");
     }
   }
 
-  if (phase === "done") {
-    const shown = result;
-    return (
-      <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-xl font-extrabold">نتیجه‌ی امروز</h2>
-            <p className="mt-1 text-sm text-slate-500">هر روز فقط یک تلاش؛ فردا یک چالش تازه منتظر شماست.</p>
-          </div>
-          <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">ثبت‌شده</span>
-        </div>
-
-        {error && <p className="mt-4 rounded-xl bg-amber-50 p-3 text-xs leading-6 text-amber-800">{error}</p>}
-
-        {shown ? (
-          <>
-            <div className="mt-5 grid gap-3 sm:grid-cols-3">
-              <div className="rounded-2xl bg-brand-50 p-4 text-center">
-                <p className="text-xs text-slate-500">امتیاز امروز</p>
-                <p className="mt-1 text-3xl font-black text-brand-700">{toPersianDigits(shown.points)}</p>
-                <p className="mt-1 text-[11px] text-slate-400">از حداکثر {toPersianDigits(MAX_DAILY_POINTS)}</p>
-              </div>
-              <div className="rounded-2xl bg-calm-50 p-4 text-center">
-                <p className="text-xs text-slate-500">دورهای درست</p>
-                <p className="mt-1 text-3xl font-black text-calm-700">{toPersianDigits(shown.correctRounds)}</p>
-                <p className="mt-1 text-[11px] text-slate-400">از {toPersianDigits(GAME_ROUNDS.length)} دور</p>
-              </div>
-              <div className="rounded-2xl bg-amber-50 p-4 text-center">
-                <p className="text-xs text-slate-500">زنجیره‌ی روزانه</p>
-                <p className="mt-1 text-3xl font-black text-amber-700">{toPersianDigits(shown.streak)}</p>
-                <p className="mt-1 text-[11px] text-slate-400">روز متوالی</p>
-              </div>
-            </div>
-
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              {GAME_ROUNDS.map((length, index) => {
-                const ok = shown.perRound[index];
-                const state = typeof ok === "boolean" ? (ok ? "ok" : "bad") : "unknown";
-                return (
-                  <span
-                    key={length}
-                    className={`rounded-full px-3 py-1 text-xs font-bold ${
-                      state === "ok"
-                        ? "bg-emerald-50 text-emerald-700"
-                        : state === "bad"
-                          ? "bg-rose-50 text-rose-700"
-                          : "bg-slate-100 text-slate-500"
-                    }`}
-                  >
-                    دور {toPersianDigits(index + 1)} ({toPersianDigits(length)} رنگ):{" "}
-                    {state === "ok" ? "درست" : state === "bad" ? "اشتباه" : "—"}
-                  </span>
-                );
-              })}
-              {shown.perfect && <span className="rounded-full bg-brand-600 px-3 py-1 text-xs font-bold text-white">همه‌ی دورها درست</span>}
-            </div>
-
-            <p className="mt-5 rounded-2xl bg-surface p-4 text-sm leading-7 text-slate-600">
-              امتیاز کل شما: <b className="text-brand-700">{toPersianDigits(shown.totalPoints)}</b> · بازی بعدی تا{" "}
-              <b>{countdown}</b> دیگر.
-            </p>
-          </>
-        ) : (
-          <p className="mt-5 rounded-2xl bg-surface p-4 text-sm leading-7 text-slate-600">
-            امروز بازی را انجام داده‌اید. بازی بعدی تا <b>{countdown}</b> دیگر.
-          </p>
-        )}
-      </section>
-    );
-  }
+  const mult = comboMultiplier(combo);
+  const doneSummary: DailyGameSummary | null =
+    summary ??
+    (phase === "done"
+      ? {
+          points: initial.todayPoints,
+          streak: initial.streak,
+          totalPoints: initial.totalPoints,
+          stagesCleared: initial.finishedStage,
+          tokensEarned: initial.tokensEarned,
+          tokensSpent: initial.tokensSpent,
+          tokens,
+        }
+      : null);
 
   return (
-    <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
+    <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8" aria-label="بازی روزانه">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-xl font-extrabold">چالش حافظه‌ی امروز</h2>
+          <h2 className="text-xl font-extrabold">چالش مرحله‌ای امروز</h2>
           <p className="mt-1 text-sm leading-7 text-slate-500">
-            دنباله‌ی رنگ‌ها را به خاطر بسپارید و همان ترتیب را تکرار کنید. سه دور با طول ۳، ۴ و ۵ رنگ.
+            در هر مرحله به سؤال‌های روان‌شناسی، فیلم و اطلاعات عمومی پاسخ بده و دنباله‌ی رنگی را تکرار کن.
+            پاسخ درست متوالی کمبو و امتیاز بیشتر می‌سازد؛ هر اشتباه یک قلب کم می‌کند.
           </p>
         </div>
-        <div className="rounded-2xl bg-surface px-4 py-3 text-center">
-          <p className="text-[11px] text-slate-500">دور</p>
-          <p className="mt-0.5 text-lg font-extrabold text-brand-700">
-            {toPersianDigits(Math.min(round + 1, GAME_ROUNDS.length))} از {toPersianDigits(GAME_ROUNDS.length)}
-          </p>
+        <div className="flex flex-wrap gap-2 text-center">
+          <div className="rounded-2xl bg-surface px-4 py-2">
+            <p className="text-[11px] text-slate-500">مرحله</p>
+            <p className="text-lg font-extrabold text-brand-700">{toPersianDigits(stage)}</p>
+          </div>
+          <div className="rounded-2xl bg-surface px-4 py-2">
+            <p className="text-[11px] text-slate-500">قلب</p>
+            <p className="text-lg font-extrabold text-rose-600">{"♥".repeat(Math.max(0, hearts)) || "—"}</p>
+          </div>
+          <div className="rounded-2xl bg-amber-50 px-4 py-2">
+            <p className="text-[11px] text-amber-700">ژتون</p>
+            <p className="text-lg font-extrabold text-amber-800">{toPersianDigits(tokens)}</p>
+          </div>
+          <div className="rounded-2xl bg-surface px-4 py-2">
+            <p className="text-[11px] text-slate-500">امتیاز امروز</p>
+            <p className="text-lg font-extrabold text-calm-700">{toPersianDigits(todayPoints)}</p>
+          </div>
         </div>
       </div>
 
-      <div className="mt-4 flex items-center gap-2">
-        {GAME_ROUNDS.map((length, index) => (
-          <span
-            key={length}
-            className={`h-2 flex-1 rounded-full ${
-              index < round ? "bg-emerald-400" : index === round && phase !== "idle" ? "bg-brand-400" : "bg-slate-200"
-            }`}
-            aria-hidden="true"
-          />
-        ))}
-      </div>
+      {phase !== "done" && (
+        <div className="mt-4 flex h-2 gap-1" aria-hidden="true">
+          {Array.from({ length: STATIONS_PER_STAGE }, (_, i) => (
+            <span key={i} className={`flex-1 rounded-full ${stations && i < stationIndex ? "bg-emerald-400" : i === stationIndex && phase === "playing" ? "bg-brand-400" : "bg-slate-200"}`} />
+          ))}
+        </div>
+      )}
 
-      <div className="mt-5 grid grid-cols-2 gap-3" aria-label="دکمه‌های رنگ">
-        {GAME_COLORS.map((color) => {
-          const isActive = active === color.id;
-          const clickable = phase === "input";
-          return (
-            <button
-              key={color.id}
-              type="button"
-              aria-label={color.label}
-              aria-disabled={!clickable}
-              disabled={!clickable}
-              onClick={() => void pick(color.id)}
-              className={`h-24 rounded-2xl text-sm font-bold text-white transition sm:h-28 ${
-                isActive ? color.activeClass : color.buttonClass
-              } ${clickable ? "cursor-pointer" : "cursor-not-allowed opacity-80"}`}
-            >
-              {isActive ? "●" : color.label}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="mt-4 min-h-16 rounded-2xl bg-surface p-4" aria-live="polite">
-        {phase === "idle" && (
-          <p className="text-sm leading-7 text-slate-500">
-            با زدن دکمه‌ی شروع، دنباله‌ها نمایش داده می‌شوند. هر روز فقط یک تلاش دارید.
-          </p>
-        )}
-        {phase === "starting" && <p className="text-sm text-slate-500">در حال آماده‌سازی چالش…</p>}
-        {phase === "showing" && <p className="text-sm font-bold text-brand-700">به رنگ‌ها دقت کنید…</p>}
-        {phase === "input" && (
-          <p className="text-sm text-slate-600">
-            نوبت شماست: {toPersianDigits(input.length)} از {toPersianDigits(challenge?.[round]?.length ?? 0)} رنگ را وارد کردید.
-          </p>
-        )}
-        {phase === "checking" && <p className="text-sm text-slate-500">در حال بررسی…</p>}
-        {feedback && <p className={`mt-1 text-sm font-bold ${feedback.startsWith("✓") ? "text-emerald-700" : "text-rose-700"}`}>{feedback}</p>}
-      </div>
-
-      {error && <p className="mt-3 rounded-xl bg-rose-50 p-3 text-xs leading-6 text-rose-700">{error}</p>}
+      {error && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-xs leading-6 text-rose-700">{error}</p>}
+      {banner && <p className="mt-4 rounded-2xl bg-emerald-50 p-4 text-center text-sm font-extrabold text-emerald-700">{banner}</p>}
 
       {phase === "idle" && (
-        <button
-          type="button"
-          onClick={() => void start()}
-          className="mt-4 w-full rounded-2xl bg-brand-600 px-5 py-3 font-bold text-white transition hover:bg-brand-700"
-        >
-          شروع بازی امروز
-        </button>
-      )}
-      {phase === "starting" && (
-        <button
-          type="button"
-          disabled
-          className="mt-4 w-full rounded-2xl bg-slate-300 px-5 py-3 font-bold text-white"
-        >
-          در حال شروع…
-        </button>
+        <div className="mt-5">
+          <p className="rounded-2xl bg-surface p-4 text-sm leading-7 text-slate-600">
+            امروز {toPersianDigits(initial.finishedStage)} مرحله را پاک کرده‌اید. با شروع بازی، مرحله‌ها یکی پس از دیگری می‌آیند؛
+            هر مرحله ۵ ایستگاه دارد. اگر قلب‌هایتان تمام شود، با یک ژتون می‌توانید همان مرحله را از نو ادامه دهید.
+          </p>
+          <button type="button" disabled={busy} onClick={() => void start()} className="mt-4 w-full rounded-2xl bg-brand-600 px-5 py-3 font-bold text-white transition hover:bg-brand-700 disabled:opacity-60">
+            {busy ? "در حال شروع…" : "شروع بازی امروز"}
+          </button>
+        </div>
       )}
 
-      <p className="mt-4 text-[11px] leading-6 text-slate-400">
-        امتیاز این بازی برای سرگرمی و تمرین حافظه است و جایگزین ارزیابی بالینی نیست. حداکثر امتیاز روزانه{" "}
-        {toPersianDigits(MAX_DAILY_POINTS)} است.
-      </p>
+      {phase === "playing" && station && (
+        <div className="mt-5">
+          {station.type === "quiz" ? (
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-brand-50 px-3 py-1 text-[11px] font-bold text-brand-700">
+                  {QUESTION_CATEGORY_LABEL[station.category]} · سطح {toPersianDigits(station.level)}
+                </span>
+                {combo > 0 && <span className="rounded-full bg-amber-50 px-3 py-1 text-[11px] font-extrabold text-amber-700">کمبو ×{toPersianDigits(mult)}</span>}
+                <span className="text-[11px] text-slate-400">ایستگاه {toPersianDigits(stationIndex + 1)} از {toPersianDigits(STATIONS_PER_STAGE)}</span>
+              </div>
+              <p className="mt-3 text-base font-extrabold leading-8 text-slate-800">{station.q}</p>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {station.options.map((opt, i) => {
+                  const isChosen = feedback?.chosen === i;
+                  const isCorrect = feedback && feedback.correctAnswer === i;
+                  const cls = feedback && isCorrect
+                    ? "border-emerald-400 bg-emerald-50 text-emerald-800"
+                    : feedback && isChosen && !feedback.correct
+                      ? "border-rose-400 bg-rose-50 text-rose-800"
+                      : "border-slate-200 bg-white hover:border-brand-300 hover:bg-brand-50";
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      disabled={busy || Boolean(feedback)}
+                      onClick={() => void answerCurrent(i)}
+                      className={`rounded-2xl border px-4 py-3 text-right text-sm leading-6 transition ${cls}`}
+                    >
+                      {opt}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-rose-50 px-3 py-1 text-[11px] font-bold text-rose-700">حافظه‌ی رنگی</span>
+                {combo > 0 && <span className="rounded-full bg-amber-50 px-3 py-1 text-[11px] font-extrabold text-amber-700">کمبو ×{toPersianDigits(mult)}</span>}
+                <span className="text-[11px] text-slate-400">
+                  {colorShowing ? "دنباله را به خاطر بسپارید…" : `دنباله را تکرار کنید: ${toPersianDigits(colorPicks.length)} از ${toPersianDigits(station.sequence.length)}`}
+                </span>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="دکمه‌های رنگ">
+                {GAME_COLORS.map((color) => {
+                  const isActive = activeColor === color.id;
+                  const picked = colorPicks.filter((c) => c === color.id).length;
+                  return (
+                    <button
+                      key={color.id}
+                      type="button"
+                      disabled={busy || Boolean(feedback) || colorShowing || activeColor === -1}
+                      onClick={() => {
+                        if (busy || feedback || activeColor !== null) return;
+                        const next = [...colorPicks, color.id];
+                        setColorPicks(next);
+                        if (next.length >= station.sequence.length) void answerCurrent(next);
+                      }}
+                      className={`h-20 rounded-2xl text-sm font-bold text-white transition sm:h-24 ${isActive ? color.activeClass : color.buttonClass} ${colorInputActive ? "cursor-pointer" : "cursor-not-allowed opacity-80"}`}
+                    >
+                      {isActive ? "●" : color.label}
+                      {picked > 0 && <span className="ms-1 text-xs opacity-80">×{toPersianDigits(picked)}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {feedback && (
+            <p className={`mt-4 rounded-2xl p-4 text-sm font-bold ${feedback.correct ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>
+              {feedback.correct
+                ? `✓ درست! +${toPersianDigits(feedback.points)} امتیاز`
+                : "✗ اشتباه بود؛ یک قلب کم شد."}
+            </p>
+          )}
+
+          <div className="mt-4 text-left">
+            <button type="button" disabled={busy} onClick={() => void endFlow()} className="text-xs font-bold text-slate-500 hover:underline disabled:opacity-60">
+              پایان بازی امروز
+            </button>
+          </div>
+        </div>
+      )}
+
+      {phase === "gameover" && (
+        <div className="mt-5 rounded-3xl border border-rose-200 bg-rose-50/60 p-5 text-center">
+          <p className="text-4xl" aria-hidden="true">♥</p>
+          <h3 className="mt-2 text-lg font-extrabold text-rose-800">قلب‌هایتان تمام شد!</h3>
+          <p className="mx-auto mt-2 max-w-md text-sm leading-7 text-rose-700">
+            امتیاز امروزتان ({toPersianDigits(todayPoints)}) حفظ می‌شود. می‌توانید با خرج {toPersianDigits(CONTINUE_TOKEN_COST)} ژتون، همین مرحله را از نو شروع کنید؛ یا بازی امروز را پایان دهید.
+          </p>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <button
+              type="button"
+              disabled={busy || tokens < CONTINUE_TOKEN_COST}
+              onClick={() => void continueFlow()}
+              className="rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-brand-700 disabled:opacity-50"
+            >
+              ادامه با {toPersianDigits(CONTINUE_TOKEN_COST)} ژتون (موجودی: {toPersianDigits(tokens)})
+            </button>
+            <button type="button" disabled={busy} onClick={() => void endFlow()} className="rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-60">
+              پایان بازی امروز
+            </button>
+          </div>
+          {tokens < CONTINUE_TOKEN_COST && <p className="mt-2 text-xs text-rose-600">ژتون کافی ندارید؛ از بسته‌های زیر بخرید.</p>}
+        </div>
+      )}
+
+      {phase === "done" && doneSummary && (
+        <div className="mt-5">
+          <div className="grid gap-3 sm:grid-cols-4">
+            <div className="rounded-2xl bg-brand-50 p-4 text-center">
+              <p className="text-xs text-slate-500">امتیاز امروز</p>
+              <p className="mt-1 text-3xl font-black text-brand-700">{toPersianDigits(doneSummary.points)}</p>
+            </div>
+            <div className="rounded-2xl bg-calm-50 p-4 text-center">
+              <p className="text-xs text-slate-500">مرحله‌های پاک‌شده</p>
+              <p className="mt-1 text-3xl font-black text-calm-700">{toPersianDigits(doneSummary.stagesCleared)}</p>
+            </div>
+            <div className="rounded-2xl bg-amber-50 p-4 text-center">
+              <p className="text-xs text-slate-500">زنجیره‌ی روزانه</p>
+              <p className="mt-1 text-3xl font-black text-amber-700">{toPersianDigits(doneSummary.streak)}</p>
+              <p className="mt-1 text-[11px] text-slate-400">روز متوالی</p>
+            </div>
+            <div className="rounded-2xl bg-surface p-4 text-center">
+              <p className="text-xs text-slate-500">ژتون</p>
+              <p className="mt-1 text-3xl font-black text-slate-700">{toPersianDigits(doneSummary.tokens)}</p>
+              <p className="mt-1 text-[11px] text-slate-400">+{toPersianDigits(doneSummary.tokensEarned)} امروز · −{toPersianDigits(doneSummary.tokensSpent)}</p>
+            </div>
+          </div>
+          <p className="mt-4 rounded-2xl bg-surface p-4 text-sm leading-7 text-slate-600">
+            امتیاز کل شما: <b className="text-brand-700">{toPersianDigits(doneSummary.totalPoints)}</b> · بازی بعدی تا <b>{countdown}</b> دیگر.
+            فردا هم سر بزنید تا زنجیره‌تان نشکند و هدیه‌ی روزانه‌ی ژتون بگیرید.
+          </p>
+        </div>
+      )}
+
+      <section className="mt-6 rounded-3xl border border-amber-200 bg-amber-50/60 p-5" aria-label="خرید ژتون">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-extrabold text-amber-900">فروشگاه ژتون بازی</h3>
+          <p className="text-xs text-amber-800">
+            موجودی ژتون: <b>{toPersianDigits(tokens)}</b> · اعتبار حساب: <b>{formatToman(initial.creditBalance)}</b>
+          </p>
+        </div>
+        <p className="mt-1 text-[11px] leading-6 text-amber-800/80">
+          ژتون برای ادامه‌ی بازی پس از تمام‌شدن قلب‌هاست. با پاک‌کردن هر مرحله و هدیه‌ی روزانه هم ژتون می‌گیرید؛ اگر ژتونی نماند، می‌توانید بسته بخرید (از اعتبار حساب یا پرداخت آنلاین/کارت).
+        </p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-3">
+          {TOKEN_PACKS.map((pack) => (
+            <form key={pack.id} action={buyGameTokens} className="rounded-2xl border border-amber-200 bg-white p-3 text-center">
+              <input type="hidden" name="packId" value={pack.id} />
+              <p className="text-lg font-black text-amber-800">{toPersianDigits(pack.tokens)} ژتون</p>
+              <p className="text-xs text-slate-500">{formatToman(pack.price)}</p>
+              <button className="mt-2 w-full rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-700">
+                خرید
+              </button>
+            </form>
+          ))}
+        </div>
+      </section>
     </section>
   );
 }

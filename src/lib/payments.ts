@@ -46,6 +46,22 @@ export async function markPaid(paymentId: string, refId: string) {
     }
     return;
   }
+  if (p.gameTokenPurchaseId) {
+    const claimed = await db.gameTokenPurchase.updateMany({
+      where: { id: p.gameTokenPurchaseId, status: "PENDING_PAYMENT" },
+      data: { status: "PAID", paidAt: new Date() },
+    });
+    if (claimed.count) {
+      const purchase = await db.gameTokenPurchase.findUnique({ where: { id: p.gameTokenPurchaseId } });
+      if (purchase) {
+        await db.user.update({ where: { id: p.userId }, data: { gameTokens: { increment: purchase.tokens } } });
+        await db.gameTokenTransaction.create({
+          data: { userId: p.userId, amount: purchase.tokens, kind: "PACK_PURCHASE", sourceId: purchase.id, note: `خرید بسته ژتون (${purchase.packId})` },
+        });
+      }
+    }
+    return;
+  }
   if (p.certificateId) {
     await db.certificate.updateMany({
       where: { id: p.certificateId, associationStatus: "AWAITING_PAYMENT" },
@@ -96,7 +112,9 @@ export async function afterPaymentPath(payment: {
   clinicianPlanId?: string | null;
   subscriptionId?: string | null;
   certificateId?: string | null;
+  gameTokenPurchaseId?: string | null;
 }) {
+  if (payment.gameTokenPurchaseId) return "/game?tokens=1";
   if (payment.certificateId) {
     const c = await db.certificate.findUnique({ where: { id: payment.certificateId }, select: { code: true } });
     return c ? `/certificates/${c.code}` : "/certificates";

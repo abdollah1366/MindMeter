@@ -116,6 +116,10 @@ model User {
   creditBalance Int @default(0)
   /// امتیاز باشگاه مایندمتر (بازی روزانه و رویدادها)؛ جدا از اعتبار تومانی
   points Int @default(0)
+  /// ژتون بازی روزانه (برای ادامه پس از باخت مرحله؛ قابل خرید با اعتبار تومان)
+  gameTokens Int @default(0)
+  gameTokenTxns GameTokenTransaction[]
+  gameTokenPurchases GameTokenPurchase[]
   /// کد معرف اختصاصی کاربر
   referralCode String? @unique
   /// کاربری که این حساب را معرفی کرده است
@@ -435,6 +439,9 @@ model Payment {
   /// پرداخت هزینه‌ی گواهی با آرم انجمن روان‌پزشکی ایران
   certificateId String?
   certificate   Certificate? @relation(fields: [certificateId], references: [id], onDelete: SetNull)
+  /// پرداخت بسته‌ی ژتون بازی روزانه
+  gameTokenPurchaseId String?
+  gameTokenPurchase   GameTokenPurchase? @relation(fields: [gameTokenPurchaseId], references: [id], onDelete: SetNull)
   /// مبلغ به تومان
   amount        Int
   /// ZARINPAL | DEV
@@ -1157,12 +1164,62 @@ model DailyGameAttempt {
   correctRounds Int      @default(0)
   /// امتیاز کسب‌شده در این روز
   points        Int      @default(0)
+  /// مرحله فعلی (۱ به بالا) و بالاترین مرحله پاک‌شده
+  currentStage  Int      @default(1)
+  finishedStage Int      @default(0)
+  /// ایستگاه فعلی داخل مرحله (۰ تا ۴) و نسخه‌ی چالش برای جلوگیری از تکرار ارسال
+  stationIndex  Int      @default(0)
+  stageVersion  Int      @default(1)
+  /// قلب‌های باقی‌مانده (شروع هر اجرای روزانه ۳؛ با ژتون ترمیم می‌شود)
+  hearts        Int      @default(3)
+  /// پاسخ‌های درست متوالی فعلی (ضریب کمبو)
+  combo         Int      @default(0)
+  /// امتیاز این مرحله تا اینجا
+  stagePoints   Int      @default(0)
+  /// ژتون‌های به‌دست‌آمده و خرج‌شده در این اجرای روزانه
+  tokensEarned  Int      @default(0)
+  tokensSpent   Int      @default(0)
+  stationStartedAt DateTime?
   startedAt     DateTime @default(now())
   finishedAt    DateTime?
 
   @@unique([userId, day])
   @@index([day, points])
   @@index([userId, startedAt])
+}
+
+/// دفتر ژتون بازی روزانه (هدیه، پاداش مرحله، ادامه پس از باخت و خرید)
+model GameTokenTransaction {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// مثبت = دریافت، منفی = خرج
+  amount    Int
+  /// WELCOME | DAILY_GRANT | STAGE_CLEAR | PERFECT_STAGE | CONTINUE | PACK_PURCHASE
+  kind      String
+  sourceId  String?
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+/// خرید بسته ژتون بازی روزانه (با اعتبار حساب یا درگاه/کارت)
+model GameTokenPurchase {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// شناسه بسته در TOKEN_PACKS
+  packId    String
+  tokens    Int
+  amount    Int
+  /// PENDING_PAYMENT | PAID
+  status    String   @default("PENDING_PAYMENT")
+  paidAt    DateTime?
+  payments  Payment[]
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
 }
 
 // ─────────────── درخواست همکاری (فرم ارزیابی متقاضی) ───────────────
