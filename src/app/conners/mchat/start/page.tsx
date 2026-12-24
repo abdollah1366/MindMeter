@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth/guards";
 import { getConnersGateState } from "@/lib/conners/conners.server";
 import { createSelfMchatSessionAction } from "@/server/conners";
 import { faNum } from "@/lib/conners/ui";
+import JalaliDatePicker from "@/components/JalaliDatePicker";
 
 export const metadata: Metadata = { title: "شروع تست اوتیسم کودکان M-CHAT-R/F" };
 export const dynamic = "force-dynamic";
@@ -55,7 +56,7 @@ export default async function MchatStartPage({ searchParams }: Props) {
               </label>
               <label className={LABEL}>
                 تاریخ تولد کودک *
-                <input name="birthDate" type="date" required className={INPUT} />
+                <JalaliDatePicker name="birthDate" required className={INPUT} placeholder="تاریخ تولد (شمسی)" />
               </label>
               <label className={LABEL}>
                 جنسیت کودک *

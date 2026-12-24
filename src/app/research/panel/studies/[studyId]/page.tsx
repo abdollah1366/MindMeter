@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { formatTehran } from "@/lib/tehran-time";
 import { toPersianDigits } from "@/lib/scoring";
+import JalaliDatePicker from "@/components/JalaliDatePicker";
 import { requireStudyViewer } from "@/lib/research-access";
 import {
   DEFAULT_RESEARCH_PROTOCOL,
@@ -299,7 +300,7 @@ export default async function ResearchStudyPage({
                   </form>
                   <form action={setInterventionDate} className="flex gap-2">
                     <input type="hidden" name="participantId" value={participant.id} />
-                    <input type="datetime-local" name="lastInterventionAt" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                    <JalaliDatePicker name="lastInterventionAt" includeTime className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" placeholder="تاریخ و ساعت (شمسی)" />
                     <button type="submit" className="rounded-xl border border-slate-300 px-3 py-2 text-xs">ثبت مداخله</button>
                   </form>
                   <form action={assignTrainingHook} className="flex gap-2 md:col-span-2">
@@ -361,7 +362,7 @@ export default async function ResearchStudyPage({
                 <label className="text-xs md:col-span-2">
                   زمان برنامه‌ریزی‌شده (اختیاری)
                   <div className="mt-1 flex gap-2">
-                    <input name="scheduledAt" form={`new-session-${participant.id}`} type="datetime-local" className="w-full rounded-xl border border-slate-300 px-2 py-1.5" />
+                    <JalaliDatePicker name="scheduledAt" formId={`new-session-${participant.id}`} includeTime className="w-full rounded-xl border border-slate-300 px-2 py-1.5" placeholder="تاریخ و ساعت (شمسی)" />
                     {canManage && (
                       <button type="submit" form={`new-session-${participant.id}`} className="whitespace-nowrap rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-bold text-white">
                         ایجاد نوبت

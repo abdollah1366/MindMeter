@@ -1,6 +1,7 @@
 import { LESSON_KIND } from "@/lib/academy";
 import { formatTehranInput } from "@/lib/academy-time";
 import { inputCls } from "./CourseFields";
+import JalaliDatePicker from "@/components/JalaliDatePicker";
 
 type Lesson = {
   id?: string;
@@ -46,7 +47,7 @@ export default function LessonFields({ courseId, lesson }: { courseId: string; l
       <div className="grid gap-3 sm:grid-cols-2">
         <label>
           <span className="text-xs text-slate-600">زمان کلاس زنده (شمسی، وقت تهران)</span>
-          <input name="liveAt" dir="ltr" defaultValue={formatTehranInput(lesson.liveAt)} placeholder="1405/08/20 18:30" className={inputCls} />
+          <JalaliDatePicker name="liveAt" includeTime defaultValue={formatTehranInput(lesson.liveAt)} placeholder="تاریخ و ساعت کلاس (شمسی)" className={inputCls} />
         </label>
         <label>
           <span className="text-xs text-slate-600">لینک ورود به کلاس زنده</span>

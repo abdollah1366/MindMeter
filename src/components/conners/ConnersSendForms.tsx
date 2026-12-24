@@ -10,6 +10,7 @@ import {
   type ConnersActionState,
 } from "@/server/conners";
 import { CONNERS_TIMEPOINTS } from "@/lib/conners/types";
+import JalaliDatePicker from "@/components/JalaliDatePicker";
 
 const INPUT = "mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-400";
 const LABEL = "block text-xs font-bold text-slate-700";
@@ -91,7 +92,7 @@ export function ConnersSubjectForm() {
         </label>
         <label className={LABEL}>
           تاریخ تولد *
-          <input name="birthDate" type="date" required className={INPUT} />
+          <JalaliDatePicker name="birthDate" required className={INPUT} placeholder="تاریخ تولد (شمسی)" />
         </label>
         <label className={LABEL}>
           جنسیت
@@ -135,7 +136,7 @@ function TimepointFields() {
       </label>
       <label className={LABEL}>
         تاریخ شروع مداخلات (اختیاری)
-        <input name="interventionStartDate" type="date" className={INPUT} />
+        <JalaliDatePicker name="interventionStartDate" className={INPUT} placeholder="تاریخ شروع مداخلات (شمسی)" />
       </label>
       <label className={`${LABEL} sm:col-span-2`}>
         تغییرات دارویی ثبت‌شده (اختیاری، فقط برای متخصص)

@@ -1,4 +1,5 @@
 import type { AppDetail } from "@/lib/careers/admin-queries";
+import JalaliDatePicker from "@/components/JalaliDatePicker";
 import {
   INTERVIEW_CRITERIA,
   INTERVIEW_OUTCOME_LABEL,
@@ -251,7 +252,7 @@ export default function CareerDetailOps({ app, defaultTrialDays }: { app: AppDet
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                   <div>
                     <label htmlFor="iv-scheduledAt" className={ADMIN_LABEL}>تاریخ و ساعت مصاحبه</label>
-                    <input id="iv-scheduledAt" name="scheduledAt" type="datetime-local" required className={ADMIN_INPUT} />
+                    <JalaliDatePicker id="iv-scheduledAt" name="scheduledAt" includeTime required className={ADMIN_INPUT} placeholder="تاریخ و ساعت (شمسی)" />
                   </div>
                   <div>
                     <label htmlFor="iv-durationMin" className={ADMIN_LABEL}>مدت (دقیقه، ۱۵ تا ۲۴۰)</label>
@@ -412,7 +413,7 @@ export default function CareerDetailOps({ app, defaultTrialDays }: { app: AppDet
                   </div>
                   <div>
                     <label htmlFor="pr-scheduledAt" className={ADMIN_LABEL}>زمان ارزیابی (اختیاری؛ خالی یعنی دعوت بدون زمان)</label>
-                    <input id="pr-scheduledAt" name="scheduledAt" type="datetime-local" className={ADMIN_INPUT} />
+                    <JalaliDatePicker id="pr-scheduledAt" name="scheduledAt" includeTime className={ADMIN_INPUT} placeholder="تاریخ و ساعت (شمسی)" />
                   </div>
                   <div className="sm:col-span-2">
                     <label htmlFor="pr-instructions" className={ADMIN_LABEL}>شرح، خروجی مورد انتظار و معیارها (اختیاری، تا ۳۰۰۰ نویسه)</label>
@@ -599,7 +600,7 @@ export default function CareerDetailOps({ app, defaultTrialDays }: { app: AppDet
                   </div>
                   <div>
                     <label htmlFor="trial-start" className={ADMIN_LABEL}>تاریخ شروع</label>
-                    <input id="trial-start" name="startDate" type="date" required defaultValue={faDateInput(new Date())} className={ADMIN_INPUT} />
+                    <JalaliDatePicker id="trial-start" name="startDate" required defaultValue={faDateInput(new Date())} className={ADMIN_INPUT} placeholder="تاریخ شروع (شمسی)" />
                   </div>
                   <div>
                     <label htmlFor="trial-comp" className={ADMIN_LABEL}>جبران خدمات توافق‌شده (تومان، عدد صریح)</label>

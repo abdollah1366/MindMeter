@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { asRangePercent, comparableScale, parseTrendScales } from "../src/lib/result-trends";
 import { workflowToken, workflowTokenHash } from "../src/lib/workflow-token";
 import { matchesSearch, normalizeSearchText } from "../src/lib/search-text";
+import { formatJalaliInput, jalaliMonthLength, parseDateInputValue } from "../src/lib/jalali";
 
 test("workflow links use opaque tokens and reject invalid token formats", () => {
   const { token, tokenHash } = workflowToken();
@@ -22,6 +23,22 @@ test("test picker search normalizes Persian/Arabic variants and multi-word queri
   assert.ok(matchesSearch("اضطراب", "پرسشنامه اضطراب", "GAD-7", "سلامت روان"));
   assert.ok(!matchesSearch("افسردگی", "پرسشنامه اضطراب", "GAD-7"));
   assert.ok(matchesSearch("", "هر چیزی"));
+});
+
+test("jalali date helpers parse ISO and Jalali inputs consistently", () => {
+  assert.deepEqual(parseDateInputValue("2026-11-10T18:30"), { iso: "2026-11-10", time: "18:30" });
+  assert.deepEqual(parseDateInputValue("1405/08/20 18:30"), { iso: "2026-11-11", time: "18:30" });
+  assert.deepEqual(parseDateInputValue("1403-01-01"), { iso: "2024-03-20", time: "00:00" });
+  assert.equal(parseDateInputValue("2026-02-30"), null);
+  assert.equal(parseDateInputValue("1404/12/30"), null);
+  assert.equal(parseDateInputValue(""), null);
+  assert.equal(jalaliMonthLength(1403, 12), 30); // 1403 leap
+  assert.equal(jalaliMonthLength(1404, 12), 29);
+  assert.equal(jalaliMonthLength(1405, 6), 31);
+  assert.equal(jalaliMonthLength(1405, 7), 30);
+  assert.equal(formatJalaliInput("2026-11-11"), "1405/08/20");
+  assert.equal(formatJalaliInput("2026-11-10"), "1405/08/19");
+  assert.equal(formatJalaliInput("2024-03-20"), "1403/01/01");
 });
 
 test("trend comparisons use the same subscale and scoring range", () => {

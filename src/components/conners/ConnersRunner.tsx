@@ -12,6 +12,7 @@ import Link from "next/link";
 import { completeConnersSessionAction, saveConnersDraftAction } from "@/server/conners";
 import type { ConnersRunnerLoad } from "@/lib/conners/conners.server";
 import { toPersianDigits } from "@/lib/scoring";
+import JalaliDatePicker from "@/components/JalaliDatePicker";
 
 type DemoState = Record<string, string>;
 
@@ -224,10 +225,11 @@ export default function ConnersRunner({
             </label>
             <label className="block text-xs font-bold text-slate-700">
               تاریخ تولد آزمودنی *
-              <input
-                type="date"
+              <JalaliDatePicker
+                name="birthDate"
                 value={demo.birthDate ?? ""}
-                onChange={(e) => setDemoField("birthDate", e.target.value)}
+                onChange={(iso) => setDemoField("birthDate", iso)}
+                placeholder="تاریخ تولد (شمسی)"
                 className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal outline-none focus:border-brand-400"
                 required
               />
