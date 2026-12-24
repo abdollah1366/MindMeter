@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import ConnersLanding from "@/components/conners/ConnersLanding";
 import { getTest } from "@/data/tests";
 
+export const dynamic = "force-dynamic";
+
 const def = getTest("conners-teacher");
 
 export const metadata: Metadata = {

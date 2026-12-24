@@ -30,14 +30,16 @@ export default async function ConnersLanding({ slug }: { slug: ConnersSlug }) {
   const def = getTest(slug);
   const meta = CONNERS_META[slug];
   if (!def) return null;
-  const liveStartHref =
-    slug === "conners-adult" || slug === "conners-parent"
-      ? hasConnersLicensedFile(slug) && (await getConnersGateState(slug)).enabled
-        ? slug === "conners-adult"
-          ? "/conners/adult/start"
-          : "/conners/parent/start"
+  const live = hasConnersLicensedFile(slug) && (await getConnersGateState(slug)).enabled;
+  const liveStartHref = live
+    ? slug === "conners-adult"
+      ? "/conners/adult/start"
+      : slug === "conners-parent"
+        ? "/conners/parent/start"
         : null
-      : null;
+    : null;
+  // فرم معلم خوداجرایی ندارد و از طریق لینک اختصاصی متخصص تکمیل می‌شود
+  const specialistOnlyLive = live && !liveStartHref;
   const respondentLabel =
     meta.respondentType === "PARENT" ? "والد یا سرپرست کودک" : meta.respondentType === "TEACHER" ? "معلم کودک یا نوجوان" : "خود فرد";
 
@@ -161,11 +163,19 @@ export default async function ConnersLanding({ slug }: { slug: ConnersSlug }) {
 
       <section className="mt-8 rounded-3xl border border-slate-200 bg-white p-6 text-center" aria-label="شروع آزمون">
         <p className="text-sm font-bold leading-7 text-slate-700">
-          {liveStartHref ? "آزمون فعال است؛ پس از ورود می‌توانید آن را شروع کنید." : "این آزمون در حال حاضر فعال نیست."}
+          {liveStartHref
+            ? "آزمون فعال است؛ پس از ورود می‌توانید آن را شروع کنید."
+            : specialistOnlyLive
+              ? "این فرم فعال است و از طریق لینک اختصاصی متخصص تکمیل می‌شود؛ برای دریافت لینک فرم معلم به متخصص خود مراجعه کنید."
+              : "این آزمون در حال حاضر فعال نیست."}
         </p>
         {liveStartHref ? (
           <Link href={liveStartHref} className="mt-3 inline-block rounded-xl bg-brand-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-brand-700">
             شروع آزمون
+          </Link>
+        ) : specialistOnlyLive ? (
+          <Link href={`/tests/${slug}`} className="mt-3 inline-block rounded-xl bg-brand-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-brand-700">
+            مشاهده صفحه آزمون
           </Link>
         ) : (
           <button

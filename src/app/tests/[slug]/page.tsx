@@ -128,7 +128,7 @@ export default async function TestPage({ params }: Props) {
                   <>
                     <p className="font-bold text-brand-800">این فرم از طریق لینک اختصاصی متخصص تکمیل می‌شود.</p>
                     <p className="mt-2 text-sm leading-7 text-slate-600">برای دریافت لینک فرم از متخصص خود اقدام کنید.</p>
-                    <Link href="/conners/parent" className="mt-4 inline-block rounded-xl bg-brand-600 px-6 py-2.5 font-bold text-white hover:bg-brand-700">
+                    <Link href={test.slug === "conners-parent" ? "/conners/parent" : "/conners/teacher"} className="mt-4 inline-block rounded-xl bg-brand-600 px-6 py-2.5 font-bold text-white hover:bg-brand-700">
                       مشاهده معرفی فرم
                     </Link>
                   </>
