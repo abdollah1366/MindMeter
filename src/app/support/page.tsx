@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SUPPORT_TOPICS } from "@/data/support-topics";
+import { SITE_CONTACT } from "@/lib/site";
 
 export const metadata: Metadata = { title: "پشتیبانی و سوالات متداول" };
 
@@ -23,6 +24,34 @@ export default function SupportPage() {
           <Link href="/tickets" className="rounded-xl border border-brand-200 bg-white px-5 py-2.5 text-brand-700 hover:bg-brand-50">
             پیگیری تیکتهای من
           </Link>
+        </div>
+        <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 text-sm leading-7 text-slate-600">
+          <p className="font-extrabold text-slate-800">ارتباط مستقیم با پشتیبانی</p>
+          <p className="mt-1">
+            تلفن:{" "}
+            <a href={SITE_CONTACT.phoneTel} dir="ltr" className="font-bold text-brand-700 hover:underline">
+              {SITE_CONTACT.phoneDisplay}
+            </a>{" "}
+            · نشانی: {SITE_CONTACT.address}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <a
+              href={SITE_CONTACT.whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+            >
+              واتس‌اپ
+            </a>
+            <a
+              href={SITE_CONTACT.telegramUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-xs font-bold text-sky-700 hover:bg-sky-100"
+            >
+              تلگرام
+            </a>
+          </div>
         </div>
       </section>
 

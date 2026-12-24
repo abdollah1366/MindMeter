@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { categories } from "@/data/categories";
+import { SITE_CONTACT } from "@/lib/site";
 
 export default function Footer() {
   return (
@@ -10,6 +11,34 @@ export default function Footer() {
           <p className="mt-3 leading-7 text-slate-500">
             تست‌های روانشناسی آنلاین به زبان فارسی، برای شناخت بهتر خود.
           </p>
+          <p className="mt-4 font-bold text-slate-700">تماس با ما</p>
+          <p className="mt-2 leading-7 text-slate-500">
+            نشانی: {SITE_CONTACT.address}
+          </p>
+          <p className="mt-1 leading-7 text-slate-500">
+            تلفن:{" "}
+            <a href={SITE_CONTACT.phoneTel} dir="ltr" className="font-bold text-slate-700 hover:text-brand-600">
+              {SITE_CONTACT.phoneDisplay}
+            </a>
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <a
+              href={SITE_CONTACT.whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+            >
+              واتس‌اپ
+            </a>
+            <a
+              href={SITE_CONTACT.telegramUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-xs font-bold text-sky-700 hover:bg-sky-100"
+            >
+              تلگرام
+            </a>
+          </div>
         </div>
         <div>
           <p className="font-bold">دسته‌بندی‌ها</p>
