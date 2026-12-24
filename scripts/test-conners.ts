@@ -47,9 +47,9 @@ function resolverWithTable(table: Record<string, number>): ConnersNormResolver {
 }
 
 describe("تعاریف نمایشی کانرز", () => {
-  it("تعداد گویه‌ها دقیقاً ۲۶/۲۸/۳۰ و گزینه‌ها صفر تا سه‌اند", () => {
+  it("تعداد گویه‌ها دقیقاً ۲۶/۳۸/۳۰ و گزینه‌ها صفر تا سه‌اند", () => {
     assert.equal(connersParent.questions.length, 26);
-    assert.equal(connersTeacher.questions.length, 28);
+    assert.equal(connersTeacher.questions.length, 38);
     assert.equal(connersAdult.questions.length, 30);
     for (const def of [connersParent, connersTeacher, connersAdult]) {
       assert.deepEqual(def.options.map((o) => o.value), [0, 1, 2, 3]);
@@ -58,7 +58,7 @@ describe("تعاریف نمایشی کانرز", () => {
       assert.equal(getTest(def.slug)?.slug, def.slug);
     }
     assert.match(connersParent.source.license, /مالک سایت/);
-    assert.match(connersTeacher.source.license, /BLOCKED_REFERENCE_REQUIRED/);
+    assert.match(connersTeacher.source.license, /مالک سایت/);
     assert.match(connersAdult.source.license, /مالک سایت/);
   });
 
@@ -80,6 +80,23 @@ describe("موتور نمره‌گذاری", () => {
     assert.equal(opp.raw, expectedOpp);
     assert.equal(opp.maxRaw, 18);
     assert.equal(out.complete, true);
+  });
+
+  it("فرم معلم CTRS: سه حیطه و نمره کل (۲۱/۷/۱۰ گویه، دامنه ۰-۱۱۴)", () => {
+    const meta = CONNERS_META["conners-teacher"];
+    const answers = answersAll(connersTeacher, () => 1);
+    const out = scoreConners(connersTeacher, meta, answers, { ageYears: 9, sex: "FEMALE" }, () => null);
+    const byKey = Object.fromEntries(out.scales.map((s) => [s.key, s]));
+    assert.equal(byKey.classroom_behavior.raw, 21);
+    assert.equal(byKey.classroom_behavior.maxRaw, 63);
+    assert.equal(byKey.group_participation.raw, 7);
+    assert.equal(byKey.group_participation.maxRaw, 21);
+    assert.equal(byKey.attitude_to_authority.raw, 10);
+    assert.equal(byKey.attitude_to_authority.maxRaw, 30);
+    assert.equal(byKey.total_score.raw, 38);
+    assert.equal(byKey.total_score.maxRaw, 114);
+    assert.equal(out.complete, true);
+    assert.ok(out.scales.every((s) => s.tScore === null));
   });
 
   it("پاسخ ناقص یا نامعتبر، شاخص را null می‌کند نه صفر", () => {

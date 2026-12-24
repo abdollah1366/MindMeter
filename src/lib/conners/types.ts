@@ -37,6 +37,9 @@ export type ConnersDefinitionMeta = {
   reliability: Record<string, { sd: number; coefficient: number } | null> | null;
 };
 
+const qRange = (from: number, to: number): string[] =>
+  Array.from({ length: to - from + 1 }, (_, i) => `q${from + i}`);
+
 export const CONNERS_META: Record<ConnersSlug, ConnersDefinitionMeta> = {
   "conners-parent": {
     slug: "conners-parent",
@@ -57,16 +60,19 @@ export const CONNERS_META: Record<ConnersSlug, ConnersDefinitionMeta> = {
   "conners-teacher": {
     slug: "conners-teacher",
     respondentType: "TEACHER",
-    ageMin: 3,
-    ageMax: 17,
-    definitionVersion: "demo-0.1.0",
-    scoringKeyVersion: "demo-key-v1",
+    // جامعه هنجاریابی فارسی (شهیم و همکاران، ۱۳۸۶): دانش‌آموزان ۶ تا ۱۱ سال دبستان‌های شیراز
+    ageMin: 6,
+    ageMax: 11,
+    definitionVersion: "owner-ctrs-v1",
+    scoringKeyVersion: "owner-ctrs-key-v1",
     reliability: null,
+    // مقیاس درجه‌بندی کانرز — فرم معلم (CTRS) بلند ۳۸ گویه‌ای، ترجمه فارسی شهیم و همکاران (۱۳۸۶)
+    // به روایت فایل ارائه‌شده توسط مالک سایت: سه حیطه چاپی فرم + نمره کل؛ بدون گویه معکوس (۰ تا ۳ برای همه گویه‌ها).
     scales: [
-      { key: "oppositional", title: "رفتار مقابله‌ای و نافرمانی", itemIds: ["q1", "q6", "q11", "q16", "q21", "q26"] },
-      { key: "cognitive_problems", title: "مشکلات شناختی و نقص توجه", itemIds: ["q2", "q7", "q12", "q17", "q22", "q27"] },
-      { key: "hyperactivity", title: "بیش‌فعالی", itemIds: ["q3", "q8", "q13", "q18", "q23", "q28"] },
-      { key: "adhd_index", title: "شاخص بیش‌فعالی و نقص توجه کانرز", itemIds: ["q4", "q9", "q14", "q19", "q24", "q25"] },
+      { key: "classroom_behavior", title: "رفتار در کلاس", itemIds: qRange(1, 21) },
+      { key: "group_participation", title: "مشارکت گروهی", itemIds: qRange(22, 28) },
+      { key: "attitude_to_authority", title: "نگرش به مراجع قدرت", itemIds: qRange(29, 38) },
+      { key: "total_score", title: "نمره کل مقیاس درجه‌بندی کانرز", itemIds: qRange(1, 38) },
     ],
   },
   "conners-adult": {

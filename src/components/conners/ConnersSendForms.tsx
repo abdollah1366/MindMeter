@@ -158,7 +158,7 @@ export function ConnersSendForms({ subjectId }: { subjectId: string }) {
             نوع فرم *
             <select name="testSlug" required defaultValue="conners-parent" className={INPUT}>
               <option value="conners-parent">کانرز والدین (CPRS-R:S)</option>
-              <option value="conners-teacher">کانرز معلمان (CTRS-R:S)</option>
+              <option value="conners-teacher">کانرز معلمان (CTRS)</option>
               <option value="conners-adult">کانرز بزرگسالان (CAARS-S:S)</option>
             </select>
           </label>

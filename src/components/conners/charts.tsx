@@ -14,6 +14,10 @@ export const SCALE_COLORS: Record<string, string> = {
   hyperactivity_restlessness: "#ea580c",
   adhd_index: "#0d9488",
   adhd_total_symptoms: "#475569",
+  classroom_behavior: "#9333ea",
+  group_participation: "#059669",
+  attitude_to_authority: "#ea580c",
+  total_score: "#475569",
   impulsivity_emotional_lability: "#db2777",
   self_concept: "#64748b",
 };

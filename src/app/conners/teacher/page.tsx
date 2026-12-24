@@ -6,7 +6,7 @@ const def = getTest("conners-teacher");
 
 export const metadata: Metadata = {
   title: def ? `${def.title} | مایندمتر` : "کانرز معلمان | مایندمتر",
-  description: def?.shortDescription ?? "معرفی مقیاس کانرز معلمان فرم کوتاه؛ شاخص‌ها، گروه سنی و نحوه اجرا.",
+  description: def?.shortDescription ?? "معرفی مقیاس درجه‌بندی کانرز — فرم معلم؛ حیطه‌ها، گروه سنی و نحوه اجرا.",
 };
 
 export default function ConnersTeacherPage() {

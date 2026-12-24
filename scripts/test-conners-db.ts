@@ -186,8 +186,8 @@ describe("Conners DB integration (demo norms, blocked activation)", () => {
     );
     connersServer.saveConnersItemTexts(
       "conners-teacher",
-      { items: Object.fromEntries(Array.from({ length: 28 }, (_, i) => [`q${i + 1}`, `متن گویه تست معلم ${i + 1}`])) },
-      28,
+      { items: Object.fromEntries(Array.from({ length: 38 }, (_, i) => [`q${i + 1}`, `متن گویه تست معلم ${i + 1}`])) },
+      38,
     );
   });
 
@@ -328,7 +328,8 @@ describe("Conners DB integration (demo norms, blocked activation)", () => {
     assert.ok(done.ok, JSON.stringify(done));
     const teacherResult = await db.connersResult.findUnique({ where: { id: done.resultId } });
     const tScores = JSON.parse(teacherResult.scoresJson) as { key: string; raw: number | null }[];
-    assert.equal(tScores.find((s) => s.key === "oppositional")!.raw, 6);
+    assert.equal(tScores.find((s) => s.key === "classroom_behavior")!.raw, 21);
+    assert.equal(tScores.find((s) => s.key === "total_score")!.raw, 38);
   });
 
   it("پیش‌نویس تفسیر ساخته، ویرایش و تأیید می‌شود؛ متخصص دیگر دسترسی ندارد", async () => {

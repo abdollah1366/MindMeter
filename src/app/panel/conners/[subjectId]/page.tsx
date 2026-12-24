@@ -8,7 +8,7 @@ import { getTest } from "@/data/tests";
 import { clinicianCanAccessConnersSubject } from "@/lib/conners/conners.server";
 import { compareParentTeacher, describeParentTeacherDifferences } from "@/lib/conners/compare";
 import { buildConnersLongitudinal, longitudinalMetric } from "@/lib/conners/longitudinal";
-import { connersTimepointLabel } from "@/lib/conners/types";
+import { CONNERS_COMMON_COMPARE_KEYS, connersTimepointLabel } from "@/lib/conners/types";
 import type { ConnersScaleScore } from "@/lib/conners/scoring";
 import { ageYearsAt } from "@/lib/conners/scoring";
 import { MODE_LABEL, RESPONDENT_LABEL, SESSION_STATUS_LABEL, SEX_LABEL, faDate, faDateTime, faNum } from "@/lib/conners/ui";
@@ -55,10 +55,16 @@ export default async function PanelConnersSubjectPage({ params }: Props) {
   const completedSessions = subject.sessions.filter((s) => s.result);
   const latestParent = subject.sessions.find((s) => s.respondentType === "PARENT" && s.result);
   const latestTeacher = subject.sessions.find((s) => s.respondentType === "TEACHER" && s.result);
-  const compareRows =
-    latestParent?.result && latestTeacher?.result
-      ? compareParentTeacher(parseScores(latestParent.result.scoresJson), parseScores(latestTeacher.result.scoresJson))
-      : null;
+  const compareRows = (() => {
+    if (!latestParent?.result || !latestTeacher?.result) return null;
+    const pScores = parseScores(latestParent.result.scoresJson);
+    const tScores = parseScores(latestTeacher.result.scoresJson);
+    // فرم بلند معلم (CTRS) کلیدهای متفاوتی از فرم والدین دارد؛ مقایسه مستقیم فقط با کلیدهای مشترک معتبر است
+    const commonOk = CONNERS_COMMON_COMPARE_KEYS.every(
+      (k) => pScores.some((s) => s.key === k) && tScores.some((s) => s.key === k),
+    );
+    return commonOk ? compareParentTeacher(pScores, tScores) : null;
+  })();
 
   const longitudinal = buildConnersLongitudinal(
     completedSessions

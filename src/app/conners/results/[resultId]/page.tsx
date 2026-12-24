@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { getTest } from "@/data/tests";
 import { clinicianCanAccessConnersSubject, getApprovedClinicianProfile, loadConnersItemTexts } from "@/lib/conners/conners.server";
 import { compareParentTeacher } from "@/lib/conners/compare";
-import { CONNERS_META, connersTimepointLabel } from "@/lib/conners/types";
+import { CONNERS_COMMON_COMPARE_KEYS, CONNERS_META, connersTimepointLabel } from "@/lib/conners/types";
 import type { ConnersScaleScore } from "@/lib/conners/scoring";
 import { ageYearsAt } from "@/lib/conners/scoring";
 import ConnersReportView, { type ConnersReportData } from "@/components/conners/ConnersReportView";
@@ -140,9 +140,15 @@ export default async function ConnersResultPage({ params }: Props) {
   if (latestParent && latestTeacher && (result.respondentType === "PARENT" || result.respondentType === "TEACHER")) {
     const pScores = parseScores(latestParent.scoresJson);
     const tScores = parseScores(latestTeacher.scoresJson);
-    compareRows = compareParentTeacher(pScores, tScores);
-    parentRawPct = Object.fromEntries(pScores.map((s) => [s.key, rawPercent(s.raw, s.maxRaw)]));
-    teacherRawPct = Object.fromEntries(tScores.map((s) => [s.key, rawPercent(s.raw, s.maxRaw)]));
+    // مقایسه فقط وقتی کلیدهای مشترک فرم‌ها وجود دارند (فرم بلند معلم CTRS کلیدهای متفاوتی دارد و مقایسه مستقیم معتبر نیست)
+    const commonOk = CONNERS_COMMON_COMPARE_KEYS.every(
+      (k) => pScores.some((s) => s.key === k) && tScores.some((s) => s.key === k),
+    );
+    if (commonOk) {
+      compareRows = compareParentTeacher(pScores, tScores);
+      parentRawPct = Object.fromEntries(pScores.map((s) => [s.key, rawPercent(s.raw, s.maxRaw)]));
+      teacherRawPct = Object.fromEntries(tScores.map((s) => [s.key, rawPercent(s.raw, s.maxRaw)]));
+    }
   }
 
   // اجرای قبلی هم‌گروه و همه اجراهای هم‌گروه (روند طولی)

@@ -259,20 +259,20 @@ export async function saveConnersParentItemsAction(_prev: ConnersActionState, fo
   }
 }
 
-/** ذخیره متن گویه‌های فرم معلمان (۲۸ گویه) روی سرور از پنل مدیریت */
+/** ذخیره متن گویه‌های فرم معلمان (۳۸ گویه) روی سرور از پنل مدیریت */
 export async function saveConnersTeacherItemsAction(_prev: ConnersActionState, form: FormData): Promise<ConnersActionState> {
   const admin = await requireAdminModule("conners");
   try {
     const items: Record<string, string> = {};
-    for (let i = 1; i <= 28; i++) {
+    for (let i = 1; i <= 38; i++) {
       items[`q${i}`] = str(form, `q${i}`);
     }
     const instructions = str(form, "instructions") || undefined;
-    const res = saveConnersItemTexts("conners-teacher", { instructions, items }, 28);
+    const res = saveConnersItemTexts("conners-teacher", { instructions, items }, 38);
     await audit(admin.id, "conners.teacher-items.save", { targetType: "ConnersTest", targetId: "conners-teacher", meta: { filled: res.filled } });
     return {
       ok: true,
-      message: `ذخیره شد؛ گویه‌های پرشده: ${toPersianDigits(res.filled)} از ${toPersianDigits(28)}.${res.filled === 28 ? " همه گویه‌ها کامل‌اند." : " گویه‌های خالی ذخیره نشدند."}`,
+      message: `ذخیره شد؛ گویه‌های پرشده: ${toPersianDigits(res.filled)} از ${toPersianDigits(38)}.${res.filled === 38 ? " همه گویه‌ها کامل‌اند." : " گویه‌های خالی ذخیره نشدند."}`,
     };
   } catch (error) {
     console.error("saveConnersTeacherItemsAction failed", error);

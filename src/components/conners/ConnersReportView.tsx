@@ -121,7 +121,7 @@ export default function ConnersReportView({ data }: { data: ConnersReportData })
   const prevByKey = new Map((data.previousScores ?? []).map((s) => [s.key, s]));
   const elevatedKeys = new Set(data.scores.filter((s) => s.bandKey === "ELEVATED" || s.bandKey === "VERY_ELEVATED").map((s) => s.key));
   const radarAxes = data.scores
-    .filter((s) => s.key !== "adhd_total_symptoms")
+    .filter((s) => s.key !== "adhd_total_symptoms" && s.key !== "total_score")
     .map((s) => ({ key: s.key, title: s.title, tScore: s.tScore, raw: s.raw, maxRaw: s.maxRaw }));
   const previousRadarAxes = data.previousScores
     ? radarAxes.map((a) => {
