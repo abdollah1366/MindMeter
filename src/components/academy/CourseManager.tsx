@@ -21,7 +21,11 @@ import {
   deleteCourse,
   enrollManually,
   toggleCertificate,
+  setAssociationCertificateFee,
+  approveAssociationCertificate,
+  rejectAssociationCertificate,
 } from "@/server/academy-admin";
+import { ASSOCIATION_CERT_FEE_SETTING } from "@/lib/academy-server";
 
 const ENROLL_STATUS: Record<string, string> = { ACTIVE: "فعال", PENDING_PAYMENT: "در انتظار پرداخت", CANCELLED: "لغوشده" };
 
@@ -39,6 +43,10 @@ export default async function CourseManager({ courseId, isAdmin, error }: { cour
   const instructors = isAdmin
     ? (await db.clinicianProfile.findMany({ where: { status: "APPROVED" }, include: { user: true } })).map((p) => ({ id: p.id, label: `${p.title} ${displayName(p.user)}` }))
     : [];
+  const assocFeeRow = isAdmin
+    ? await db.siteSetting.findUnique({ where: { key: ASSOCIATION_CERT_FEE_SETTING }, select: { value: true } })
+    : null;
+  const assocFee = assocFeeRow ? Math.max(0, Number(assocFeeRow.value) || 0) : 0;
   const active = course.enrollments.filter((e) => e.status === "ACTIVE");
   const revenue = active.reduce((s, e) => s + e.price, 0);
   const box = "rounded-3xl border border-slate-200 bg-white p-6";
@@ -220,6 +228,24 @@ export default async function CourseManager({ courseId, isAdmin, error }: { cour
                               <button className="text-xs text-rose-600 hover:underline">{e.certificate.revokedAt ? "بازگرداندن" : "ابطال"}</button>
                             </form>
                           )}
+                          {e.certificate.associationStatus === "APPROVED" && (
+                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">آرم انجمن: تأییدشده</span>
+                          )}
+                          {isAdmin && e.certificate.associationStatus === "PENDING_APPROVAL" && (
+                            <>
+                              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                در انتظار تأیید آرم انجمن{e.certificate.associationFee > 0 ? ` (${formatToman(e.certificate.associationFee)})` : ""}
+                              </span>
+                              <form action={approveAssociationCertificate}>
+                                <input type="hidden" name="id" value={e.certificate.id} />
+                                <button className="text-xs font-bold text-emerald-700 hover:underline">تأیید آرم انجمن</button>
+                              </form>
+                              <form action={rejectAssociationCertificate}>
+                                <input type="hidden" name="id" value={e.certificate.id} />
+                                <button className="text-xs text-rose-600 hover:underline">رد آرم انجمن</button>
+                              </form>
+                            </>
+                          )}
                         </span>
                       ) : (
                         "-"
@@ -229,6 +255,19 @@ export default async function CourseManager({ courseId, isAdmin, error }: { cour
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+        {isAdmin && (
+          <div className="mt-5 border-t border-slate-100 pt-4">
+            <p className="text-sm font-bold">هزینه گواهی با آرم انجمن روان‌پزشکی ایران</p>
+            <p className="mt-1 text-xs leading-6 text-slate-500">
+              مبلغ به تومان؛ صفر یعنی بدون پرداخت (فقط با تأیید مدیر). دانشجو پس از پرداخت، درخواستش در جدول بالا برای تأیید شما می‌آید و پس از تأیید، آرم انجمن کنار آرم مایندمتر روی گواهی قرار می‌گیرد.
+            </p>
+            <form action={setAssociationCertificateFee} className="mt-2 flex flex-wrap items-end gap-2">
+              <input type="hidden" name="courseId" value={course.id} />
+              <input name="fee" type="number" min="0" step="1000" defaultValue={assocFee} dir="ltr" className="w-44 rounded-xl border border-slate-200 px-3 py-2.5 outline-none focus:border-brand-500" />
+              <button className={smallBtn}>ذخیره هزینه</button>
+            </form>
           </div>
         )}
         {isAdmin && (

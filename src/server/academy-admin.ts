@@ -7,7 +7,8 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { requireAdminModule } from "@/lib/auth/guards";
 import { safeImageSrc } from "@/lib/blog";
 import { saveUpload } from "@/lib/uploads";
-import { canManageCourse } from "@/lib/academy-server";
+import { canManageCourse, ASSOCIATION_CERT_FEE_SETTING } from "@/lib/academy-server";
+import { notifyLater } from "@/lib/notify";
 import { COURSE_LEVEL, COURSE_THEMES, LESSON_KIND, isValidVideoUrl } from "@/lib/academy";
 import { parseTehranDateTime } from "@/lib/academy-time";
 import { normalizeIranMobile, toEnglishDigits } from "@/lib/validation";
@@ -287,6 +288,50 @@ export async function deleteLessonQuestion(form: FormData) {
   if (!m) return;
   await db.lessonQuestion.deleteMany({ where: { id: str(form, "id"), lesson: { courseId: m.course.id } } });
   refresh(m.course.slug, m.course.id);
+}
+
+/** تنظیم هزینه گواهی با آرم انجمن روان‌پزشکی ایران (تومان؛ صفر یعنی بدون پرداخت) */
+export async function setAssociationCertificateFee(form: FormData) {
+  const admin = await requireAdminModule("courses");
+  const courseId = str(form, "courseId");
+  const raw = num(form, "fee");
+  const fee = Number.isFinite(raw) && raw > 0 ? Math.min(Math.floor(raw), 100_000_000) : 0;
+  await db.siteSetting.upsert({
+    where: { key: ASSOCIATION_CERT_FEE_SETTING },
+    create: { key: ASSOCIATION_CERT_FEE_SETTING, value: String(fee) },
+    update: { value: String(fee) },
+  });
+  await audit(admin.id, "certificate.association_fee.set", { targetType: "SiteSetting", targetId: ASSOCIATION_CERT_FEE_SETTING, meta: { fee } });
+  if (courseId) revalidatePath(`/admin/courses/${courseId}`);
+}
+
+/** تأیید مدیر برای نمایش آرم انجمن روی گواهی (پس از پرداخت مخاطب) */
+export async function approveAssociationCertificate(form: FormData) {
+  const admin = await requireAdminModule("courses");
+  const id = str(form, "id");
+  const c = await db.certificate.findUnique({ where: { id } });
+  if (!c || c.associationStatus !== "PENDING_APPROVAL" || c.revokedAt) return;
+  await db.certificate.update({
+    where: { id },
+    data: { associationStatus: "APPROVED", associationApprovedById: admin.id, associationApprovedAt: new Date() },
+  });
+  await audit(admin.id, "certificate.association.approve", { targetType: "Certificate", targetId: c.code, meta: { fee: c.associationFee } });
+  notifyLater(c.userId, { title: "گواهی با آرم انجمن صادر شد", body: c.courseTitle, url: `/certificates/${c.code}` });
+  revalidatePath(`/certificates/${c.code}`);
+  revalidatePath(`/admin/courses/${c.courseId}`);
+}
+
+/** رد درخواست آرم انجمن توسط مدیر */
+export async function rejectAssociationCertificate(form: FormData) {
+  const admin = await requireAdminModule("courses");
+  const id = str(form, "id");
+  const c = await db.certificate.findUnique({ where: { id } });
+  if (!c || c.associationStatus !== "PENDING_APPROVAL") return;
+  await db.certificate.update({ where: { id }, data: { associationStatus: "REJECTED" } });
+  await audit(admin.id, "certificate.association.reject", { targetType: "Certificate", targetId: c.code, meta: { fee: c.associationFee } });
+  notifyLater(c.userId, { title: "درخواست آرم انجمن روی گواهی رد شد", body: c.courseTitle, url: `/certificates/${c.code}` });
+  revalidatePath(`/certificates/${c.code}`);
+  revalidatePath(`/admin/courses/${c.courseId}`);
 }
 
 /** ابطال یا بازگرداندن گواهی */

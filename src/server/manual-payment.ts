@@ -69,7 +69,7 @@ export async function confirmManualPayment(
 
   const payment = await db.payment.findUnique({
     where: { id: ticket.paymentId },
-    include: { testPurchase: true, clinicianPlan: true, enrollment: true, appointment: true },
+    include: { testPurchase: true, clinicianPlan: true, enrollment: true, appointment: true, certificate: true },
   });
   if (!payment) return { error: "پرداخت یافت نشد." };
   if (payment.status === "PAID") return { error: "این پرداخت قبلاً تأیید شده است." };
@@ -90,6 +90,12 @@ export async function confirmManualPayment(
     }
     if (payment.appointment) {
       await tx.appointment.update({ where: { id: payment.appointment.id }, data: { status: "CONFIRMED" } });
+    }
+    if (payment.certificate) {
+      await tx.certificate.updateMany({
+        where: { id: payment.certificate.id, associationStatus: "AWAITING_PAYMENT" },
+        data: { associationStatus: "PENDING_APPROVAL", associationPaidAt: new Date() },
+      });
     }
 
     await tx.ticketMessage.create({

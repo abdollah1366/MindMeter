@@ -46,6 +46,13 @@ export async function markPaid(paymentId: string, refId: string) {
     }
     return;
   }
+  if (p.certificateId) {
+    await db.certificate.updateMany({
+      where: { id: p.certificateId, associationStatus: "AWAITING_PAYMENT" },
+      data: { associationStatus: "PENDING_APPROVAL", associationPaidAt: new Date() },
+    });
+    return;
+  }
   if (p.subscriptionId) {
     const { activateSubscription } = await import("@/lib/subscriptions");
     const sub = await activateSubscription(p.subscriptionId);
@@ -88,7 +95,12 @@ export async function afterPaymentPath(payment: {
   testPurchaseId?: string | null;
   clinicianPlanId?: string | null;
   subscriptionId?: string | null;
+  certificateId?: string | null;
 }) {
+  if (payment.certificateId) {
+    const c = await db.certificate.findUnique({ where: { id: payment.certificateId }, select: { code: true } });
+    return c ? `/certificates/${c.code}` : "/certificates";
+  }
   if (payment.subscriptionId) return "/panel/subscription?paid=1";
   if (payment.clinicianPlanId) return "/panel/tests?purchased=1";
   if (payment.testPurchaseId) {

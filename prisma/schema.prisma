@@ -432,6 +432,9 @@ model Payment {
   /// خرید یا تمدید اشتراک متخصص
   subscriptionId String?
   subscription   ClinicianSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  /// پرداخت هزینه‌ی گواهی با آرم انجمن روان‌پزشکی ایران
+  certificateId String?
+  certificate   Certificate? @relation(fields: [certificateId], references: [id], onDelete: SetNull)
   /// مبلغ به تومان
   amount        Int
   /// ZARINPAL | DEV
@@ -706,6 +709,16 @@ model Certificate {
   issuedAt       DateTime   @default(now())
   /// ابطال توسط ادمین
   revokedAt      DateTime?
+  /// درخواست گواهی با آرم انجمن روان‌پزشکی ایران (اختیاری و پولی؛ پس از پرداخت، تأیید مدیر لازم است)
+  associationRequested Boolean @default(false)
+  /// مبلغ پرداخت‌شده/هنگام درخواست (تومان)
+  associationFee Int @default(0)
+  /// NONE | AWAITING_PAYMENT | PENDING_APPROVAL | APPROVED | REJECTED
+  associationStatus String @default("NONE")
+  associationPaidAt DateTime?
+  associationApprovedById String?
+  associationApprovedAt DateTime?
+  associationPayments Payment[]
 }
 
 /// کد تخفیف دوره‌ها

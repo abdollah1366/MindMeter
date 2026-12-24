@@ -6,7 +6,8 @@ import { db } from "@/lib/db";
 import { getCurrentUser, isProfileComplete } from "@/lib/auth/session";
 import { paymentProvider } from "@/lib/zarinpal";
 import { discounted, liveState, normalizeCertificateCode } from "@/lib/academy";
-import { activateEnrollment, activeEnrollment, canManageCourse, checkCoupon, issueCertificate } from "@/lib/academy-server";
+import { audit } from "@/lib/audit";
+import { activateEnrollment, activeEnrollment, associationCertificateFee, canManageCourse, checkCoupon, issueCertificate } from "@/lib/academy-server";
 
 export type EnrollState = { error?: string };
 
@@ -218,6 +219,66 @@ export async function claimCertificate(form: FormData) {
   const cert = await issueCertificate(e.id, null);
   revalidatePath("/my-courses");
   redirect(cert ? `/certificates/${cert.code}` : back);
+}
+
+/**
+ * درخواست گواهی با آرم انجمن روان‌پزشکی ایران.
+ * مخاطب هزینه را می‌پردازد (اعتبار حساب یا درگاه/کارت)؛ سپس درخواست در انتظار تأیید مدیر می‌ماند
+ * و فقط پس از تأیید مدیر، آرم انجمن روی گواهی نمایش داده می‌شود.
+ */
+export async function requestAssociationCertificate(form: FormData) {
+  const certId = String(form.get("certificateId") ?? "");
+  const cert = certId ? await db.certificate.findUnique({ where: { id: certId } }) : null;
+  if (!cert) redirect("/certificates");
+  const back = `/certificates/${cert.code}`;
+  const user = await getCurrentUser();
+  if (!user) redirect(`/login?next=${encodeURIComponent(back)}`);
+  if (cert.userId !== user.id || cert.revokedAt) redirect(back);
+  if (cert.associationStatus === "APPROVED" || cert.associationStatus === "PENDING_APPROVAL") redirect(back);
+
+  const fee = await associationCertificateFee();
+  if (fee > 0) {
+    const current = await db.user.findUnique({ where: { id: user.id }, select: { creditBalance: true } });
+    if (current && current.creditBalance >= fee) {
+      await db.$transaction([
+        db.user.update({ where: { id: user.id }, data: { creditBalance: { decrement: fee } } }),
+        db.creditTransaction.create({
+          data: { userId: user.id, amount: -fee, kind: "SPEND_CERTIFICATE_ASSOCIATION", sourceId: cert.id, note: `گواهی با آرم انجمن روان‌پزشکی ایران - ${cert.courseTitle}` },
+        }),
+        db.certificate.update({
+          where: { id: cert.id },
+          data: { associationRequested: true, associationFee: fee, associationStatus: "PENDING_APPROVAL", associationPaidAt: new Date() },
+        }),
+      ]);
+      await audit(user.id, "certificate.association.request", { targetType: "Certificate", targetId: cert.code, meta: { fee, via: "WALLET" } });
+      revalidatePath(back);
+      redirect(back);
+    }
+    await db.payment.updateMany({ where: { certificateId: cert.id, status: "PENDING" }, data: { status: "FAILED" } });
+    const payment = await db.payment.create({
+      data: {
+        userId: user.id,
+        certificateId: cert.id,
+        amount: fee,
+        provider: "MANUAL",
+        description: `گواهی با آرم انجمن روان‌پزشکی ایران - ${cert.courseTitle}`.slice(0, 250),
+      },
+    });
+    await db.certificate.update({
+      where: { id: cert.id },
+      data: { associationRequested: true, associationFee: fee, associationStatus: "AWAITING_PAYMENT", associationPaidAt: null },
+    });
+    await audit(user.id, "certificate.association.request", { targetType: "Certificate", targetId: cert.code, meta: { fee, via: "PAYMENT", paymentId: payment.id } });
+    redirect(`/pay/${payment.id}`);
+  }
+
+  await db.certificate.update({
+    where: { id: cert.id },
+    data: { associationRequested: true, associationFee: 0, associationStatus: "PENDING_APPROVAL", associationPaidAt: null },
+  });
+  await audit(user.id, "certificate.association.request", { targetType: "Certificate", targetId: cert.code, meta: { fee: 0, via: "FREE_PENDING_APPROVAL" } });
+  revalidatePath(back);
+  redirect(back);
 }
 
 /** استعلام گواهی */

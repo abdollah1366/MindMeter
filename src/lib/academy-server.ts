@@ -66,6 +66,16 @@ export async function progressOf(enrollmentId: string, courseId: string) {
   return { total, done: Math.min(done, total), percent: total ? Math.round((Math.min(done, total) / total) * 100) : 0 };
 }
 
+/** کلید تنظیمات هزینه گواهی با آرم انجمن روان‌پزشکی ایران (تومان) در SiteSetting */
+export const ASSOCIATION_CERT_FEE_SETTING = "associationCertificateFee";
+
+/** هزینه فعلی گواهی با آرم انجمن؛ تنظیم‌نشده یا صفر یعنی بدون پرداخت (فقط با تأیید مدیر) */
+export async function associationCertificateFee(): Promise<number> {
+  const row = await db.siteSetting.findUnique({ where: { key: ASSOCIATION_CERT_FEE_SETTING }, select: { value: true } });
+  const n = Number(row?.value ?? "");
+  return Number.isFinite(n) && n > 0 ? Math.min(Math.floor(n), 100_000_000) : 0;
+}
+
 /** صدور گواهی (اگر قبلاً صادر نشده باشد) */
 export async function issueCertificate(enrollmentId: string, score: number | null) {
   const e = await db.enrollment.findUnique({
