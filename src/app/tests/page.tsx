@@ -20,7 +20,7 @@ export default async function TestsPage({ searchParams }: Props) {
       <h1 className="text-2xl font-extrabold">همه‌ی تست‌ها</h1>
       <p className="mt-2 mb-6 text-slate-500">تست مورد نظرتان را جستجو کنید یا بر اساس دسته‌بندی فیلتر کنید.</p>
       <TestsExplorer tests={tests.map((t) => summarize(t, stats.byTest[t.slug], prices[t.slug]))} categories={categories} initialQuery={q} initialCategory={category} />
-      <ConnersCatalogCards slugs={[...CONNERS_SLUGS]} title="مجموعه آزمون‌های کانرز" />
+      <ConnersCatalogCards slugs={[...CONNERS_SLUGS]} />
       <MchatCatalogCard />
     </>
   );

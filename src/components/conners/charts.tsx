@@ -45,7 +45,7 @@ function shortTitle(title: string): string {
 }
 
 /** دونات کوچک درصد از حداکثر برای یک شاخص */
-export function ScaleDonut({ percent, color, size = 74 }: { percent: number | null; color: string; size?: number }) {
+export function ScaleDonut({ percent, color, size = 98 }: { percent: number | null; color: string; size?: number }) {
   const r = 30;
   const c = 2 * Math.PI * r;
   const pct = percent ?? 0;
@@ -99,7 +99,7 @@ export function RadarChart({ axes, previous }: { axes: RadarAxis[]; previous?: R
 
   return (
     <figure>
-      <svg viewBox="0 0 360 295" className="mx-auto h-auto w-full max-w-[380px]" role="img" aria-label="نمودار راداری نیمرخ شاخص‌ها">
+      <svg viewBox="0 0 360 295" className="mx-auto h-auto w-full max-w-[540px]" role="img" aria-label="نمودار راداری نیمرخ شاخص‌ها">
         {[25, 50, 75, 100].map((ring) => (
           <polygon key={ring} points={axes.map((_, i) => pt(i, ring / 100).join(",")).join(" ")} fill="none" stroke="#e2e8f0" strokeWidth="1" />
         ))}
@@ -134,9 +134,9 @@ export function HorizontalBars({ scores }: { scores: ConnersScaleScore[] }) {
     .map((s) => ({ ...s, pct: rawPercent(s.raw, s.maxRaw) }))
     .sort((a, b) => (b.pct ?? -1) - (a.pct ?? -1));
   return (
-    <ul className="space-y-2">
+    <ul className="space-y-2.5">
       {rows.map((s) => (
-        <li key={s.key} className="text-xs">
+        <li key={s.key} className="text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-bold text-slate-700">{s.title}</span>
             <span className="text-slate-500">
@@ -144,7 +144,7 @@ export function HorizontalBars({ scores }: { scores: ConnersScaleScore[] }) {
               {s.tScore !== null && <span className="ms-1 rounded bg-brand-50 px-1.5 py-0.5 font-extrabold text-brand-700">T={faNum(s.tScore)}</span>}
             </span>
           </div>
-          <div className="mt-1 h-3 overflow-hidden rounded-full bg-slate-100" role="img" aria-label={`${s.title}: ${s.raw !== null ? `${s.raw} از ${s.maxRaw}` : "ناقص"}`}>
+          <div className="mt-1 h-4 overflow-hidden rounded-full bg-slate-100" role="img" aria-label={`${s.title}: ${s.raw !== null ? `${s.raw} از ${s.maxRaw}` : "ناقص"}`}>
             <div
               className="h-full rounded-full"
               style={{ width: `${Math.max(0, Math.min(100, s.pct ?? 0))}%`, backgroundColor: scaleColor(s.key) }}
@@ -252,8 +252,8 @@ export function SlopeChart({ rows }: { rows: ConnersSlopeRow[] }) {
   return (
     <figure>
       <svg viewBox="0 0 410 175" className="h-auto w-full" role="img" aria-label="نمودار شیب تغییر از پیش‌آزمون تا آخرین ارزیابی">
-        <text x={x1} y={16} textAnchor="middle" fontSize="11" fontWeight="700" fill="#475569">پیش‌آزمون</text>
-        <text x={x2} y={16} textAnchor="middle" fontSize="11" fontWeight="700" fill="#475569">آخرین ارزیابی</text>
+        <text x={x1} y={16} textAnchor="middle" fontSize="13" fontWeight="700" fill="#475569">پیش‌آزمون</text>
+        <text x={x2} y={16} textAnchor="middle" fontSize="13" fontWeight="700" fill="#475569">آخرین ارزیابی</text>
         <line x1={x1} x2={x2} y1={150} y2={150} stroke="#e2e8f0" strokeWidth="1" />
         {usable.map((r) => {
           const color = scaleColor(r.key);
@@ -262,9 +262,9 @@ export function SlopeChart({ rows }: { rows: ConnersSlopeRow[] }) {
               <line x1={x1} x2={x2} y1={yFor(r.baseline!)} y2={yFor(r.current!)} stroke={color} strokeWidth="2.5" />
               <circle cx={x1} cy={yFor(r.baseline!)} r="4.5" fill={color} stroke="#fff" strokeWidth="1.5" />
               <circle cx={x2} cy={yFor(r.current!)} r="4.5" fill={color} stroke="#fff" strokeWidth="1.5" />
-              <text x={x1 - 8} y={yFor(r.baseline!) + 4} textAnchor="end" fontSize="10" fontWeight="700" fill={color}>{faNum(r.baseline!)}</text>
-              <text x={x2 + 8} y={yFor(r.current!) + 4} fontSize="10" fontWeight="700" fill={color}>{faNum(r.current!)}</text>
-              <text x={(x1 + x2) / 2} y={Math.min(yFor(r.baseline!), yFor(r.current!)) - 6} textAnchor="middle" fontSize="10" fill="#64748b">
+              <text x={x1 - 8} y={yFor(r.baseline!) + 4} textAnchor="end" fontSize="12" fontWeight="700" fill={color}>{faNum(r.baseline!)}</text>
+              <text x={x2 + 8} y={yFor(r.current!) + 4} fontSize="12" fontWeight="700" fill={color}>{faNum(r.current!)}</text>
+              <text x={(x1 + x2) / 2} y={Math.min(yFor(r.baseline!), yFor(r.current!)) - 6} textAnchor="middle" fontSize="12" fill="#64748b">
                 {shortTitle(r.title)}
               </text>
             </g>
@@ -289,7 +289,7 @@ export function ResponseDonut({ distribution }: { distribution: { value: number;
   let offset = 0;
   return (
     <div className="flex flex-wrap items-center gap-4">
-      <svg width="130" height="130" viewBox="0 0 120 120" role="img" aria-label="توزیع فراوانی پاسخ‌ها">
+      <svg width="172" height="172" viewBox="0 0 120 120" role="img" aria-label="توزیع فراوانی پاسخ‌ها">
         <circle cx="60" cy="60" r={r} fill="none" stroke="#e2e8f0" strokeWidth="16" />
         {distribution.map((d) => {
           const seg = (d.count / total) * c;

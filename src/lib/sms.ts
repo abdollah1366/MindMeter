@@ -67,7 +67,8 @@ export async function sendTextSms(phone: string, message: string, { sensitive = 
     await assertKavenegar(res, "sms/send");
     return true;
   } catch (e) {
-    console.error(sensitive ? "Kavenegar SMS delivery failed" : e);
+    // خطای کاوه‌نگار فقط کد وضعیت و پیام سرویس را دارد (بدون شماره و متن پیامک) و برای تشخیص علت نگه داشته می‌شود
+    console.error("Kavenegar SMS delivery failed:", e instanceof Error ? e.message : e);
     return false;
   }
 }

@@ -281,6 +281,7 @@ export default function ConnersReportView({ data }: { data: ConnersReportData })
                     <th className="p-2 text-start">نمره خام</th>
                     {specialist && <th className="p-2 text-start">پاسخ‌داده / کل گویه</th>}
                     <th className="p-2 text-start">درصد از حداکثر</th>
+                    <th className="p-2 text-start">میانگین گویه (۰ تا ۳)</th>
                     {specialist && <th className="p-2 text-start">نمره T</th>}
                     {specialist && <th className="p-2 text-start">صدک</th>}
                     <th className="p-2 text-start">طبقه</th>
@@ -299,6 +300,7 @@ export default function ConnersReportView({ data }: { data: ConnersReportData })
                         <td className="p-2 text-slate-700">{s.raw !== null ? `${faNum(s.raw)} از ${faNum(s.maxRaw)}` : "ناقص"}</td>
                         {specialist && <td className="p-2 text-slate-600">{faNum(s.answeredCount)} از {faNum(s.totalItems)}</td>}
                         <td className="p-2 text-slate-700">{pct !== null ? `${faNum(pct)}٪` : "—"}</td>
+                        <td className="p-2 font-bold text-slate-700">{s.raw !== null && s.answeredCount > 0 ? faNum(Math.round((s.raw / s.answeredCount) * 100) / 100) : "—"}</td>
                         {specialist && <td className="p-2 font-extrabold text-brand-700">{s.tScore !== null ? faNum(s.tScore) : "—"}</td>}
                         {specialist && <td className="p-2 text-slate-700">{s.percentile !== null ? `${faNum(s.percentile)}٪` : "—"}</td>}
                         <td className="p-2">{s.bandLabel ? <span className="rounded-full bg-surface px-2 py-0.5 text-[10px] font-bold text-slate-700">{s.bandLabel}</span> : "—"}</td>
@@ -310,7 +312,8 @@ export default function ConnersReportView({ data }: { data: ConnersReportData })
               </table>
             </div>
             <p className="mt-2 text-[11px] leading-6 text-slate-500">
-              درصد از حداکثر صرفاً نسبت نمره خام است و صدک یا احتمال ابتلا محسوب نمی‌شود.
+              درصد از حداکثر صرفاً نسبت نمره خام است و صدک یا احتمال ابتلا محسوب نمی‌شود. «میانگین گویه» (نمره خام تقسیم بر تعداد گویه‌های
+              پاسخ‌داده‌شده، دامنه ۰ تا ۳) برای مقایسه حیطه‌ها با یکدیگر مناسب‌تر است؛ نزدیک ۰ یعنی رفتار به هیچ وجه دیده نشده و نزدیک ۳ یعنی زیاد دیده شده است.
             </p>
           </section>
           <section className={CARD} aria-label="نمودار میله‌ای افقی">

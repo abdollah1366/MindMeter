@@ -32,7 +32,8 @@ export async function invitePatient(_: LinkFormState, form: FormData): Promise<L
   if (!phone) return { error: "شماره موبایل معتبر وارد کنید." };
   const secret = process.env.AUTH_SECRET;
   if (!secret || secret.length < 16) return { error: "ارسال دعوت پیامکی در دسترس نیست." };
-  if (!process.env.KAVENEGAR_API_KEY || !process.env.KAVENEGAR_SENDER || !process.env.KAVENEGAR_OTP_TEMPLATE) {
+  // پیامک متنی فقط به کلید کاوه‌نگار نیاز دارد؛ SENDER اختیاری است (نبود آن یعنی شماره پیش‌فرض حساب) و قالب OTP فقط برای کد ورود است.
+  if (!process.env.KAVENEGAR_API_KEY) {
     return { error: "ارسال دعوت پیامکی در دسترس نیست." };
   }
 

@@ -111,22 +111,6 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* مجموعه کانرز */}
-      <section className="rounded-3xl border border-brand-200 bg-gradient-to-l from-brand-50 to-calm-50 p-6 sm:p-8">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className="text-xs font-bold text-accent-600">مجموعه جدید</p>
-            <h2 className="mt-1 text-xl font-extrabold">مجموعه آزمون‌های کانرز</h2>
-            <p className="mt-2 max-w-2xl text-sm leading-7 text-slate-600">
-              فرم‌های والدین، معلمان و بزرگسالان برای ارزیابی نشانه‌های نقص توجه و بیش‌فعالی؛ با مقایسه گزارش خانه و مدرسه و پیگیری روند درمان.
-            </p>
-          </div>
-          <Link href="/conners" className="rounded-xl bg-brand-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-brand-700">
-            مشاهده مجموعه کانرز
-          </Link>
-        </div>
-      </section>
-
       {/* تست‌های پرطرفدار */}
       <section>
         <div className="flex items-end justify-between">

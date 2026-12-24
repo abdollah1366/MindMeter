@@ -34,12 +34,12 @@ export default function ConnersLongitudinalChart({
       </p>
     );
   }
-  const width = Math.max(360, usable.length * 110);
-  const height = 180;
+  const width = Math.max(420, usable.length * 140);
+  const height = 232;
   const isT = metric === "T";
   const yFor = isT
-    ? (t: number) => 140 - ((Math.max(20, Math.min(100, t)) - 20) / 80) * 120
-    : (pct: number) => 140 - (Math.max(0, Math.min(100, pct)) / 100) * 120;
+    ? (t: number) => 192 - ((Math.max(20, Math.min(100, t)) - 20) / 80) * 168
+    : (pct: number) => 192 - (Math.max(0, Math.min(100, pct)) / 100) * 168;
   const xFor = (i: number) => (usable.length === 1 ? width / 2 : 40 + (i * (width - 80)) / (usable.length - 1));
   const guides = isT ? [50, 60, 70] : [25, 50, 75];
 
@@ -62,7 +62,7 @@ export default function ConnersLongitudinalChart({
         {guides.map((g) => (
           <g key={g}>
             <line x1={30} x2={width - 10} y1={yFor(g)} y2={yFor(g)} stroke={g === (isT ? 50 : 50) ? "#cbd5e1" : "#fda4af"} strokeDasharray="4 3" strokeWidth="1" />
-            <text x={width - 12} y={yFor(g) - 3} textAnchor="end" fontSize="9" fill="#94a3b8">{isT ? `T=${faNum(g)}` : `${faNum(g)}٪`}</text>
+            <text x={width - 12} y={yFor(g) - 3} textAnchor="end" fontSize="11" fill="#94a3b8">{isT ? `T=${faNum(g)}` : `${faNum(g)}٪`}</text>
           </g>
         ))}
         <line x1={30} x2={width - 10} y1={yFor(isT ? 20 : 0)} y2={yFor(isT ? 20 : 0)} stroke="#e2e8f0" strokeWidth="1" />
@@ -80,7 +80,7 @@ export default function ConnersLongitudinalChart({
             {s.pts.map((p) => (
               <g key={`${s.key}-${p.i}`}>
                 <circle cx={xFor(p.i)} cy={yFor(p.v)} r="4" fill={s.color} stroke="#fff" strokeWidth="1.5" />
-                <text x={xFor(p.i)} y={yFor(p.v) - 8} textAnchor="middle" fontSize="10" fontWeight="700" fill={s.color}>
+                <text x={xFor(p.i)} y={yFor(p.v) - 8} textAnchor="middle" fontSize="12" fontWeight="700" fill={s.color}>
                   {isT ? faNum(p.v) : `${faNum(p.v)}٪`}
                 </text>
               </g>
@@ -88,7 +88,7 @@ export default function ConnersLongitudinalChart({
           </g>
         ))}
         {usable.map((p, i) => (
-          <text key={p.resultId} x={xFor(i)} y={height + 14} textAnchor="middle" fontSize="9" fill="#64748b">
+          <text key={p.resultId} x={xFor(i)} y={height + 16} textAnchor="middle" fontSize="11" fill="#64748b">
             {faDate(p.completedAt)}
           </text>
         ))}

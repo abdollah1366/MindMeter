@@ -41,12 +41,12 @@ export function ItemHeatmap({
             onClick={() => setSelectedId(item.itemId)}
             aria-pressed={selectedId === item.itemId}
             title={`گویه ${item.itemId} — امتیاز ${item.score}`}
-            className={`flex h-11 w-11 flex-col items-center justify-center rounded-lg text-[11px] font-extrabold leading-4 transition hover:ring-2 hover:ring-brand-400 ${scoreBg(item.score)} ${
+            className={`flex h-14 w-14 flex-col items-center justify-center rounded-lg text-sm font-extrabold leading-5 transition hover:ring-2 hover:ring-brand-400 ${scoreBg(item.score)} ${
               selectedId === item.itemId ? "ring-2 ring-slate-800" : ""
             }`}
           >
             <span>{faNum(item.itemId)}</span>
-            <span className="text-[10px] opacity-80">{faNum(item.score)}</span>
+            <span className="text-xs opacity-80">{faNum(item.score)}</span>
           </button>
         ))}
       </div>
@@ -122,7 +122,7 @@ export function LongitudinalHeatmap({
                   <td key={s.resultId} className="p-0.5">
                     <div
                       title={`گویه ${item.itemId} — ${s.label}: امتیاز ${score ?? "—"}`}
-                      className={`flex h-8 min-w-9 items-center justify-center rounded-md text-[11px] font-extrabold ${typeof score === "number" ? scoreBg(score) : "bg-slate-100 text-slate-400"}`}
+                      className={`flex h-10 min-w-11 items-center justify-center rounded-md text-xs font-extrabold ${typeof score === "number" ? scoreBg(score) : "bg-slate-100 text-slate-400"}`}
                     >
                       {typeof score === "number" ? faNum(score) : "—"}
                     </div>

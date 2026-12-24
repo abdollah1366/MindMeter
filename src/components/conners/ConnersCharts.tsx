@@ -42,12 +42,12 @@ export default function ConnersCharts({ scores }: { scores: ConnersScaleScore[] 
         <div className="grid gap-6 lg:grid-cols-2">
           <figure>
             <figcaption className="text-xs font-extrabold text-slate-700">درصد از حداکثر نمره خام هر شاخص</figcaption>
-            <div className="mt-3 flex h-44 items-end gap-2 border-b border-slate-200 pb-0" role="img" aria-label="نمودار میله‌ای درصد از حداکثر نمره خام شاخص‌ها">
+            <div className="mt-3 flex h-60 items-end gap-2 border-b border-slate-200 pb-0" role="img" aria-label="نمودار میله‌ای درصد از حداکثر نمره خام شاخص‌ها">
               {scores.map((s) => {
                 const pct = rawPercent(s.raw, s.maxRaw);
                 return (
                   <div key={s.key} className="flex min-w-0 flex-1 flex-col items-center justify-end">
-                    <span className="mb-1 text-[11px] font-extrabold text-slate-700">{pct !== null ? `${faNum(pct)}٪` : "—"}</span>
+                    <span className="mb-1 text-xs font-extrabold text-slate-700">{pct !== null ? `${faNum(pct)}٪` : "—"}</span>
                     <div
                       className="w-full max-w-14 rounded-t"
                       style={{ height: pct !== null ? `${Math.max(4, Math.min(100, pct))}%` : 4, backgroundColor: scaleColor(s.key), opacity: pct !== null ? 1 : 0.25 }}
@@ -110,10 +110,10 @@ export default function ConnersCharts({ scores }: { scores: ConnersScaleScore[] 
     <div className="grid gap-6 lg:grid-cols-2">
       <figure>
         <figcaption className="text-xs font-extrabold text-slate-700">نمودار میله‌ای نمرات T</figcaption>
-        <div className="mt-3 flex h-44 items-end gap-2 border-b border-slate-200 pb-0" role="img" aria-label="نمودار میله‌ای نمرات T شاخص‌ها">
+        <div className="mt-3 flex h-60 items-end gap-2 border-b border-slate-200 pb-0" role="img" aria-label="نمودار میله‌ای نمرات T شاخص‌ها">
           {withT.map((s) => (
             <div key={s.key} className="flex min-w-0 flex-1 flex-col items-center justify-end">
-              <span className="mb-1 text-[11px] font-extrabold text-slate-700">{faNum(s.tScore!)}</span>
+              <span className="mb-1 text-xs font-extrabold text-slate-700">{faNum(s.tScore!)}</span>
               <div
                 className={`w-full max-w-14 rounded-t ${BAND_COLOR[s.bandKey ?? ""] ?? "bg-brand-500"}`}
                 style={{ height: `${heightPct(s.tScore!)}%`, minHeight: 6 }}

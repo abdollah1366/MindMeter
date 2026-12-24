@@ -63,7 +63,7 @@ export default async function CategoryPage({ params }: Props) {
           تست‌های این دسته به‌زودی اضافه می‌شوند.
         </p>
       )}
-      {connersSlugs.length > 0 && <ConnersCatalogCards slugs={connersSlugs} title="مجموعه آزمون‌های کانرز" />}
+      {connersSlugs.length > 0 && <ConnersCatalogCards slugs={connersSlugs} />}
       {showMchat && <MchatCatalogCard />}
     </>
   );
