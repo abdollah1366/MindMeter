@@ -5,7 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { hasAccess, requireClinician } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
-import { displayName } from "@/lib/clinicians";
+import { displayName, clinicianFullName } from "@/lib/clinicians";
 import { ageFrom, formatJalali } from "@/lib/jalali";
 import { levelStyle } from "@/lib/levels";
 import { toPersianDigits, type Answers } from "@/lib/scoring";
@@ -262,7 +262,7 @@ export default async function PatientPage({ params }: { params: Promise<{ id: st
               <select name="toClinicianId" className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
                 {colleagues.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.title} {displayName(c.user)} ({CLINICIAN_KIND[c.kind]} · {c.specialty})
+                    {clinicianFullName(c, c.user)} ({CLINICIAN_KIND[c.kind]} · {c.specialty})
                   </option>
                 ))}
               </select>

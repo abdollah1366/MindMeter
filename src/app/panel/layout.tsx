@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { requireClinician } from "@/lib/auth/guards";
 import { getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { displayName } from "@/lib/clinicians";
+import { displayName, clinicianFullName } from "@/lib/clinicians";
 import { subscriptionState } from "@/lib/subscriptions";
 import { toPersianDigits } from "@/lib/scoring";
 
@@ -32,7 +32,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
         <div>
           <p className="text-xs text-slate-500">پنل متخصص</p>
           <p className="text-lg font-extrabold">
-            {profile.title} {displayName(user)}
+            {clinicianFullName(profile, user)}
           </p>
           <p className="mt-0.5 text-xs">
             {sub.active ? (

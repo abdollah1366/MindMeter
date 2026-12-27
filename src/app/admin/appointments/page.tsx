@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { requireAdminModule } from "@/lib/auth/guards";
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { displayName } from "@/lib/clinicians";
+import { displayName, clinicianFullName } from "@/lib/clinicians";
 import { APPOINTMENT_STATUS, releaseStaleHolds } from "@/lib/scheduling";
 import { formatTehran, formatToman } from "@/lib/tehran-time";
 import { toPersianDigits } from "@/lib/scoring";
@@ -82,7 +82,7 @@ export default async function AdminAppointments({ searchParams }: { searchParams
               <tr key={a.id} className="border-t border-slate-100">
                 <td className="p-3">{formatTehran(a.startsAt, { dateStyle: "medium", timeStyle: "short" })}</td>
                 <td className="p-3">{displayName(a.patient)}</td>
-                <td className="p-3">{a.clinician.title} {displayName(a.clinician.user)}</td>
+                <td className="p-3">{clinicianFullName(a.clinician, a.clinician.user)}</td>
                 <td className="p-3">{formatToman(a.price)}</td>
                 <td className="p-3">
                   <span className={`rounded-full px-2 py-0.5 text-xs ${APPOINTMENT_STATUS[a.status].style}`}>{APPOINTMENT_STATUS[a.status].label}</span>

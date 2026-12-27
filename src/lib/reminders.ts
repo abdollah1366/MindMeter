@@ -2,7 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { notify } from "@/lib/notify";
 import { formatTehran } from "@/lib/tehran-time";
-import { displayName } from "@/lib/clinicians";
+import { displayName, clinicianFullName } from "@/lib/clinicians";
 import { autoCompleteVisits } from "@/lib/wallet";
 
 const MIN = 60_000;
@@ -44,7 +44,7 @@ export async function runReminders(now = new Date()) {
       if (await claim(`APPT_${w.suffix}`, a.id, a.patientId)) {
         await notify(a.patientId, {
           title: w.suffix === "1H" ? "ویزیت آنلاین شما به‌زودی شروع می‌شود" : "یادآوری ویزیت آنلاین",
-          body: `جلسه با ${a.clinician.title} ${displayName(a.clinician.user)} - ${when}`,
+          body: `جلسه با ${clinicianFullName(a.clinician, a.clinician.user)} - ${when}`,
           url,
           sms: true,
         });

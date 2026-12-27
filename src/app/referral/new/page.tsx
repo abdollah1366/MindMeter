@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
-import { CLINICIAN_KIND, displayName } from "@/lib/clinicians";
+import { CLINICIAN_KIND, displayName, clinicianFullName } from "@/lib/clinicians";
 import { getTest } from "@/data/tests";
 import { formatToman } from "@/lib/tehran-time";
 import ReferralForm from "@/components/ReferralForm";
@@ -76,7 +76,7 @@ export default async function NewReferralPage({ searchParams }: Props) {
               className="block rounded-2xl border border-slate-200 bg-white p-4 hover:border-brand-300"
             >
               <p className="font-bold">
-                {c.title} {displayName(c.user)}
+                {clinicianFullName(c, c.user)}
               </p>
               <p className="mt-1 text-xs text-slate-500">
                 {CLINICIAN_KIND[c.kind]} · {c.specialty}

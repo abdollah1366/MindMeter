@@ -19,7 +19,7 @@ import PrintButton from "@/components/PrintButton";
 import { getCurrentUser, isProfileComplete } from "@/lib/auth/session";
 import { hasAccess } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
-import { displayName } from "@/lib/clinicians";
+import { displayName, clinicianFullName } from "@/lib/clinicians";
 import { saveResultInterpretation, removeResultInterpretation } from "@/server/clinician-tests";
 import { getTest } from "@/data/tests";
 import { ageFrom, formatJalali } from "@/lib/jalali";
@@ -169,7 +169,7 @@ export default async function ReportPage({ params }: Props) {
             <div className="rounded-2xl border border-calm-100 bg-calm-50/60 p-4 text-sm leading-8">
               <p className="whitespace-pre-line">{interpretation.body}</p>
               <p className="mt-3 text-xs text-slate-500">
-                — {interpretation.clinician.title} {displayName(interpretation.clinician.user)}
+                — {clinicianFullName(interpretation.clinician, interpretation.clinician.user)}
                 {interpretation.clinician.licenseNumber
                   ? ` · شماره‌ی نظام ${toPersianDigits(interpretation.clinician.licenseNumber)}`
                   : ""}
@@ -265,7 +265,7 @@ export default async function ReportPage({ params }: Props) {
           <div className="mt-6 grid grid-cols-2 gap-6 text-center text-slate-500">
             <div className="border-t border-dashed border-slate-300 pt-2">
               {interpretation
-                ? `${interpretation.clinician.title} ${displayName(interpretation.clinician.user)}`
+                ? `${clinicianFullName(interpretation.clinician, interpretation.clinician.user)}`
                 : "مهر و امضای متخصص"}
             </div>
             <div className="border-t border-dashed border-slate-300 pt-2">

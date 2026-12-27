@@ -37,6 +37,7 @@ import {
   parseConnersDate,
   type ConnersDemographicsInput,
 } from "@/lib/conners/conners.server";
+import { clinicianFullName } from "@/lib/clinicians";
 import { buildDeterministicInterpretation } from "@/lib/conners/interpretation";
 import { mchatAgeMonths } from "@/lib/mchat/scoring";
 import { buildConnersLongitudinal } from "@/lib/conners/longitudinal";
@@ -166,8 +167,7 @@ async function sendConnersLinkSms(args: {
     where: { userId: args.clinicianUserId },
     select: { title: true, user: { select: { firstName: true, lastName: true } } },
   });
-  const doctorName =
-    `${clinician?.title ?? ""} ${clinician?.user.firstName ?? ""} ${clinician?.user.lastName ?? ""}`.trim() || "پزشک شما";
+  const doctorName = (clinician ? clinicianFullName(clinician, clinician.user) : "") || "پزشک شما";
   const sent = await sendTestLinkSms(phone, {
     title,
     doctorName,

@@ -3,7 +3,7 @@ import { requireAdminModule } from "@/lib/auth/guards";
 import Link from "next/link";
 import PlanForm from "@/components/subscription/PlanForm";
 import { db } from "@/lib/db";
-import { displayName } from "@/lib/clinicians";
+import { displayName, clinicianFullName } from "@/lib/clinicians";
 import { formatJalali } from "@/lib/jalali";
 import { toPersianDigits } from "@/lib/scoring";
 import { ensurePlans } from "@/lib/subscriptions";
@@ -120,7 +120,7 @@ export default async function AdminSubscriptions({ searchParams }: Props) {
                         <tr key={s.id} className="border-b border-slate-100">
                           <td className="py-2">
                             <Link href={`/clinicians/${s.clinicianId}`} target="_blank" className="font-medium text-brand-700 hover:underline">
-                              {s.clinician.title} {displayName(s.clinician.user)}
+                              {clinicianFullName(s.clinician, s.clinician.user)}
                             </Link>
                           </td>
                           <td className="py-2 text-slate-600">
@@ -168,7 +168,7 @@ export default async function AdminSubscriptions({ searchParams }: Props) {
                   <option value="">انتخاب کنید…</option>
                   {clinicians.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.title} {displayName(c.user)}
+                      {clinicianFullName(c, c.user)}
                     </option>
                   ))}
                 </select>

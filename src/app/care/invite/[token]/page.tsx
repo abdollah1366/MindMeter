@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { getCurrentUser } from "@/lib/auth/session";
 import { findInvitation } from "@/lib/clinician-links";
-import { displayName } from "@/lib/clinicians";
+import { displayName, clinicianFullName } from "@/lib/clinicians";
 import { workflowTokenHash } from "@/lib/workflow-token";
 import { InvitationConsentForm } from "@/components/ClinicianLinkForms";
 
@@ -32,7 +32,7 @@ export default async function InvitationPage({ params }: { params: Promise<{ tok
     <section className="mx-auto max-w-xl rounded-2xl bg-white p-6">
       <h1 className="text-xl font-extrabold">دعوت به اشتراک پرونده</h1>
       <p className="mt-3 text-sm leading-7">
-        {invitation.clinician.title} {displayName(invitation.clinician.user)} درخواست دسترسی به پروندهٔ شما را دارد.
+        {clinicianFullName(invitation.clinician, invitation.clinician.user)} درخواست دسترسی به پروندهٔ شما را دارد.
         اگر مایل به اشتراک پرونده نیستید، می‌توانید این صفحه را ببندید.
       </p>
       <InvitationConsentForm token={token} />

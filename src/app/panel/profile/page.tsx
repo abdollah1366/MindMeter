@@ -4,7 +4,7 @@ import Avatar from "@/components/Avatar";
 import ClinicianFiles from "@/components/ClinicianFiles";
 import { requireClinician } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
-import { CLINICIAN_KIND, CLINICIAN_STATUS, displayName } from "@/lib/clinicians";
+import { CLINICIAN_KIND, CLINICIAN_STATUS, displayName, clinicianFullName } from "@/lib/clinicians";
 import { ageFrom, formatJalali } from "@/lib/jalali";
 import { toPersianDigits } from "@/lib/scoring";
 import { getTest } from "@/data/tests";
@@ -48,7 +48,7 @@ export default async function PanelProfilePage() {
           <Avatar avatarId={profile.avatarId} name={user.firstName} size={76} />
           <div className="min-w-0">
             <p className="text-lg font-extrabold">
-              {profile.title} {displayName(user)}
+              {clinicianFullName(profile, user)}
             </p>
             <p className="mt-0.5 text-sm text-slate-500">
               {CLINICIAN_KIND[profile.kind] ?? profile.kind} · {profile.specialty}

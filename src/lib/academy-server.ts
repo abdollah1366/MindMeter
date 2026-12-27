@@ -2,7 +2,7 @@ import "server-only";
 import { randomInt } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { displayName } from "@/lib/clinicians";
+import { displayName, clinicianFullName } from "@/lib/clinicians";
 import { makeCertificateCode } from "@/lib/academy";
 import { notifyLater } from "@/lib/notify";
 import { creditCourse } from "@/lib/wallet";
@@ -11,7 +11,7 @@ type MaybeUser = { id: string; role: string } | null;
 
 /** نام مدرس برای نمایش */
 export function instructorLabel(course: { instructor: { title: string; user: { firstName: string | null; lastName: string | null } } | null }) {
-  return course.instructor ? `${course.instructor.title} ${displayName(course.instructor.user)}` : "تیم آموزشی مایندمتر";
+  return course.instructor ? `${clinicianFullName(course.instructor, course.instructor.user)}` : "تیم آموزشی مایندمتر";
 }
 
 /** ادمین (کامل یا دارای ماژول آکادمی)، منشیِ دارای ماژول آکادمی، یا مدرس همین دوره */

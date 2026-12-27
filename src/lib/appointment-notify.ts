@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { notifyLater } from "@/lib/notify";
-import { displayName } from "@/lib/clinicians";
+import { displayName, clinicianFullName } from "@/lib/clinicians";
 import { formatTehran } from "@/lib/tehran-time";
 
 /** اطلاع تأیید نوبت به بیمار و متخصص */
@@ -11,7 +11,7 @@ export async function notifyAppointmentConfirmed(id: string) {
   const when = formatTehran(a.startsAt);
   notifyLater(a.patientId, {
     title: "نوبت شما قطعی شد",
-    body: `ویزیت آنلاین با ${a.clinician.title} ${displayName(a.clinician.user)} - ${when}`,
+    body: `ویزیت آنلاین با ${clinicianFullName(a.clinician, a.clinician.user)} - ${when}`,
     url: "/appointments",
     sms: true,
   });

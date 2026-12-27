@@ -6,6 +6,7 @@ import { asRangePercent, comparableScale, parseTrendScales } from "../src/lib/re
 import { workflowToken, workflowTokenHash } from "../src/lib/workflow-token";
 import { matchesSearch, normalizeSearchText } from "../src/lib/search-text";
 import { formatJalaliInput, jalaliMonthLength, parseDateInputValue } from "../src/lib/jalali";
+import { clinicianFullName } from "../src/lib/clinicians";
 
 test("workflow links use opaque tokens and reject invalid token formats", () => {
   const { token, tokenHash } = workflowToken();
@@ -41,6 +42,15 @@ test("jalali date helpers parse ISO and Jalali inputs consistently", () => {
   assert.equal(formatJalaliInput("2026-11-11"), "1405/08/20");
   assert.equal(formatJalaliInput("2026-11-10"), "1405/08/19");
   assert.equal(formatJalaliInput("2024-03-20"), "1403/01/01");
+});
+
+test("clinician full name never duplicates the doctor name", () => {
+  const user = { firstName: "علی", lastName: "رضایی" };
+  assert.equal(clinicianFullName({ title: "دکتر" }, user), "دکتر علی رضایی");
+  assert.equal(clinicianFullName({ title: "دکتر علی رضایی" }, user), "دکتر علی رضایی");
+  assert.equal(clinicianFullName({ title: "دکتر" }, { firstName: "دکتر علی", lastName: "رضایی" }), "دکتر علی رضایی");
+  assert.equal(clinicianFullName({ title: "" }, user), "علی رضایی");
+  assert.equal(clinicianFullName({ title: "کارشناس ارشد روانشناسی بالینی" }, user), "کارشناس ارشد روانشناسی بالینی علی رضایی");
 });
 
 test("trend comparisons use the same subscale and scoring range", () => {

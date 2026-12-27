@@ -12,7 +12,7 @@ import { levelStyle } from "@/lib/levels";
 import type { ScaleScore } from "@/lib/types";
 import { logout } from "@/server/auth";
 import { revokeAccess } from "@/server/clinician";
-import { displayName } from "@/lib/clinicians";
+import { displayName, clinicianFullName } from "@/lib/clinicians";
 import { AUDIT_LABEL } from "@/lib/audit";
 import { formatTehran } from "@/lib/tehran-time";
 
@@ -136,7 +136,7 @@ export default async function MyResultsPage() {
             {grants.map((g) => (
               <li key={g.id} className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4">
                 <Link href={`/clinicians/${g.clinicianId}`} className="font-medium hover:text-brand-600">
-                  {g.clinician.title} {displayName(g.clinician.user)} <span className="text-xs text-slate-400">· {g.clinician.specialty}</span>
+                  {clinicianFullName(g.clinician, g.clinician.user)} <span className="text-xs text-slate-400">· {g.clinician.specialty}</span>
                 </Link>
                 <form action={revokeAccess}>
                   <input type="hidden" name="clinicianId" value={g.clinicianId} />

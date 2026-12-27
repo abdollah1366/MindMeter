@@ -86,7 +86,7 @@ export default function Header({
   }, [accountOpen]);
 
   return (
-    <header className="no-print sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur">
+    <header className="no-print sticky top-0 z-20 border-b border-slate-200 bg-white/95 lg:backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
         <Link href="/" className="flex shrink-0 items-center gap-2 text-xl font-extrabold text-brand-600">
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-brand-600 via-calm-700 to-accent-600 text-base text-white">
@@ -122,7 +122,8 @@ export default function Header({
                   role="menu"
                   // هر کلیک روی گزینه‌ها (حتی اگر مسیر عوض نشود) منو را می‌بندد.
                   onClickCapture={(event) => {
-                    if ((event.target as HTMLElement).closest("a,button")) setAccountOpen(false);
+                    // فقط لینک‌ها منو را می‌بندند؛ بستن منو روی دکمه‌ی خروج فرم را قبل از ثبت حذف می‌کند
+                    if ((event.target as HTMLElement).closest("a")) setAccountOpen(false);
                   }}
                   className="absolute end-0 z-30 mt-2 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg"
                 >
@@ -147,7 +148,6 @@ export default function Header({
                   <form action={logout}>
                     <button
                       type="submit"
-                      onClick={closeAccount}
                       className="block w-full px-4 py-2 text-start text-sm text-rose-600 hover:bg-rose-50"
                     >
                       خروج از حساب

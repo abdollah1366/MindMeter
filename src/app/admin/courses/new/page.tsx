@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { requireAdminModule } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
-import { displayName } from "@/lib/clinicians";
+import { displayName, clinicianFullName } from "@/lib/clinicians";
 import StateForm from "@/components/academy/StateForm";
 import CourseFields, { emptyCourse } from "@/components/academy/CourseFields";
 import { saveCourse } from "@/server/academy-admin";
@@ -12,7 +12,7 @@ export default async function NewCourse() {
   await requireAdminModule("courses");
   const instructors = (await db.clinicianProfile.findMany({ where: { status: "APPROVED" }, include: { user: true } })).map((p) => ({
     id: p.id,
-    label: `${p.title} ${displayName(p.user)}`,
+    label: `${clinicianFullName(p, p.user)}`,
   }));
   return (
     <>

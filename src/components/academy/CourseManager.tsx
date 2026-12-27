@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { displayName } from "@/lib/clinicians";
+import { displayName, clinicianFullName } from "@/lib/clinicians";
 import { LESSON_KIND, formatMinutes } from "@/lib/academy";
 import { formatTehran, formatToman } from "@/lib/tehran-time";
 import { formatJalali } from "@/lib/jalali";
@@ -41,7 +41,7 @@ export default async function CourseManager({ courseId, isAdmin, error }: { cour
   });
   if (!course) return <p>دوره پیدا نشد.</p>;
   const instructors = isAdmin
-    ? (await db.clinicianProfile.findMany({ where: { status: "APPROVED" }, include: { user: true } })).map((p) => ({ id: p.id, label: `${p.title} ${displayName(p.user)}` }))
+    ? (await db.clinicianProfile.findMany({ where: { status: "APPROVED" }, include: { user: true } })).map((p) => ({ id: p.id, label: `${clinicianFullName(p, p.user)}` }))
     : [];
   const assocFeeRow = isAdmin
     ? await db.siteSetting.findUnique({ where: { key: ASSOCIATION_CERT_FEE_SETTING }, select: { value: true } })

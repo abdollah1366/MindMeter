@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
-import { CLINICIAN_KIND, displayName } from "@/lib/clinicians";
+import { CLINICIAN_KIND, displayName, clinicianFullName } from "@/lib/clinicians";
 import { toPersianDigits } from "@/lib/scoring";
 import { grantAccess, revokeAccess } from "@/server/clinician";
 import { bookAppointment } from "@/server/booking";
@@ -52,7 +52,7 @@ export default async function ClinicianPage({ params, searchParams }: Props) {
           <Avatar avatarId={c.avatarId} name={c.user.firstName} size={72} />
           <div>
             <h1 className="text-2xl font-extrabold">
-              {c.title} {displayName(c.user)}
+              {clinicianFullName(c, c.user)}
             </h1>
             <p className="text-slate-500">
               {CLINICIAN_KIND[c.kind]} · {c.specialty}

@@ -11,6 +11,7 @@ import { absoluteUrl } from "@/lib/site";
 import { sendOtpSms, sendTestLinkSms, sendTextSms } from "@/lib/sms";
 import { workflowToken } from "@/lib/workflow-token";
 import { findInvitation, findRemoteRun } from "@/lib/clinician-links";
+import { clinicianFullName } from "@/lib/clinicians";
 import { activeRunGrant, completeClinicianRun, isRemoteTest } from "@/lib/clinician-run";
 import { getVisibleTest } from "@/lib/tests-service";
 import { planUsable } from "@/lib/clinician-plans";
@@ -168,7 +169,7 @@ export async function createRemoteTest(_: LinkFormState, form: FormData): Promis
   revalidatePath(`/panel/patients/${patientId}`);
   const url = absoluteUrl(`/care/test/${token}`);
   if (sendSms) {
-    const doctorName = `${profile.title} ${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() || "پزشک شما";
+    const doctorName = clinicianFullName(profile, user) || "پزشک شما";
     const sent = created.phone && await sendTestLinkSms(created.phone, {
       title: test.title,
       doctorName,

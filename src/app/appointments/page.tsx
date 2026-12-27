@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
-import { displayName, CLINICIAN_KIND } from "@/lib/clinicians";
+import { displayName, clinicianFullName, CLINICIAN_KIND } from "@/lib/clinicians";
 import { APPOINTMENT_STATUS, REFERRAL_STATUS, canJoin, releaseStaleHolds, visitWindow } from "@/lib/scheduling";
 import { formatTehran, formatToman } from "@/lib/tehran-time";
 import { cancelAppointment } from "@/server/booking";
@@ -74,7 +74,7 @@ export default async function AppointmentsPage({ searchParams }: Props) {
               <div key={a.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5">
                 <div>
                   <p className="font-bold">
-                    {a.clinician.title} {displayName(a.clinician.user)}
+                    {clinicianFullName(a.clinician, a.clinician.user)}
                     <span className={`ms-2 rounded-full px-2 py-0.5 text-xs font-normal ${st.style}`}>{st.label}</span>
                   </p>
                   <p className="mt-1 text-sm text-slate-500">
@@ -128,7 +128,7 @@ export default async function AppointmentsPage({ searchParams }: Props) {
                 <p className="mt-2 text-sm leading-7 text-slate-700">{r.reason}</p>
                 {r.toClinician && (
                   <p className="mt-2 text-sm">
-                    متخصص: <Link href={`/clinicians/${r.toClinician.id}`} className="font-medium text-brand-700">{r.toClinician.title} {displayName(r.toClinician.user)}</Link>
+                    متخصص: <Link href={`/clinicians/${r.toClinician.id}`} className="font-medium text-brand-700">{clinicianFullName(r.toClinician, r.toClinician.user)}</Link>
                   </p>
                 )}
                 {r.responseNote && <p className="mt-2 rounded-xl bg-surface p-3 text-sm text-slate-600">پاسخ متخصص: {r.responseNote}</p>}
@@ -159,7 +159,7 @@ export default async function AppointmentsPage({ searchParams }: Props) {
               <tbody>
                 {past.map((a) => (
                   <tr key={a.id} className="border-t border-slate-100 first:border-0">
-                    <td className="p-3">{a.clinician.title} {displayName(a.clinician.user)}</td>
+                    <td className="p-3">{clinicianFullName(a.clinician, a.clinician.user)}</td>
                     <td className="p-3 text-slate-500">{formatTehran(a.startsAt, { dateStyle: "medium", timeStyle: "short" })}</td>
                     <td className="p-3">
                       <span className={`rounded-full px-2 py-0.5 text-xs ${APPOINTMENT_STATUS[a.status].style}`}>{APPOINTMENT_STATUS[a.status].label}</span>

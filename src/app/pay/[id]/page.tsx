@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
-import { displayName } from "@/lib/clinicians";
+import { displayName, clinicianFullName } from "@/lib/clinicians";
 import { formatTehran, formatToman } from "@/lib/tehran-time";
 import { PAYMENT_HOLD_MIN, releaseStaleHolds } from "@/lib/scheduling";
 import { toPersianDigits } from "@/lib/scoring";
@@ -57,7 +57,7 @@ export default async function PayPage({ params, searchParams }: Props) {
             <div className="flex justify-between gap-3">
               <dt className="text-slate-500">متخصص</dt>
               <dd className="font-medium">
-                {a.clinician.title} {displayName(a.clinician.user)}
+                {clinicianFullName(a.clinician, a.clinician.user)}
               </dd>
             </div>
             <div className="flex justify-between gap-3">

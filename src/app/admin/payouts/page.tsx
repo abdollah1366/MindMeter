@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { requireAdminModule } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
-import { displayName } from "@/lib/clinicians";
+import { displayName, clinicianFullName } from "@/lib/clinicians";
 import { commissionPercent } from "@/lib/wallet";
 import { formatTehran, formatToman } from "@/lib/tehran-time";
 import { toPersianDigits } from "@/lib/scoring";
@@ -56,7 +56,7 @@ export default async function PayoutsPage() {
               <li key={p.id} className="rounded-2xl border border-slate-100 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                   <b>
-                    {p.clinician.title} {displayName(p.clinician.user)}
+                    {clinicianFullName(p.clinician, p.clinician.user)}
                   </b>
                   <span className="text-lg font-extrabold text-brand-700">{formatToman(p.amount)}</span>
                 </div>
@@ -86,7 +86,7 @@ export default async function PayoutsPage() {
               .map(({ c, b }) => (
                 <li key={c.id} className="flex justify-between gap-2 py-2">
                   <span>
-                    {c.title} {displayName(c.user)}
+                    {clinicianFullName(c, c.user)}
                     {!c.iban && <span className="ms-2 text-xs text-amber-600">(شبا ثبت نشده)</span>}
                   </span>
                   <span className="font-bold">{formatToman(b)}</span>
@@ -97,7 +97,7 @@ export default async function PayoutsPage() {
           <StateForm action={adjustBalance} className="mt-2 grid gap-2 sm:grid-cols-[1fr_120px]" submit="ثبت اصلاح" okText="ثبت شد.">
             <select name="clinicianId" className={inputCls + " mt-0"}>
               {clinicians.map((c) => (
-                <option key={c.id} value={c.id}>{c.title} {displayName(c.user)}</option>
+                <option key={c.id} value={c.id}>{clinicianFullName(c, c.user)}</option>
               ))}
             </select>
             <input name="amount" dir="ltr" placeholder="-50000" className={inputCls + " mt-0"} />
@@ -113,7 +113,7 @@ export default async function PayoutsPage() {
               {recent.map((p) => (
                 <li key={p.id} className="flex flex-wrap justify-between gap-2 py-2">
                   <span>
-                    {p.clinician.title} {displayName(p.clinician.user)} · {formatToman(p.amount)}
+                    {clinicianFullName(p.clinician, p.clinician.user)} · {formatToman(p.amount)}
                   </span>
                   <span className={`text-xs ${p.status === "PAID" ? "text-emerald-700" : "text-rose-600"}`}>
                     {p.status === "PAID" ? `واریز (${p.reference})` : "رد شد"} · {p.decidedAt ? formatTehran(p.decidedAt, { dateStyle: "medium" }) : ""}

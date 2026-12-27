@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { requireAdminModule } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
-import { CLINICIAN_KIND, CLINICIAN_STATUS, displayName } from "@/lib/clinicians";
+import { CLINICIAN_KIND, CLINICIAN_STATUS, clinicianFullName } from "@/lib/clinicians";
 import { formatJalali } from "@/lib/jalali";
 import { toPersianDigits } from "@/lib/scoring";
 import { reviewClinician } from "@/server/admin";
@@ -10,18 +11,52 @@ import Avatar from "@/components/Avatar";
 export const metadata: Metadata = { title: "متخصصان" };
 
 const ORDER: Record<string, number> = { PENDING: 0, APPROVED: 1, REJECTED: 2 };
+const TABS = [
+  { key: "PENDING", label: "در انتظار بررسی" },
+  { key: "APPROVED", label: "تأییدشده‌ها" },
+  { key: "REJECTED", label: "ردشده‌ها" },
+  { key: "ALL", label: "همه" },
+] as const;
 
-export default async function AdminClinicians() {
+export default async function AdminClinicians({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   await requireAdminModule("clinicians");
-  const list = (await db.clinicianProfile.findMany({ include: { user: { include: { uploads: { where: { kind: "DOCUMENT" }, orderBy: { createdAt: "desc" } } } }, _count: { select: { grants: true } } } })).sort(
-    (a, b) => ORDER[a.status] - ORDER[b.status] || b.createdAt.getTime() - a.createdAt.getTime(),
-  );
+  const sp = await searchParams;
+  const status = (["PENDING", "APPROVED", "REJECTED", "ALL"] as const).includes(sp.status as never)
+    ? (sp.status as string)
+    : "PENDING";
+
+  const all = await db.clinicianProfile.findMany({
+    include: { user: { include: { uploads: { where: { kind: "DOCUMENT" }, orderBy: { createdAt: "desc" } } } }, _count: { select: { grants: true } } },
+  });
+  const counts: Record<string, number> = { ALL: all.length, PENDING: 0, APPROVED: 0, REJECTED: 0 };
+  for (const c of all) counts[c.status] = (counts[c.status] ?? 0) + 1;
+  const list = all
+    .filter((c) => status === "ALL" || c.status === status)
+    .sort((a, b) => ORDER[a.status] - ORDER[b.status] || b.createdAt.getTime() - a.createdAt.getTime());
 
   return (
     <>
       <h1 className="text-2xl font-extrabold">درخواست‌ها و متخصصان</h1>
       <p className="mt-2 text-sm text-slate-500">پیش از تأیید، شماره‌ی نظام را در سامانه‌ی سازمان نظام روانشناسی یا نظام پزشکی استعلام کنید.</p>
-      {list.length === 0 && <p className="mt-6 text-sm text-slate-500">درخواستی ثبت نشده است.</p>}
+
+      <nav className="mt-4 flex flex-wrap gap-2" aria-label="فیلتر وضعیت متخصصان">
+        {TABS.map((t) => (
+          <Link
+            key={t.key}
+            href={`/admin/clinicians?status=${t.key}`}
+            className={`rounded-full px-4 py-2 text-xs font-bold ${status === t.key ? "bg-brand-600 text-white" : "border border-slate-200 bg-white text-slate-600 hover:border-brand-300"}`}
+          >
+            {t.label} ({toPersianDigits(counts[t.key] ?? 0)})
+          </Link>
+        ))}
+      </nav>
+
+      {list.length === 0 && (
+        <p className="mt-6 rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
+          {status === "PENDING" ? "درخواستی در انتظار بررسی نیست. آفرین!" : "متخصصی در این وضعیت ثبت نشده است."}
+        </p>
+      )}
+
       <ul className="mt-5 space-y-3">
         {list.map((c) => (
           <li key={c.id} className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -29,7 +64,7 @@ export default async function AdminClinicians() {
               <Avatar avatarId={c.avatarId} name={c.user.firstName} size={56} />
               <div className="min-w-0 flex-1">
                 <p className="font-bold">
-                  {c.title} {displayName(c.user)}{" "}
+                  {clinicianFullName(c, c.user)}{" "}
                   <span className={`ms-2 rounded-full px-2.5 py-0.5 text-xs ${CLINICIAN_STATUS[c.status].style}`}>{CLINICIAN_STATUS[c.status].label}</span>
                 </p>
                 <p className="mt-1 text-sm text-slate-600">
@@ -52,6 +87,14 @@ export default async function AdminClinicians() {
                     ))
                   )}
                 </div>
+                {c.status === "APPROVED" && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                    <Link href={`/clinicians/${c.id}`} className="rounded-full bg-emerald-50 px-3 py-1 font-bold text-emerald-700 hover:bg-emerald-100">
+                      مشاهده پروفایل عمومی
+                    </Link>
+                    <span className="text-slate-500">ورود متخصص به پنل با حساب خودش انجام می‌شود؛ پس از تأیید، دکمه «پنل متخصص» در هدر او فعال است.</span>
+                  </div>
+                )}
               </div>
             </div>
             <form action={reviewClinician} className="mt-4 flex flex-wrap items-center gap-2">

@@ -160,8 +160,15 @@
   --color-violet-900: #4c1d95;
 }
 
+html {
+  /* اسکرول عمودی لمسی روان در موبایل و جلوگیری از سرریز افقی ناخواسته */
+  touch-action: manipulation;
+  overflow-x: clip;
+}
+
 body {
   @apply bg-surface text-ink antialiased;
+  overflow-x: clip;
 }
 
 /* چاپ گزارش */

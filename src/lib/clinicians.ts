@@ -15,3 +15,21 @@ export function displayName(u: { firstName: string | null; lastName: string | nu
   const n = [u.firstName, u.lastName].filter(Boolean).join(" ");
   return n || (u.phone ? toPersianDigits(u.phone) : "بدون نام");
 }
+
+/**
+ * نام کامل نمایشی متخصص: عنوان + نام، بدون تکرار.
+ * اگر عنوان خودش نام کامل را داشته باشد (مثلاً «دکتر علی رضایی») یا نام با عنوان شروع شود
+ * (مثلاً نام «دکتر علی» با عنوان «دکتر»)، نام فقط یک بار می‌آید.
+ */
+export function clinicianFullName(
+  profile: { title?: string | null },
+  user: { firstName: string | null; lastName: string | null; phone?: string | null },
+): string {
+  const name = displayName(user).trim();
+  const title = (profile.title ?? "").trim().replace(/\s+/g, " ");
+  if (!title) return name;
+  const bareName = name.startsWith(`${title} `) ? name.slice(title.length + 1).trim() : name;
+  if (!bareName || bareName === "بدون نام") return title;
+  if (title.includes(bareName)) return title;
+  return `${title} ${bareName}`;
+}

@@ -37,6 +37,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       "حساب من"
     : null;
   const unread = user ? await db.notification.count({ where: { userId: user.id, readAt: null } }).catch(() => 0) : 0;
+  // متخصص تأییدشده حتی اگر فیلد نقش کاربر قدیمی باشد، لینک پنل متخصص را در هدر می‌بیند
+  const clinicianProfile =
+    user && user.role !== "ADMIN"
+      ? await db.clinicianProfile.findUnique({ where: { userId: user.id }, select: { id: true, status: true, kind: true } })
+      : null;
+  const isApprovedClinician = clinicianProfile?.status === "APPROVED";
   const extraLinks = [
     ...(user
       ? [
@@ -46,7 +52,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           { href: "/notifications", label: unread ? `اعلان‌ها (${toPersianDigits(unread)})` : "اعلان‌ها" },
         ]
       : []),
-    ...(user && (user.role === "PSYCHOLOGIST" || user.role === "PHYSICIAN")
+    ...(user && isApprovedClinician
       ? [
           { href: "/panel", label: "پنل متخصص" },
           { href: "/panel/subscription", label: "اشتراک من" },
@@ -65,8 +71,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       { href: "/admin/subscriptions", label: "اشتراک‌ها", icon: "💳" },
       { href: "/admin/tickets", label: "تیکت‌ها", icon: "🎫" },
     ];
-  } else if (user && (user.role === "PSYCHOLOGIST" || user.role === "PHYSICIAN")) {
-    const profile = await db.clinicianProfile.findUnique({ where: { userId: user.id }, select: { id: true } });
+  } else if (user && isApprovedClinician) {
+    const profile = clinicianProfile;
     const next = profile
       ? await db.appointment.findFirst({
           where: { clinicianId: profile.id, status: { in: ["CONFIRMED", "IN_PROGRESS"] } },
@@ -114,7 +120,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="fa" dir="rtl">
       <body className="flex min-h-screen flex-col font-sans">
-        <Header userLabel={userLabel} extraLinks={extraLinks} quickLinks={quickLinks} role={user?.role ?? null} />
+        <Header
+          userLabel={userLabel}
+          extraLinks={extraLinks}
+          quickLinks={quickLinks}
+          role={isApprovedClinician ? clinicianProfile!.kind : (user?.role ?? null)}
+        />
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 print:p-0">{children}</main>
         <Footer />
         <Analytics />

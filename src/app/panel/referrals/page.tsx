@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireClinician } from "@/lib/auth/guards";
 import { db } from "@/lib/db";
-import { CLINICIAN_KIND, displayName } from "@/lib/clinicians";
+import { CLINICIAN_KIND, displayName, clinicianFullName } from "@/lib/clinicians";
 import { REFERRAL_STATUS } from "@/lib/scheduling";
 import { formatTehran } from "@/lib/tehran-time";
 import { ageFrom } from "@/lib/jalali";
@@ -51,7 +51,7 @@ export default async function PanelReferrals() {
         </div>
         {r.fromClinician && (
           <p className="mt-1 text-xs text-slate-500">
-            ارجاع از: {r.fromClinician.title} {displayName(r.fromClinician.user)}
+            ارجاع از: {clinicianFullName(r.fromClinician, r.fromClinician.user)}
           </p>
         )}
         <p className="mt-3 text-sm leading-7 text-slate-700">{r.reason}</p>
