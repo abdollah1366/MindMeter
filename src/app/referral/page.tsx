@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getMyReferralCode, listMyReferrals, applyReferralCodeByValue } from "@/server/referral-credit";
 import ApplyReferralForm from "@/components/ApplyReferralForm";
+import ReferralSmsForm from "@/components/ReferralSmsForm";
 import CopyLink from "@/components/CopyLink";
 import { formatToman } from "@/lib/tehran-time";
 import { toPersianDigits } from "@/lib/scoring";
@@ -59,6 +60,14 @@ export default async function ReferralPage({ searchParams }: { searchParams: Pro
           لینک ثبت‌نام: <span dir="ltr" className="text-brand-700">https://www.mindmetr.ir/signup?ref={code}</span>
         </p>
         <CopyLink url={`https://www.mindmetr.ir/signup?ref=${code}`} />
+      </section>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5">
+        <h2 className="font-bold">ارسال لینک معرفی برای دوستان با پیامک</h2>
+        <p className="mt-2 text-xs leading-6 text-slate-500">
+          شماره موبایل دوستتان را وارد کنید؛ لینک ثبت‌نام شما با پیامک ارسال می‌شود. سقف ارسال روزانه ۵ پیامک است.
+        </p>
+        <ReferralSmsForm />
       </section>
 
       {!user.referredByUserId ? (

@@ -6,6 +6,9 @@ import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 import { notifyLater } from "@/lib/notify";
+import { normalizeIranMobile } from "@/lib/validation";
+import { absoluteUrl } from "@/lib/site";
+import { sendReferralInviteSms as sendReferralInviteSmsLib } from "@/lib/sms";
 
 const REFERRER_REWARD = 50_000;
 const INVITEE_REWARD = 25_000;
@@ -74,6 +77,38 @@ export async function applyReferralCode(_: ApplyReferralState, form: FormData): 
 
   const code = String(form.get("code") ?? "").trim().toUpperCase();
   return applyReferralCodeByValue(user.id, code);
+}
+
+export type ReferralSmsState = { error?: string; ok?: boolean };
+
+/** ارسال لینک معرفی شخصی با پیامک به شماره دوست (سقف روزانه برای جلوگیری از سوءاستفاده). */
+export async function sendReferralInviteSms(_: ReferralSmsState, form: FormData): Promise<ReferralSmsState> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login?next=/referral");
+
+  const rawPhone = String(form.get("phone") ?? "").trim();
+  const phone = rawPhone.length <= 30 ? normalizeIranMobile(rawPhone) : null;
+  if (!phone) return { error: "شماره موبایل معتبر وارد کنید." };
+  if (user.phone && phone === user.phone) return { error: "نمی‌توانید لینک معرفی را برای شماره خودتان بفرستید." };
+
+  const since = new Date(Date.now() - 24 * 3600_000);
+  const sentToday = await db.auditLog.count({
+    where: { actorId: user.id, action: "referral.sms.send", createdAt: { gt: since } },
+  });
+  if (sentToday >= 5) return { error: "سقف ارسال روزانه لینک معرفی (۵ پیامک) رسیده است؛ فردا دوباره تلاش کنید." };
+
+  const code = await ensureReferralCode(user.id);
+  const url = absoluteUrl(`/signup?ref=${code}`);
+  const inviterName =
+    [user.firstName, user.lastName].filter(Boolean).join(" ").trim() || user.username || "یکی از کاربران مایندمتر";
+  const sent = await sendReferralInviteSmsLib(phone, { inviterName, url, code });
+  await audit(user.id, "referral.sms.send", {
+    targetType: "User",
+    targetId: user.id,
+    meta: { sent, phoneLast4: phone.slice(-4), code },
+  });
+  if (!sent) return { error: "پیامک ارسال نشد؛ لینک را کپی و دستی برای دوستتان بفرستید." };
+  return { ok: true };
 }
 
 export async function listMyReferrals() {

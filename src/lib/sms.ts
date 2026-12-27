@@ -104,6 +104,47 @@ export async function sendTestLinkSms(
 }
 
 /**
+ * ارسال لینک معرفی به دوستان با قالب تأییدشده‌ی کاوه‌نگار (KAVENEGAR_REFERRAL_TEMPLATE)
+ * یا پیامک متنی عادی در نبود قالب/هنگام خطا.
+ * نگاشت: token=لینک ثبت‌نام، token10=نام معرف (حداکثر ۵ فاصله، بدون آندرلاین).
+ * متن پیشنهادی قالب:
+ * «مایندمتر | %token10 شما را به بازی و تست‌های روان‌شناسی مایندمتر دعوت کرده است. با ورود از لینک زیر ثبت‌نام کنید و هر دو هدیه بگیرید:\n%token»
+ */
+export async function sendReferralInviteSms(
+  phone: string,
+  args: { inviterName: string; url: string; code: string },
+): Promise<boolean> {
+  const key = process.env.KAVENEGAR_API_KEY;
+  const template = process.env.KAVENEGAR_REFERRAL_TEMPLATE?.trim();
+  const plain = `مایندمتر | ${args.inviterName} شما را به مایندمتر دعوت کرده است. با ثبت‌نام از لینک زیر، هم شما و هم ایشان هدیه می‌گیرید:\n${args.url}\nکد معرف: ${args.code}`;
+  if (!key || !template) return sendTextSms(phone, plain, { sensitive: true });
+
+  const spaces = (s: string) => (s.match(/ /g) ?? []).length;
+  const lookupViable =
+    args.url.length > 0 &&
+    args.url.length <= 100 &&
+    !args.url.includes(" ") &&
+    !args.url.includes("_") &&
+    spaces(args.inviterName) <= 5 &&
+    !args.inviterName.includes("_");
+  if (!lookupViable) return sendTextSms(phone, plain, { sensitive: true });
+
+  try {
+    const url = new URL(`https://api.kavenegar.com/v1/${key}/verify/lookup.json`);
+    url.searchParams.set("receptor", phone);
+    url.searchParams.set("template", template);
+    url.searchParams.set("token", args.url);
+    url.searchParams.set("token10", args.inviterName);
+    const res = await fetch(url, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(10_000) });
+    await assertKavenegar(res, "verify/lookup(referral)");
+    return true;
+  } catch (e) {
+    console.error("Kavenegar referral-template lookup failed, falling back to plain SMS:", e instanceof Error ? e.message : e);
+    return sendTextSms(phone, plain, { sensitive: true });
+  }
+}
+
+/**
  * ارسال پیامک متنی (یادآوری‌ها و لینک آزمون). با کاوه‌نگار از خط KAVENEGAR_SENDER ارسال می‌شود؛
  * اگر SENDER تنظیم نشده باشد، پارامتر sender فرستاده نمی‌شود و کاوه‌نگار از شماره پیش‌فرض حساب استفاده می‌کند.
  * بدون کلید، در حالت توسعه متن در ترمینال چاپ می‌شود و در production ارسال نمی‌شود.

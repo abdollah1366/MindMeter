@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { asRangePercent, comparableScale, parseTrendScales } from "../src/lib/result-trends";
 import { workflowToken, workflowTokenHash } from "../src/lib/workflow-token";
@@ -48,6 +50,18 @@ test("trend comparisons use the same subscale and scoring range", () => {
   assert.equal(asRangePercent(first), 50);
   assert.equal(comparableScale([changedRange, later], first), later);
   assert.equal(comparableScale([changedRange], first), undefined);
+});
+
+test("referral SMS invite is wired with template fallback and daily cap", () => {
+  const sms = readFileSync(join(process.cwd(), "src/lib/sms.ts"), "utf8");
+  assert.match(sms, /KAVENEGAR_REFERRAL_TEMPLATE/);
+  assert.match(sms, /sendReferralInviteSms/);
+  assert.match(sms, /KAVENEGAR_TEST_TEMPLATE/);
+  const server = readFileSync(join(process.cwd(), "src/server/referral-credit.ts"), "utf8");
+  assert.match(server, /sendReferralInviteSms/);
+  assert.match(server, /referral\.sms\.send/);
+  const page = readFileSync(join(process.cwd(), "src/app/referral/page.tsx"), "utf8");
+  assert.match(page, /ReferralSmsForm/);
 });
 
 test("trend parsing tolerates invalid historical results and preserves zero scores", () => {
