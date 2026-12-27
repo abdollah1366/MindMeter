@@ -13,7 +13,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 import { workflowToken, workflowTokenHash } from "@/lib/workflow-token";
 import { normalizeIranMobile } from "@/lib/validation";
-import { sendTextSms } from "@/lib/sms";
+import { sendTestLinkSms } from "@/lib/sms";
 import { absoluteUrl } from "@/lib/site";
 import { getTest } from "@/data/tests";
 import {
@@ -162,8 +162,17 @@ async function sendConnersLinkSms(args: {
   });
   if (recentCount > 50) return "سقف ارسال روزانه لینک پیامکی رسیده است؛ لینک را دستی ارسال کنید.";
   const title = getTest(args.slug)?.title ?? args.slug;
-  const message = `مایندمتر | لینک «${title}» آماده شد. بدون نیاز به ثبت‌نام از این لینک تکمیل کنید:\n${absoluteUrl(args.link)}`;
-  const sent = await sendTextSms(phone, message, { sensitive: true });
+  const clinician = await db.clinicianProfile.findUnique({
+    where: { userId: args.clinicianUserId },
+    select: { title: true, user: { select: { firstName: true, lastName: true } } },
+  });
+  const doctorName =
+    `${clinician?.title ?? ""} ${clinician?.user.firstName ?? ""} ${clinician?.user.lastName ?? ""}`.trim() || "پزشک شما";
+  const sent = await sendTestLinkSms(phone, {
+    title,
+    doctorName,
+    url: absoluteUrl(args.link),
+  });
   await audit(args.clinicianUserId, "conners.session.sms", {
     targetType: "ConnersSession",
     targetId: args.sessionId,

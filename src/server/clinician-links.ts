@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { workflowTransaction } from "@/lib/workflow-transaction";
 import { normalizeIranMobile, toEnglishDigits } from "@/lib/validation";
 import { absoluteUrl } from "@/lib/site";
-import { sendOtpSms, sendTextSms } from "@/lib/sms";
+import { sendOtpSms, sendTestLinkSms, sendTextSms } from "@/lib/sms";
 import { workflowToken } from "@/lib/workflow-token";
 import { findInvitation, findRemoteRun } from "@/lib/clinician-links";
 import { activeRunGrant, completeClinicianRun, isRemoteTest } from "@/lib/clinician-run";
@@ -168,7 +168,12 @@ export async function createRemoteTest(_: LinkFormState, form: FormData): Promis
   revalidatePath(`/panel/patients/${patientId}`);
   const url = absoluteUrl(`/care/test/${token}`);
   if (sendSms) {
-    const sent = created.phone && await sendTextSms(created.phone, `مایندمتر | پیام جدیدی در حساب شماست. برای مشاهده وارد شوید.\n${url}`, { sensitive: true });
+    const doctorName = `${profile.title} ${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() || "پزشک شما";
+    const sent = created.phone && await sendTestLinkSms(created.phone, {
+      title: test.title,
+      doctorName,
+      url,
+    });
     if (sent) return { url, notice: "لینک برای مراجع پیامک شد." };
     return { url, error: "پیامک ارسال نشد. می‌توانید لینک را کپی کنید و برای مراجع بفرستید." };
   }

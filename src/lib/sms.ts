@@ -57,6 +57,53 @@ export async function sendOtpSms(phone: string, code: string) {
 }
 
 /**
+ * ارسال لینک تست با قالب تأییدشده‌ی کاوه‌نگار (Verify Lookup) در صورت تنظیم KAVENEGAR_TEST_TEMPLATE؛
+ * در غیر این صورت یا هنگام خطای قالب، پیامک متنی عادی از خط ارسال فرستاده می‌شود.
+ *
+ * نگاشت توکن‌ها طبق قواعد کاوه‌نگار (هر توکن حداکثر ۱۰۰ نویسه و بدون آندرلاین):
+ * - token: لینک (بدون فاصله)
+ * - token10: عنوان تست (حداکثر ۵ فاصله)
+ * - token20: نام پزشک (حداکثر ۸ فاصله)
+ * قالب پیشنهادی در پنل:
+ * «مایندمتر | تست %token10 جهت ارزیابی شما از طرف دکتر %token20 ارسال شد. لطفاً روی لینک زیر بزنید تا وارد صفحه پاسخ‌گویی شوید:\n%token»
+ */
+export async function sendTestLinkSms(
+  phone: string,
+  args: { title: string; doctorName: string; url: string },
+): Promise<boolean> {
+  const key = process.env.KAVENEGAR_API_KEY;
+  const template = process.env.KAVENEGAR_TEST_TEMPLATE?.trim();
+  const plain = `مایندمتر | تست ${args.title} جهت ارزیابی شما از طرف دکتر ${args.doctorName} ارسال شد. لطفاً روی لینک زیر بزنید تا وارد صفحه پاسخ‌گویی شوید:\n${args.url}`;
+  if (!key || !template) return sendTextSms(phone, plain, { sensitive: true });
+
+  const spaces = (s: string) => (s.match(/ /g) ?? []).length;
+  const lookupViable =
+    args.url.length > 0 &&
+    args.url.length <= 100 &&
+    !args.url.includes(" ") &&
+    !args.url.includes("_") &&
+    spaces(args.title) <= 5 &&
+    spaces(args.doctorName) <= 8 &&
+    !args.doctorName.includes("_");
+  if (!lookupViable) return sendTextSms(phone, plain, { sensitive: true });
+
+  try {
+    const url = new URL(`https://api.kavenegar.com/v1/${key}/verify/lookup.json`);
+    url.searchParams.set("receptor", phone);
+    url.searchParams.set("template", template);
+    url.searchParams.set("token", args.url);
+    url.searchParams.set("token10", args.title);
+    url.searchParams.set("token20", args.doctorName);
+    const res = await fetch(url, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(10_000) });
+    await assertKavenegar(res, "verify/lookup(test)");
+    return true;
+  } catch (e) {
+    console.error("Kavenegar test-template lookup failed, falling back to plain SMS:", e instanceof Error ? e.message : e);
+    return sendTextSms(phone, plain, { sensitive: true });
+  }
+}
+
+/**
  * ارسال پیامک متنی (یادآوری‌ها و لینک آزمون). با کاوه‌نگار از خط KAVENEGAR_SENDER ارسال می‌شود؛
  * اگر SENDER تنظیم نشده باشد، پارامتر sender فرستاده نمی‌شود و کاوه‌نگار از شماره پیش‌فرض حساب استفاده می‌کند.
  * بدون کلید، در حالت توسعه متن در ترمینال چاپ می‌شود و در production ارسال نمی‌شود.
