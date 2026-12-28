@@ -8,6 +8,7 @@ import { issueOtp, verifyOtp } from "@/lib/auth/otp";
 import { sendOtpSms } from "@/lib/sms";
 import { hashPassword } from "@/lib/auth/password";
 import { normalizeIranMobile, toEnglishDigits } from "@/lib/validation";
+import { audit } from "@/lib/audit";
 
 export type ResetRequestState = { error?: string; info?: string; phone?: string };
 export type ResetPasswordState = { error?: string; ok?: boolean };
@@ -38,8 +39,10 @@ export async function requestPasswordReset(_: ResetRequestState, form: FormData)
     await sendOtpSms(phone, issued.code);
   } catch (e) {
     console.error(e);
+    await audit(user.id, "password.reset_request_failed", { targetType: "User", targetId: user.id, meta: { reason: "sms_delivery_failed" } });
     return { error: "ارسال پیامک با خطا روبرو شد. دوباره تلاش کنید." };
   }
+  await audit(user.id, "password.reset_request", { targetType: "User", targetId: user.id });
   return { info: "کد تأیید برای شما پیامک شد.", phone };
 }
 
@@ -54,13 +57,14 @@ export async function resetPassword(_: ResetPasswordState, form: FormData): Prom
   if (password.length < 8) return { error: "رمز عبور باید حداقل ۸ کاراکتر باشد." };
   if (password !== confirm) return { error: "تأیید رمز عبور با رمز واردشده مطابقت ندارد." };
 
-  const result = await verifyOtp(phone, code);
-  if (!result.ok) return { error: result.error };
-
   const user = await db.user.findUnique({ where: { phone } });
   if (!user) return { error: "کاربری با این شماره یافت نشد." };
 
+  const result = await verifyOtp(phone, code);
+  if (!result.ok) return { error: result.error };
+
   await db.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(password) } });
+  await audit(user.id, "password.reset", { targetType: "User", targetId: user.id });
   revalidatePath("/login");
   return { ok: true };
 }

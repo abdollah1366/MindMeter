@@ -21,7 +21,12 @@ export default function ResetPasswordForm({ phone }: { phone: string }) {
         <input name="confirm" type="password" required minLength={8} className="mt-1 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-brand-500" />
       </label>
       {state?.error && <p className="text-sm text-rose-600">{state.error}</p>}
-      {state?.ok && <p className="text-sm text-emerald-700">رمز عبور با موفقیت تغییر کرد. اکنون می‌توانید وارد شوید.</p>}
+      {state?.ok && (
+        <p className="text-sm text-emerald-700">
+          رمز عبور با موفقیت تغییر کرد.{" "}
+          <a href="/login" className="font-bold underline">ورود با رمز جدید</a>
+        </p>
+      )}
       <button disabled={pending} className="w-full rounded-xl bg-brand-600 py-3 font-bold text-white hover:bg-brand-700 disabled:opacity-60">
         {pending ? "در حال ثبت…" : "تغییر رمز عبور"}
       </button>
