@@ -28,6 +28,8 @@ model User {
   adminPermissions String?
   firstName   String?
   lastName    String?
+  /// نام لاتین برای گواهی انگلیسی (اختیاری)؛ اگر خالی باشد از نام فارسی آوانویسی می‌شود
+  englishName String?
   nationalId  String?   @unique /// کد ملی ۱۰ رقمی
   birthDate   DateTime?
   /// MALE | FEMALE | OTHER
@@ -533,6 +535,8 @@ model Course {
   id           String            @id @default(cuid())
   slug         String            @unique
   title        String
+  /// عنوان انگلیسی دوره برای گواهی انگلیسی (اختیاری)
+  titleEn      String            @default("")
   /// توضیح کوتاه برای فهرست دوره‌ها
   summary      String
   /// توضیح کامل (همان قالب متن مقاله)
@@ -708,9 +712,15 @@ model Certificate {
   course         Course     @relation(fields: [courseId], references: [id], onDelete: Cascade)
   /// نام‌ها هنگام صدور ثبت می‌شوند تا گواهی بعداً تغییر نکند
   fullName       String
+  /// نام لاتین گیرنده در گواهی انگلیسی (هنگام صدور ثبت می‌شود)
+  fullNameEn     String     @default("")
   nationalId     String?
   courseTitle    String
+  /// عنوان انگلیسی دوره در گواهی انگلیسی
+  courseTitleEn  String     @default("")
   instructorName String
+  /// نام لاتین مدرس در گواهی انگلیسی
+  instructorNameEn String   @default("")
   hours          Int        @default(0)
   score          Int?
   issuedAt       DateTime   @default(now())

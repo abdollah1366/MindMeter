@@ -5,6 +5,7 @@ export const inputCls = "mt-1 w-full rounded-xl border border-slate-200 bg-white
 type Course = {
   id?: string;
   title: string;
+  titleEn: string;
   slug: string;
   summary: string;
   description: string;
@@ -21,6 +22,7 @@ type Course = {
 
 export const emptyCourse: Course = {
   title: "",
+  titleEn: "",
   slug: "",
   summary: "",
   description: "",
@@ -47,6 +49,11 @@ export default function CourseFields({ course, isAdmin, instructors }: { course:
         <label>
           <span className="text-sm text-slate-600">نامک (آدرس)</span>
           <input name="slug" required dir="ltr" defaultValue={course.slug} placeholder="intro-to-cbt" className={inputCls} />
+        </label>
+        <label className="sm:col-span-2">
+          <span className="text-sm text-slate-600">عنوان انگلیسی دوره (برای گواهی انگلیسی)</span>
+          <input name="titleEn" dir="ltr" maxLength={200} defaultValue={course.titleEn} placeholder="Comprehensive Course in ..." className={inputCls} />
+          <span className="mt-1 block text-xs text-slate-400">اگر خالی بماند، در گواهی انگلیسی همان عنوان فارسی درج می‌شود؛ برای گواهی حرفه‌ای‌تر عنوان انگلیسی را کامل کنید.</span>
         </label>
       </div>
       <label>

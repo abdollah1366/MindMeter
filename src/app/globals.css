@@ -200,6 +200,611 @@ body {
   }
 }
 
+/* ───────────── گواهی پایان دوره (دو نسخه‌ی فارسی و انگلیسی) ───────────── */
+.mm-cert-page {
+  container-type: inline-size;
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+}
+
+.mm-cert-sheet {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  aspect-ratio: 297 / 210;
+  overflow: hidden;
+  border-radius: 1.4cqw;
+  color: #0e2a3f;
+  background:
+    radial-gradient(circle at 8% 10%, rgba(15, 118, 110, 0.11), transparent 32%),
+    radial-gradient(circle at 92% 88%, rgba(183, 121, 31, 0.14), transparent 36%),
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.7), transparent 65%),
+    linear-gradient(135deg, #fffef9 0%, #fbf7ea 50%, #f3f8f4 100%);
+  box-shadow:
+    0 1.5cqw 3.8cqw rgba(14, 42, 63, 0.16),
+    inset 0 0 0 0.2cqw #0e2a3f,
+    inset 0 0 0 0.58cqw #c9a55c,
+    inset 0 0 0 0.74cqw #f3e2b3;
+  font-family: "Vazirmatn Variable", Tahoma, sans-serif;
+}
+
+.mm-cert-sheet[dir="ltr"] {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  background:
+    radial-gradient(circle at 92% 10%, rgba(15, 118, 110, 0.11), transparent 32%),
+    radial-gradient(circle at 8% 88%, rgba(183, 121, 31, 0.14), transparent 36%),
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.7), transparent 65%),
+    linear-gradient(225deg, #fffef9 0%, #fbf7ea 50%, #f3f8f4 100%);
+}
+
+.mm-cert-pattern {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.mm-cert-watermark {
+  position: absolute;
+  z-index: 0;
+  left: 50%;
+  top: 53%;
+  width: 34cqw;
+  height: 34cqw;
+  transform: translate(-50%, -50%);
+  color: #0f766e;
+  opacity: 0.045;
+  pointer-events: none;
+}
+
+.mm-cert-frame {
+  position: absolute;
+  z-index: 2;
+  inset: 1.3cqw;
+  border: 0.09cqw solid rgba(201, 165, 92, 0.8);
+  border-radius: 0.85cqw;
+  pointer-events: none;
+}
+.mm-cert-frame::before {
+  content: "";
+  position: absolute;
+  inset: 0.36cqw;
+  border: 0.06cqw solid rgba(14, 42, 63, 0.32);
+  border-radius: 0.55cqw;
+}
+
+.mm-cert-corner {
+  position: absolute;
+  z-index: 4;
+  width: 4.2cqw;
+  height: 4.2cqw;
+  pointer-events: none;
+  border-color: #c9a55c;
+  border-style: solid;
+  border-width: 0;
+}
+.mm-cert-corner::after {
+  content: "";
+  position: absolute;
+  width: 1.25cqw;
+  height: 1.25cqw;
+  border: 0.12cqw solid #0f766e;
+  transform: rotate(45deg);
+  opacity: 0.8;
+}
+.mm-cert-corner-tl { top: 1.75cqw; left: 1.75cqw; border-top-width: 0.28cqw; border-left-width: 0.28cqw; border-top-left-radius: 0.5cqw; }
+.mm-cert-corner-tr { top: 1.75cqw; right: 1.75cqw; border-top-width: 0.28cqw; border-right-width: 0.28cqw; border-top-right-radius: 0.5cqw; }
+.mm-cert-corner-bl { bottom: 1.75cqw; left: 1.75cqw; border-bottom-width: 0.28cqw; border-left-width: 0.28cqw; border-bottom-left-radius: 0.5cqw; }
+.mm-cert-corner-br { bottom: 1.75cqw; right: 1.75cqw; border-bottom-width: 0.28cqw; border-right-width: 0.28cqw; border-bottom-right-radius: 0.5cqw; }
+.mm-cert-corner-tl::after { top: 0.65cqw; left: 0.65cqw; }
+.mm-cert-corner-tr::after { top: 0.65cqw; right: 0.65cqw; }
+.mm-cert-corner-bl::after { bottom: 0.65cqw; left: 0.65cqw; }
+.mm-cert-corner-br::after { bottom: 0.65cqw; right: 0.65cqw; }
+
+.mm-cert-inner {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 4.1cqw 5.5cqw 3.6cqw;
+}
+
+.mm-cert-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 2cqw;
+  height: 6.2cqw;
+  flex: none;
+}
+
+.mm-cert-brand {
+  display: flex;
+  align-items: center;
+  gap: 1.1cqw;
+  min-width: 0;
+}
+.mm-cert-brand img {
+  width: 5.3cqw;
+  height: 5.3cqw;
+  flex: none;
+  object-fit: contain;
+  border-radius: 1.25cqw;
+  background: #ffffff;
+  padding: 0.35cqw;
+  box-shadow: 0 0.3cqw 0.9cqw rgba(14, 42, 63, 0.14), 0 0 0 0.08cqw rgba(201, 165, 92, 0.45);
+}
+.mm-cert-brand strong {
+  display: block;
+  font-size: 1.65cqw;
+  font-weight: 900;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  color: #0e2a3f;
+}
+.mm-cert-sheet[dir="ltr"] .mm-cert-brand strong {
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 1.42cqw;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.mm-cert-brand span {
+  display: block;
+  margin-top: 0.25cqw;
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 0.64cqw;
+  font-weight: 600;
+  letter-spacing: 0.26em;
+  color: #a47a2a;
+}
+
+.mm-cert-head-right {
+  display: flex;
+  align-items: center;
+  gap: 1.3cqw;
+  flex: none;
+}
+.mm-cert-assoc img {
+  height: 5.2cqw;
+  width: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 0.25cqw 0.5cqw rgba(14, 42, 63, 0.12));
+}
+.mm-cert-ref {
+  display: block;
+  text-align: end;
+}
+.mm-cert-ref > span {
+  display: block;
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 0.6cqw;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #7d8b95;
+}
+.mm-cert-sheet[dir="rtl"] .mm-cert-ref > span {
+  font-family: "Vazirmatn Variable", Tahoma, sans-serif;
+  font-size: 0.78cqw;
+  letter-spacing: 0.02em;
+}
+.mm-cert-ref code {
+  display: inline-block;
+  margin-top: 0.35cqw;
+  padding: 0.24cqw 0.8cqw;
+  border: 0.07cqw solid rgba(15, 118, 110, 0.2);
+  border-radius: 99cqw;
+  background: rgba(15, 118, 110, 0.07);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.02cqw;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #0f766e;
+}
+
+.mm-cert-titles {
+  flex: none;
+  margin-top: 1.3cqw;
+  text-align: center;
+}
+.mm-cert-kicker {
+  margin: 0;
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 0.66cqw;
+  font-weight: 700;
+  letter-spacing: 0.36em;
+  text-transform: uppercase;
+  color: #b08432;
+}
+.mm-cert-title {
+  margin: 0.35cqw 0 0;
+  line-height: 1.22;
+  color: #0e2a3f;
+  text-shadow: 0 0.18cqw 0 rgba(255, 255, 255, 0.8);
+}
+.mm-cert-sheet[dir="rtl"] .mm-cert-title {
+  font-family: "Lalezar", "Vazirmatn Variable", Tahoma, sans-serif;
+  font-size: 4.7cqw;
+  font-weight: 400;
+  letter-spacing: 0;
+  padding-top: 0.4cqw;
+}
+.mm-cert-sheet[dir="ltr"] .mm-cert-title {
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 3.95cqw;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+.mm-cert-subtitle {
+  margin: 0.35cqw 0 0;
+  color: #0f766e;
+}
+.mm-cert-sheet[dir="rtl"] .mm-cert-subtitle {
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 0.78cqw;
+  font-weight: 600;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+}
+.mm-cert-sheet[dir="ltr"] .mm-cert-subtitle {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 1.35cqw;
+  font-style: italic;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: #5d6d79;
+}
+.mm-cert-rule {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7cqw;
+  margin-top: 0.95cqw;
+}
+.mm-cert-rule::before,
+.mm-cert-rule::after {
+  content: "";
+  width: 12.5cqw;
+  height: 0.08cqw;
+  background: linear-gradient(90deg, transparent, #c9a55c);
+}
+.mm-cert-rule::after {
+  background: linear-gradient(90deg, #c9a55c, transparent);
+}
+.mm-cert-rule span {
+  width: 0.72cqw;
+  height: 0.72cqw;
+  transform: rotate(45deg);
+  border: 0.1cqw solid #c9a55c;
+  background: #fffdf6;
+  box-shadow: 0 0 0 0.22cqw rgba(201, 165, 92, 0.14);
+}
+
+.mm-cert-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding-top: 0.6cqw;
+}
+.mm-cert-present {
+  margin: 0;
+  font-size: 1.2cqw;
+  font-weight: 500;
+  color: #5d6d79;
+}
+.mm-cert-sheet[dir="ltr"] .mm-cert-present {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 1.55cqw;
+  font-style: italic;
+  font-weight: 500;
+}
+.mm-cert-name {
+  margin: 0.35cqw 0 0;
+  min-width: 36cqw;
+  max-width: 80cqw;
+  padding: 0 1.6cqw 0.45cqw;
+  border-bottom: 0.1cqw solid rgba(201, 165, 92, 0.75);
+  font-family: "Vazirmatn Variable", Tahoma, sans-serif;
+  font-size: 4.15cqw;
+  font-weight: 900;
+  line-height: 1.45;
+  background: linear-gradient(90deg, #0e2a3f 0%, #0f766e 55%, #0e2a3f 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  overflow-wrap: anywhere;
+}
+.mm-cert-sheet[dir="ltr"] .mm-cert-name {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 4.65cqw;
+  font-style: italic;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  padding-bottom: 0.35cqw;
+}
+.mm-cert-nid {
+  margin: 0.55cqw 0 0;
+  font-size: 0.9cqw;
+  color: #76848f;
+  letter-spacing: 0.04em;
+}
+.mm-cert-sheet[dir="ltr"] .mm-cert-nid {
+  font-family: "Vazirmatn Variable", Tahoma, sans-serif;
+  font-size: 0.74cqw;
+}
+.mm-cert-course {
+  margin: 1.25cqw 0 0;
+  max-width: 66cqw;
+  font-size: 1.34cqw;
+  font-weight: 500;
+  line-height: 1.95;
+  color: #334754;
+}
+.mm-cert-course b {
+  font-weight: 900;
+  color: #0e2a3f;
+}
+.mm-cert-sheet[dir="ltr"] .mm-cert-course {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 1.72cqw;
+  font-weight: 500;
+  line-height: 1.55;
+}
+.mm-cert-sheet[dir="ltr"] .mm-cert-course b {
+  font-weight: 700;
+}
+.mm-cert-score {
+  margin: 0.5cqw 0 0;
+  padding: 0.24cqw 1.1cqw;
+  border-radius: 99cqw;
+  background: rgba(15, 118, 110, 0.07);
+  color: #0f766e;
+  font-size: 0.92cqw;
+  font-weight: 700;
+}
+.mm-cert-sheet[dir="ltr"] .mm-cert-score {
+  font-family: "Vazirmatn Variable", Tahoma, sans-serif;
+  font-size: 0.76cqw;
+}
+
+.mm-cert-hours {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1.2cqw;
+  margin-top: 1.25cqw;
+}
+.mm-cert-hour {
+  display: flex;
+  align-items: center;
+  gap: 0.9cqw;
+  padding: 0.66cqw 1.55cqw;
+  border: 0.07cqw solid rgba(201, 165, 92, 0.6);
+  border-radius: 0.85cqw;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.9), rgba(248, 243, 228, 0.84));
+  box-shadow: 0 0.25cqw 0.75cqw rgba(14, 42, 63, 0.06);
+}
+.mm-cert-hour span {
+  font-size: 0.94cqw;
+  font-weight: 700;
+  color: #667883;
+}
+.mm-cert-sheet[dir="ltr"] .mm-cert-hour span {
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 0.66cqw;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.mm-cert-hour strong {
+  font-size: 1.42cqw;
+  font-weight: 900;
+  line-height: 1;
+  color: #0f766e;
+  white-space: nowrap;
+}
+.mm-cert-sheet[dir="ltr"] .mm-cert-hour strong {
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 1.02cqw;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.mm-cert-foot {
+  display: grid;
+  flex: none;
+  grid-template-columns: 1fr 1.55fr 1fr;
+  align-items: center;
+  gap: 2cqw;
+  margin-top: 1.1cqw;
+}
+.mm-cert-sign,
+.mm-cert-date {
+  text-align: center;
+  min-width: 0;
+}
+.mm-cert-line {
+  display: block;
+  width: 16.5cqw;
+  height: 0.09cqw;
+  margin: 0 auto 0.55cqw;
+  background: linear-gradient(90deg, transparent, #c9a55c, transparent);
+}
+.mm-cert-sign strong,
+.mm-cert-date strong {
+  display: block;
+  font-size: 1.14cqw;
+  font-weight: 800;
+  line-height: 1.5;
+  color: #0e2a3f;
+  overflow-wrap: anywhere;
+}
+.mm-cert-sheet[dir="ltr"] .mm-cert-sign strong,
+.mm-cert-sheet[dir="ltr"] .mm-cert-date strong {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 1.45cqw;
+  font-weight: 600;
+}
+.mm-cert-sign > span:last-child,
+.mm-cert-date > span:last-child {
+  display: block;
+  margin-top: 0.12cqw;
+  font-size: 0.78cqw;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #7c8994;
+}
+.mm-cert-sheet[dir="ltr"] .mm-cert-sign > span:last-child,
+.mm-cert-sheet[dir="ltr"] .mm-cert-date > span:last-child {
+  font-family: "Vazirmatn Variable", Tahoma, sans-serif;
+  font-size: 0.64cqw;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.mm-cert-qr {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.95cqw;
+  padding: 0.6cqw 1.05cqw;
+  border: 0.07cqw solid rgba(201, 165, 92, 0.5);
+  border-radius: 0.95cqw;
+  background: rgba(255, 255, 255, 0.72);
+  text-align: start;
+}
+.mm-cert-qrbox {
+  flex: none;
+  width: 7.55cqw;
+  height: 7.55cqw;
+  padding: 0.32cqw;
+  border-radius: 0.45cqw;
+  background: #ffffff;
+  box-shadow: 0 0.25cqw 0.8cqw rgba(14, 42, 63, 0.1);
+}
+.mm-cert-qrbox svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.mm-cert-qrtext {
+  min-width: 0;
+}
+.mm-cert-qrtext strong {
+  display: block;
+  font-size: 0.9cqw;
+  font-weight: 900;
+  line-height: 1.5;
+  color: #0e2a3f;
+}
+.mm-cert-sheet[dir="ltr"] .mm-cert-qrtext strong {
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 0.68cqw;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.mm-cert-qrtext span {
+  display: block;
+  margin-top: 0.14cqw;
+  font-size: 0.68cqw;
+  line-height: 1.55;
+  color: #73828e;
+}
+.mm-cert-sheet[dir="ltr"] .mm-cert-qrtext span {
+  font-family: "Vazirmatn Variable", Tahoma, sans-serif;
+  font-size: 0.58cqw;
+}
+.mm-cert-qrtext code {
+  display: inline-block;
+  margin-top: 0.34cqw;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8cqw;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #0f766e;
+}
+
+.mm-cert-revoked {
+  position: relative;
+}
+.mm-cert-revoked .mm-cert-sheet {
+  filter: grayscale(0.55);
+  opacity: 0.55;
+}
+.mm-cert-revoked::after {
+  content: "باطل — REVOKED";
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  font-family: "Vazirmatn Variable", Tahoma, sans-serif;
+  font-size: clamp(28px, 6cqw, 76px);
+  font-weight: 900;
+  color: rgba(190, 18, 60, 0.72);
+  transform: rotate(-12deg);
+  pointer-events: none;
+  letter-spacing: 0.04em;
+}
+
+.mm-cert-toolbar-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 999px;
+  padding: 0.5rem 1rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+@media print {
+  .mm-cert-root {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .mm-cert-stack > * + * {
+    margin-top: 0 !important;
+  }
+  .mm-cert-page {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+  }
+  .mm-cert-sheet {
+    width: 297mm !important;
+    height: 210mm !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .mm-cert-print-page {
+    margin: 0 !important;
+    break-after: page;
+    page-break-after: always;
+  }
+  .mm-cert-print-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+  .mm-cert-revoked::after {
+    font-size: 64px !important;
+  }
+}
+
 /* MoCA: احترام به تنظیم حرکت کاسته‌شده‌ی سیستم عامل (دسترس‌پذیری) */
 @media (prefers-reduced-motion: reduce) {
   .moca-root *,

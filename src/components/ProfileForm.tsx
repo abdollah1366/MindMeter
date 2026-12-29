@@ -8,6 +8,7 @@ import { CITIES } from "@/lib/cities";
 export type ProfileDefaults = {
   firstName: string;
   lastName: string;
+  englishName: string;
   nationalId: string;
   sex: string;
   birthYear: string;
@@ -34,6 +35,11 @@ export default function ProfileForm({ defaults, next, years }: { defaults: Profi
       <label>
         <span className="text-sm text-slate-600">نام خانوادگی *</span>
         <input name="lastName" required defaultValue={v.lastName} className={input} />
+      </label>
+      <label className="sm:col-span-2">
+        <span className="text-sm text-slate-600">نام و نام خانوادگی به لاتین (اختیاری — برای گواهی انگلیسی)</span>
+        <input name="englishName" dir="ltr" maxLength={80} defaultValue={v.englishName} placeholder="Mina Hossein Zadeh" className={input} autoComplete="off" />
+        <span className="mt-1 block text-xs leading-6 text-slate-500">اگر خالی بماند، نام شما به صورت خودکار به لاتین برگردانده می‌شود. نمونه: Mina Hossein Zadeh</span>
       </label>
       <label>
         <span className="text-sm text-slate-600">کد ملی *</span>

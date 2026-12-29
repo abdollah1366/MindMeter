@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { displayName, clinicianFullName } from "@/lib/clinicians";
 import { makeCertificateCode } from "@/lib/academy";
+import { certificateHoursFromMinutes, toEnglishInstructorName, toEnglishName } from "@/lib/certificate";
 import { notifyLater } from "@/lib/notify";
 import { creditCourse } from "@/lib/wallet";
 
@@ -12,6 +13,11 @@ type MaybeUser = { id: string; role: string } | null;
 /** نام مدرس برای نمایش */
 export function instructorLabel(course: { instructor: { title: string; user: { firstName: string | null; lastName: string | null } } | null }) {
   return course.instructor ? `${clinicianFullName(course.instructor, course.instructor.user)}` : "تیم آموزشی مایندمتر";
+}
+
+/** نام انگلیسی مدرس برای گواهی انگلیسی؛ برای دوره‌های بدون مدرس، تیم آموزشی مایندمتر */
+export function instructorLabelEn(course: { instructor: { title: string; user: { firstName: string | null; lastName: string | null } } | null }) {
+  return course.instructor ? toEnglishInstructorName(clinicianFullName(course.instructor, course.instructor.user)) : "MindMeter Academic Team";
 }
 
 /** ادمین (کامل یا دارای ماژول آکادمی)، منشیِ دارای ماژول آکادمی، یا مدرس همین دوره */
@@ -86,6 +92,8 @@ export async function issueCertificate(enrollmentId: string, score: number | nul
   if (!e.completedAt) await db.enrollment.update({ where: { id: e.id }, data: { completedAt: new Date() } });
   if (e.certificate || !e.course.certificate) return e.certificate;
   const minutes = e.course.lessons.reduce((s, l) => s + l.durationMin, 0);
+  const fullName = displayName(e.user);
+  const { total: hours } = certificateHoursFromMinutes(minutes);
   for (let i = 0; i < 5; i++) {
     const code = makeCertificateCode((n) => randomInt(n));
     if (await db.certificate.findUnique({ where: { code } })) continue;
@@ -96,11 +104,14 @@ export async function issueCertificate(enrollmentId: string, score: number | nul
         enrollmentId: e.id,
         userId: e.userId,
         courseId: e.courseId,
-        fullName: displayName(e.user),
+        fullName,
+        fullNameEn: toEnglishName(fullName, e.user.englishName),
         nationalId: e.user.nationalId,
         courseTitle: e.course.title,
+        courseTitleEn: e.course.titleEn.trim() || e.course.title,
         instructorName: instructorLabel(e.course),
-        hours: Math.max(1, Math.round(minutes / 60)),
+        instructorNameEn: instructorLabelEn(e.course),
+        hours,
         score,
       },
     });

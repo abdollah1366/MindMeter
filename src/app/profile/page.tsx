@@ -106,6 +106,7 @@ export default async function ProfilePage({ searchParams }: Props) {
           defaults={{
             firstName: user.firstName ?? "",
             lastName: user.lastName ?? "",
+            englishName: user.englishName ?? "",
             nationalId: user.nationalId ?? "",
             sex: user.sex ?? "",
             birthYear: b ? String(b.jy) : "",

@@ -1,29 +1,50 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import QRCode from "qrcode";
+import "@fontsource/lalezar/400.css";
+import "@fontsource/cinzel/600.css";
+import "@fontsource/cinzel/700.css";
+import "@fontsource/cormorant-garamond/500.css";
+import "@fontsource/cormorant-garamond/600.css";
+import "@fontsource/cormorant-garamond/600-italic.css";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
-import { formatJalali } from "@/lib/jalali";
 import { toPersianDigits } from "@/lib/scoring";
 import { normalizeCertificateCode } from "@/lib/academy";
 import { associationCertificateFee } from "@/lib/academy-server";
+import { certificateVerifyUrl, toEnglishInstructorName, toEnglishName } from "@/lib/certificate";
 import { requestAssociationCertificate } from "@/server/academy";
 import { formatToman } from "@/lib/tehran-time";
 import PrintButton from "@/components/PrintButton";
+import CertificateDocument, { type CertificateDocData } from "@/components/CertificateDocument";
 
 export const metadata: Metadata = { title: "گواهی پایان دوره", robots: { index: false } };
 
-type Props = { params: Promise<{ code: string }> };
+type Props = {
+  params: Promise<{ code: string }>;
+  searchParams: Promise<{ view?: string }>;
+};
 
-export default async function CertificatePage({ params }: Props) {
+type ViewMode = "both" | "fa" | "en";
+
+export default async function CertificatePage({ params, searchParams }: Props) {
   const code = normalizeCertificateCode(decodeURIComponent((await params).code));
-  const cert = code ? await db.certificate.findUnique({ where: { code }, include: { course: { select: { slug: true } } } }) : null;
+  const cert = code
+    ? await db.certificate.findUnique({
+        where: { code },
+        include: { course: { select: { slug: true, titleEn: true } } },
+      })
+    : null;
   if (!cert) notFound();
+
+  const sp = await searchParams;
+  const view: ViewMode = sp.view === "fa" || sp.view === "en" || sp.view === "both" ? sp.view : "both";
   const user = await getCurrentUser();
   const owner = user?.id === cert.userId;
   const revoked = Boolean(cert.revokedAt);
-  // کد ملی فقط به صاحب گواهی نشان داده می‌شود؛ در استعلام عمومی چهار رقم آخر
-  const nid = cert.nationalId ? (owner ? toPersianDigits(cert.nationalId) : `******${toPersianDigits(cert.nationalId.slice(-4))}`) : null;
+  // کد ملی فقط به صاحب گواهی کامل نشان داده می‌شود؛ در استعلام عمومی چهار رقم آخر
+  const nationalId = cert.nationalId ? (owner ? cert.nationalId : `******${cert.nationalId.slice(-4)}`) : null;
   const showAssociationLogo = cert.associationStatus === "APPROVED" && !revoked;
   const assocFee = owner && !revoked && cert.associationStatus !== "APPROVED" && cert.associationStatus !== "PENDING_APPROVAL"
     ? await associationCertificateFee()
@@ -32,70 +53,107 @@ export default async function CertificatePage({ params }: Props) {
     ? await db.payment.findFirst({ where: { certificateId: cert.id, status: "PENDING" }, orderBy: { createdAt: "desc" }, select: { id: true } })
     : null;
 
+  const qrSvg = await QRCode.toString(certificateVerifyUrl(cert.code), {
+    type: "svg",
+    margin: 1,
+    width: 240,
+    errorCorrectionLevel: "H",
+    color: { dark: "#0e2a3f", light: "#ffffff" },
+  });
+
+  const doc: CertificateDocData = {
+    code: cert.code,
+    fullName: cert.fullName,
+    fullNameEn: toEnglishName(cert.fullName, cert.fullNameEn),
+    nationalId,
+    courseTitle: cert.courseTitle,
+    courseTitleEn: cert.courseTitleEn.trim() || cert.course.titleEn.trim() || cert.courseTitle,
+    instructorName: cert.instructorName,
+    instructorNameEn: toEnglishInstructorName(cert.instructorName, cert.instructorNameEn),
+    hours: cert.hours,
+    score: cert.score,
+    issuedAt: cert.issuedAt,
+    associationLogo: showAssociationLogo,
+    qrSvg,
+  };
+
+  const showFa = view === "both" || view === "fa";
+  const showEn = view === "both" || view === "en";
+  const tabCls = (active: boolean) =>
+    `mm-cert-toolbar-tab ${active ? "bg-brand-600 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100"}`;
+
   return (
-    <div className="mx-auto max-w-4xl">
-      <style>{`@media print { @page { size: A4 landscape; margin: 8mm; } }`}</style>
+    <div className="mm-cert-root mx-auto max-w-5xl">
+      <style>{`@media print { @page { size: A4 landscape; margin: 0; } }`}</style>
+
       <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div className={`rounded-2xl px-4 py-2 text-sm ${revoked ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}>
-          {revoked ? "✗ این گواهی باطل شده است." : "✓ این گواهی معتبر است و توسط مایندمتر صادر شده است."}
+        <div
+          className={`flex items-center gap-3 rounded-2xl border px-4 py-3 ${
+            revoked ? "border-rose-200 bg-rose-50 text-rose-700" : "border-emerald-200 bg-emerald-50 text-emerald-800"
+          }`}
+        >
+          <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-lg ${revoked ? "bg-rose-100" : "bg-emerald-100"}`}>
+            {revoked ? "✗" : "✓"}
+          </span>
+          <span>
+            <span className="block text-sm font-extrabold">
+              {revoked ? "این گواهی باطل شده است." : "این گواهی معتبر است و توسط آکادمی مایندمتر صادر شده است."}
+            </span>
+            <span className="mt-0.5 block text-xs opacity-80">
+              کد استعلام: <span dir="ltr">{cert.code}</span>
+              {!owner && " · استعلام از طریق QR کد"}
+            </span>
+          </span>
         </div>
-        {owner && !revoked && <PrintButton />}
+
+        {owner && !revoked && (
+          <div className="flex flex-wrap items-center gap-2">
+            <nav className="flex items-center gap-1 rounded-full border border-slate-200 bg-white p-1" aria-label="انتخاب زبان گواهی">
+              <Link href={`/certificates/${cert.code}?view=both`} className={tabCls(view === "both")}>هر دو</Link>
+              <Link href={`/certificates/${cert.code}?view=fa`} className={tabCls(view === "fa")}>فارسی</Link>
+              <Link href={`/certificates/${cert.code}?view=en`} className={tabCls(view === "en")}>English</Link>
+            </nav>
+            <PrintButton label={view === "both" ? "چاپ هر دو گواهی" : view === "fa" ? "چاپ گواهی فارسی" : "چاپ English Certificate"} />
+          </div>
+        )}
       </div>
 
-      <article className={`print-area relative overflow-hidden rounded-3xl border-[10px] border-double border-brand-200 bg-white p-10 text-center shadow-sm ${revoked ? "opacity-50" : ""}`}>
-        <svg viewBox="0 0 400 200" className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.07]" preserveAspectRatio="none" aria-hidden>
-          <circle cx="380" cy="10" r="90" fill="#0F766E" />
-          <circle cx="20" cy="195" r="80" fill="#7C3AED" />
-        </svg>
-        <div className="relative">
-          <div className="flex items-start justify-between gap-4">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/icons/icon-512.png" alt="مایندمتر" className="h-16 w-16 shrink-0 rounded-2xl object-contain" />
-            <div className="min-w-0 flex-1 text-center">
-              <p className="text-2xl font-black text-brand-700">آکادمی مایندمتر</p>
-              <p className="text-xs text-slate-400" dir="ltr">www.mindmetr.ir</p>
-            </div>
-            {showAssociationLogo ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src="/icons/association-psychiatry.png" alt="انجمن روان‌پزشکی ایران" className="h-20 w-auto shrink-0 object-contain" />
-            ) : (
-              <div className="h-16 w-16 shrink-0" aria-hidden="true" />
+      {owner && !revoked && (
+        <p className="no-print mb-5 text-xs leading-6 text-slate-500">
+          دو نسخه‌ی جداگانه‌ی فارسی و انگلیسی برای شما صادر شده است. با دکمه‌ی چاپ، هر گواهی در یک صفحه‌ی A4 افقی جداگانه چاپ یا به PDF ذخیره می‌شود. با اسکن QR کد روی هر گواهی، صفحه‌ی استعلام و تأیید اعتبار باز می‌شود.
+        </p>
+      )}
+
+      <div className="mm-cert-stack space-y-8">
+        {showFa && (
+          <section className="mm-cert-print-page">
+            {view === "both" && (
+              <p className="no-print mb-2 text-center text-xs font-bold tracking-wide text-slate-400">نسخه‌ی فارسی</p>
             )}
-          </div>
-          <h1 className="mt-6 text-4xl font-black tracking-tight text-calm-700">گواهی پایان دوره</h1>
-          <p className="mt-8 text-slate-500">بدین‌وسیله گواهی می‌شود</p>
-          <p className="mt-3 text-3xl font-extrabold text-ink">{cert.fullName}</p>
-          {nid && <p className="mt-1 text-sm text-slate-500">کد ملی {nid}</p>}
-          <p className="mt-6 leading-9 text-slate-600">
-            دوره‌ی آموزشی <b className="text-ink">«{cert.courseTitle}»</b> را به مدت {toPersianDigits(cert.hours)} ساعت آموزشی
-            {cert.score != null && <> با نمره‌ی {toPersianDigits(cert.score)} از ۱۰۰</>} با موفقیت به پایان رسانده است.
-          </p>
-          <div className="mt-10 grid grid-cols-3 items-end gap-6 text-sm">
-            <div>
-              <p className="font-bold">{cert.instructorName}</p>
-              <p className="mt-1 border-t border-dashed border-slate-300 pt-1 text-xs text-slate-400">مدرس دوره</p>
+            <div className={revoked ? "mm-cert-revoked" : ""}>
+              <CertificateDocument lang="fa" data={doc} />
             </div>
-            <div>
-              <p className="font-mono text-base font-bold tracking-widest" dir="ltr">{cert.code}</p>
-              <p className="mt-1 border-t border-dashed border-slate-300 pt-1 text-xs text-slate-400">کد استعلام</p>
+          </section>
+        )}
+
+        {showEn && (
+          <section className="mm-cert-print-page">
+            {view === "both" && (
+              <p className="no-print mb-2 text-center text-xs font-bold tracking-[0.2em] text-slate-400">ENGLISH VERSION</p>
+            )}
+            <div className={revoked ? "mm-cert-revoked" : ""}>
+              <CertificateDocument lang="en" data={doc} />
             </div>
-            <div>
-              <p className="font-bold">{formatJalali(cert.issuedAt)}</p>
-              <p className="mt-1 border-t border-dashed border-slate-300 pt-1 text-xs text-slate-400">تاریخ صدور</p>
-            </div>
-          </div>
-          <p className="mt-8 text-[11px] text-slate-400">
-            برای استعلام، کد بالا را در <span dir="ltr">www.mindmetr.ir/certificates</span> وارد کنید. این گواهی آموزشی است و مجوز درمانگری یا پروانه‌ی حرفه‌ای محسوب نمی‌شود.
-          </p>
-        </div>
-      </article>
+          </section>
+        )}
+      </div>
 
       {owner && !revoked && (
-        <section className="no-print mt-5 rounded-3xl border border-slate-200 bg-white p-5 text-sm leading-7 text-slate-600" aria-label="گواهی با آرم انجمن">
+        <section className="no-print mt-6 rounded-3xl border border-slate-200 bg-white p-5 text-sm leading-7 text-slate-600" aria-label="گواهی با آرم انجمن">
           {cert.associationStatus === "APPROVED" ? (
-            <p className="font-bold text-emerald-700">این گواهی با آرم انجمن روان‌پزشکی ایران صادر شده است و آرم انجمن در بالای گواهی در کنار آرم مایندمتر نمایش داده می‌شود.</p>
+            <p className="font-bold text-emerald-700">این گواهی با آرم انجمن روان‌پزشکی ایران صادر شده است و آرم انجمن در بالای هر دو نسخه‌ی فارسی و انگلیسی نمایش داده می‌شود.</p>
           ) : cert.associationStatus === "PENDING_APPROVAL" ? (
-            <p className="font-bold text-amber-700">درخواست آرم انجمن ثبت شده و در انتظار تأیید مدیر است؛ پس از تأیید، آرم انجمن روی گواهی قرار می‌گیرد.</p>
+            <p className="font-bold text-amber-700">درخواست آرم انجمن ثبت شده و در انتظار تأیید مدیر است؛ پس از تأیید، آرم انجمن روی هر دو گواهی قرار می‌گیرد.</p>
           ) : cert.associationStatus === "AWAITING_PAYMENT" ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p>پرداخت هزینه آرم انجمن کامل نشده است.</p>
@@ -110,7 +168,7 @@ export default async function CertificatePage({ params }: Props) {
               <div>
                 <p className="font-extrabold text-slate-800">نسخه رسمی با آرم انجمن روان‌پزشکی ایران</p>
                 <p className="mt-1 text-xs leading-6 text-slate-500">
-                  با پرداخت هزینه{assocFee > 0 ? ` (${formatToman(assocFee)})` : " (در حال حاضر بدون هزینه)"}، درخواست شما ثبت می‌شود و پس از تأیید مدیر، آرم انجمن در کنار آرم مایندمتر روی گواهی قرار می‌گیرد. این گزینه اختیاری است و گواهی فعلی بدون آن هم معتبر است.
+                  با پرداخت هزینه{assocFee > 0 ? ` (${formatToman(assocFee)})` : " (در حال حاضر بدون هزینه)"}، درخواست شما ثبت می‌شود و پس از تأیید مدیر، آرم انجمن در کنار آرم مایندمتر روی هر دو گواهی فارسی و انگلیسی قرار می‌گیرد. این گزینه اختیاری است و گواهی فعلی بدون آن هم معتبر است.
                 </p>
                 {cert.associationStatus === "REJECTED" && <p className="mt-1 text-xs font-bold text-rose-600">درخواست قبلی توسط مدیر رد شده است؛ می‌توانید دوباره درخواست دهید.</p>}
               </div>
@@ -125,8 +183,10 @@ export default async function CertificatePage({ params }: Props) {
         </section>
       )}
 
-      <div className="no-print mt-5 text-center text-sm">
+      <div className="no-print mt-5 flex flex-wrap items-center justify-center gap-4 text-sm">
         <Link href={`/academy/${cert.course.slug}`} className="text-brand-700 hover:underline">صفحه‌ی دوره</Link>
+        <Link href="/certificates" className="text-slate-500 hover:text-brand-700 hover:underline">استعلام گواهی دیگر</Link>
+        {owner && <span className="text-xs text-slate-400">شماره‌ی گواهی: {toPersianDigits(cert.code)}</span>}
       </div>
     </div>
   );

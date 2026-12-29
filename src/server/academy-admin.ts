@@ -50,6 +50,7 @@ export async function saveCourse(_: FormState, form: FormData): Promise<FormStat
   if (!id && !isAdmin) return { error: "فقط ادمین می‌تواند دوره‌ی جدید بسازد." };
 
   const title = str(form, "title");
+  const titleEn = str(form, "titleEn").slice(0, 200);
   const slug = str(form, "slug").toLowerCase().replace(/\s+/g, "-");
   const summary = str(form, "summary");
   const level = str(form, "level");
@@ -75,6 +76,7 @@ export async function saveCourse(_: FormState, form: FormData): Promise<FormStat
 
   const data: Record<string, unknown> = {
     title,
+    titleEn,
     slug,
     summary,
     description: str(form, "description"),
