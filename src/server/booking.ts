@@ -8,7 +8,7 @@ import { getCurrentUser, isProfileComplete } from "@/lib/auth/session";
 import { requireVerifiedPhone } from "@/lib/auth/guards";
 import { ACTIVE_STATUSES, getFreeSlots } from "@/lib/scheduling";
 import { hhmmToMinute, formatTehran } from "@/lib/tehran-time";
-import { paymentProvider, zarinpalRequest } from "@/lib/zarinpal";
+import { activePaymentProvider, paymentProviderAvailable, zarinpalRequest } from "@/lib/zarinpal";
 import { toEnglishDigits } from "@/lib/validation";
 import { afterPaymentPath, markPaid } from "@/lib/payments";
 import { notifyAppointmentCancelled, notifyAppointmentConfirmed } from "@/lib/appointment-notify";
@@ -83,25 +83,50 @@ export async function bookAppointment(form: FormData) {
   if (!slot) redirect(`${back}?error=slot`);
 
   const free = clinician.sessionPrice === 0;
-  const appointment = await db.$transaction(async (tx) => {
-    // بررسی دوباره‌ی تداخل داخل تراکنش
-    const clash = await tx.appointment.findFirst({
-      where: { clinicianId, status: { in: ACTIVE_STATUSES }, startsAt: { lt: slot.endsAt }, endsAt: { gt: slot.startsAt } },
+  // انتخاب درگاه/روش پرداخت پیش از ساخت نوبت؛ در تولید بدون مرچنت، «پرداخت دستی» انتخاب می‌شود
+  // تا نه خطای غیرمنتظره رخ دهد و نه نوبت بدون پرداخت رها شود.
+  const provider = free ? null : activePaymentProvider();
+
+  let prepared: { appointmentId: string; paymentId: string | null } | null = null;
+  let failed = false;
+  try {
+    prepared = await db.$transaction(async (tx) => {
+      // بررسی دوباره‌ی تداخل داخل تراکنش
+      const clash = await tx.appointment.findFirst({
+        where: { clinicianId, status: { in: ACTIVE_STATUSES }, startsAt: { lt: slot.endsAt }, endsAt: { gt: slot.startsAt } },
+      });
+      if (clash) return null;
+      const appointment = await tx.appointment.create({
+        data: {
+          patientId: user.id,
+          clinicianId,
+          startsAt: slot.startsAt,
+          endsAt: slot.endsAt,
+          price: clinician.sessionPrice,
+          status: free ? "CONFIRMED" : "PENDING_PAYMENT",
+          referralId,
+        },
+      });
+      // ساخت نوبت و پرداخت اتمیک است تا نوبتِ بدون پرداخت باقی نماند
+      const payment = free
+        ? null
+        : await tx.payment.create({
+            data: {
+              userId: user.id,
+              appointmentId: appointment.id,
+              amount: clinician.sessionPrice,
+              provider: provider!,
+              description: `ویزیت آنلاین - ${formatTehran(slot.startsAt)}`,
+            },
+          });
+      return { appointmentId: appointment.id, paymentId: payment?.id ?? null };
     });
-    if (clash) return null;
-    return tx.appointment.create({
-      data: {
-        patientId: user.id,
-        clinicianId,
-        startsAt: slot.startsAt,
-        endsAt: slot.endsAt,
-        price: clinician.sessionPrice,
-        status: free ? "CONFIRMED" : "PENDING_PAYMENT",
-        referralId,
-      },
-    });
-  });
-  if (!appointment) redirect(`${back}?error=slot`);
+  } catch (error) {
+    console.error("bookAppointment failed", error);
+    failed = true;
+  }
+  if (failed) redirect(`${back}?error=payment`);
+  if (!prepared) redirect(`${back}?error=slot`);
 
   // متخصص برای ویزیت به پرونده دسترسی دارد (بیمار هنگام رزرو این را پذیرفته است)
   if (form.get("shareRecord") === "on") {
@@ -116,20 +141,12 @@ export async function bookAppointment(form: FormData) {
   }
 
   if (free) {
-    await notifyAppointmentConfirmed(appointment.id);
-    redirect(`/appointments?booked=${appointment.id}`);
+    await notifyAppointmentConfirmed(prepared.appointmentId);
+    redirect(`/appointments?booked=${prepared.appointmentId}`);
   }
 
-  const payment = await db.payment.create({
-    data: {
-      userId: user.id,
-      appointmentId: appointment.id,
-      amount: clinician.sessionPrice,
-      provider: paymentProvider(),
-      description: `ویزیت آنلاین - ${formatTehran(slot.startsAt)}`,
-    },
-  });
-  redirect(`/pay/${payment.id}`);
+  if (!prepared.paymentId) redirect(`${back}?error=payment`);
+  redirect(`/pay/${prepared.paymentId}`);
 }
 
 /** شروع پرداخت (انتقال به درگاه یا پرداخت آزمایشی) */
@@ -155,18 +172,29 @@ export async function startPayment(form: FormData) {
   if (!payable) redirect(`/pay/${id}`);
 
   if (payment.provider === "DEV") {
+    // پرداخت آزمایشی فقط در محیط غیرتولید مجاز است
+    if (!paymentProviderAvailable("DEV")) redirect(`/pay/${id}`);
     await markPaid(payment.id, `DEV-${Date.now()}`);
     redirect(await afterPaymentPath(payment));
   }
 
-  const { authority, url } = await zarinpalRequest(
-    payment.amount,
-    payment.description,
-    `${await baseUrl()}/api/pay/zarinpal/callback`,
-    user.phone ?? "",
-  );
-  await db.payment.update({ where: { id }, data: { authority } });
-  redirect(url);
+  // فقط پرداخت‌های زرین‌پال با مرچنت معتبر به درگاه می‌روند؛ بقیه فقط پرداخت دستی دارند
+  if (payment.provider !== "ZARINPAL" || !paymentProviderAvailable("ZARINPAL")) redirect(`/pay/${id}`);
+
+  let request: { authority: string; url: string };
+  try {
+    request = await zarinpalRequest(
+      payment.amount,
+      payment.description,
+      `${await baseUrl()}/api/pay/zarinpal/callback`,
+      user.phone ?? "",
+    );
+  } catch (error) {
+    console.error("startPayment zarinpal request failed", error);
+    redirect(`/pay/${id}?failed=1`);
+  }
+  await db.payment.update({ where: { id }, data: { authority: request.authority } });
+  redirect(request.url);
 }
 
 /** لغو نوبت: بیمار تا ۲۴ ساعت قبل، متخصص هر زمان */

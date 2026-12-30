@@ -87,6 +87,11 @@ export default async function ClinicianPage({ params, searchParams }: Props) {
               این متخصص در حال حاضر پذیرش نوبت جدید ندارد. لطفاً متخصص دیگری انتخاب کنید.
             </p>
           )}
+          {error === "payment" && (
+            <p className="mt-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">
+              ثبت نوبت انجام نشد و مبلغی از شما کسر نشد. لطفاً دوباره تلاش کنید؛ اگر مشکل ادامه داشت با پشتیبانی تماس بگیرید.
+            </p>
+          )}
           {!c.acceptsOnline ? (
             <p className="mt-3 text-sm text-slate-500">این متخصص در حال حاضر ویزیت آنلاین نمی‌پذیرد.</p>
           ) : !subscription.active ? (

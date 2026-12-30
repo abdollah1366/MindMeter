@@ -36,6 +36,7 @@
     "test:phone": "node --import tsx --test scripts/test-phone.ts",
     "test:certificate": "node --import tsx --test scripts/test-certificate.ts",
     "test:subscription": "node --import tsx --test scripts/test-subscription.ts",
+    "test:booking": "node --import tsx --test scripts/test-booking-payment.ts",
     "test:daily-game": "node --import tsx --test scripts/test-daily-game.ts",
     "test:clinician-workflow": "node --import tsx --test scripts/test-clinician-workflow.ts",
     "test:research": "node --import tsx --test scripts/test-research.ts",

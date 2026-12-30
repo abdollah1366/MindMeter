@@ -13,8 +13,8 @@ export default function ManualPaymentCard({ paymentId, amount }: { paymentId: st
     <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm leading-7 text-amber-900">
       <h3 className="font-bold">پرداخت دستی (کارت به کارت)</h3>
       <p className="mt-2">
-        مبلغ {formatToman(amount)} را به شماره کارت زیر واریز کنید و سپس فرم زیر را تکمیل نمایید تا پشتیبانی حساب شما را
-        فعال کند.
+        مبلغ {formatToman(amount)} را به شماره کارت زیر واریز کنید و سپس فرم زیر را تکمیل نمایید تا پشتیبانی پس از بررسی،
+        پرداخت و سفارش/نوبت شما را تأیید کند.
       </p>
       <dl className="mt-3 space-y-1 rounded-xl bg-white/60 p-3">
         <div className="flex justify-between gap-3">
@@ -49,7 +49,7 @@ export default function ManualPaymentCard({ paymentId, amount }: { paymentId: st
       </form>
       {state?.error ? <p className="mt-2 text-sm text-rose-700">{state.error}</p> : null}
       <p className="mt-3 text-xs text-amber-800/80">
-        پس از بررسی توسط پشتیبانی، حساب/خرید شما فعال می‌شود و از طریق تیکت به شما اطلاع داده خواهد شد.
+        پس از بررسی توسط پشتیبانی، پرداخت تأیید و سفارش/نوبت شما فعال می‌شود و از طریق تیکت به شما اطلاع داده خواهد شد.
       </p>
     </div>
   );
