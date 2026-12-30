@@ -86,8 +86,8 @@ export default function Header({
   }, [accountOpen]);
 
   return (
-    <header className="no-print sticky top-0 z-20 border-b border-slate-200 bg-white/95 lg:backdrop-blur">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
+    <header className="no-print sticky top-0 z-20 border-b border-slate-200 bg-white/95 max-lg:flex max-lg:max-h-dvh max-lg:flex-col lg:backdrop-blur">
+      <div className="mx-auto flex w-full max-w-6xl shrink-0 items-center justify-between gap-3 px-4 py-3">
         <Link href="/" className="flex shrink-0 items-center gap-2 text-xl font-extrabold text-brand-600">
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-brand-600 via-calm-700 to-accent-600 text-base text-white">
             م
@@ -198,7 +198,8 @@ export default function Header({
       )}
 
       {open && (
-        <nav className="border-t border-slate-100 bg-white px-4 py-2 lg:hidden">
+        /* منوی موبایل داخل ارتفاع قابل‌مشاهده‌ی صفحه می‌ماند و مستقل اسکرول می‌شود تا گزینه‌های پایین (و خروج) همیشه در دسترس باشند. */
+        <nav className="min-h-0 shrink overflow-y-auto overscroll-contain border-t border-slate-100 bg-white px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden">
           {userLabel ? (
             <div className="mb-2 rounded-xl bg-surface p-3">
               <p className="text-xs text-slate-500">وارد شده به عنوان</p>

@@ -160,7 +160,7 @@ export default async function AnalyticsPage({ searchParams }: Props) {
         </p>
       </section>
 
-      <div className="mt-6 grid gap-4 xl:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-4 xl:grid-cols-2">
         <section className="rounded-2xl border border-slate-200 bg-white p-5">
           <h2 className="font-bold">پربازدیدترین صفحه‌ها</h2>
           <Bars rows={pages.map((p) => ({ label: decodeURIComponent(p.path), value: p._count._all }))} />

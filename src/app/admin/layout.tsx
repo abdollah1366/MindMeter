@@ -33,12 +33,17 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (user.role !== "ADMIN" && user.role !== "SECRETARY") redirect("/login?next=/admin");
   const visible = nav.filter((n) => canAccessAdminModule(user, n.module));
   return (
-    <div className="grid gap-6 lg:grid-cols-[200px_1fr]">
-      <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-3 lg:sticky lg:top-24">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[200px_minmax(0,1fr)]">
+      <aside className="h-fit min-w-0 rounded-2xl border border-slate-200 bg-white p-3 lg:sticky lg:top-24">
         <p className="px-3 pt-1 pb-2 text-xs font-bold text-calm-600">پنل مدیریت{user.role === "SECRETARY" ? " (منشی)" : ""}</p>
-        <nav className="flex gap-1 overflow-x-auto lg:flex-col">
+        {/* در موبایل همه‌ی گزینه‌ها در چند ردیف دیده می‌شوند؛ اسکرول افقی و بریدگی منو نداریم. */}
+        <nav className="flex min-w-0 flex-wrap gap-1 lg:flex-col lg:flex-nowrap">
           {visible.map((n) => (
-            <Link key={n.href} href={n.href} className="whitespace-nowrap rounded-xl px-3 py-2 text-sm hover:bg-brand-50 hover:text-brand-700">
+            <Link
+              key={n.href}
+              href={n.href}
+              className="max-w-full whitespace-normal rounded-xl px-3 py-2 text-sm leading-6 hover:bg-brand-50 hover:text-brand-700 lg:whitespace-nowrap"
+            >
               {n.label}
             </Link>
           ))}
