@@ -93,17 +93,8 @@ export default async function CoursePage({ params, searchParams }: Props) {
             </div>
           </div>
 
-          {(course.description || course.audience) && (
-            <section className="mt-6 rounded-3xl border border-slate-200 bg-white p-6">
-              {course.audience && (
-                <p className="mb-4 rounded-2xl bg-surface p-4 text-sm leading-7"><b>مخاطبان دوره:</b> {course.audience}</p>
-              )}
-              {course.description && <ArticleBody body={course.description} />}
-            </section>
-          )}
-
           <section id="syllabus" className="mt-6 rounded-3xl border border-slate-200 bg-white p-6">
-            <h2 className="text-lg font-extrabold">سرفصل‌ها</h2>
+            <h2 className="text-lg font-extrabold">سرفصل‌های تدریس</h2>
             <ol className="mt-4 divide-y divide-slate-100">
               {course.lessons.map((l, i) => {
                 const open = active || manager || l.freePreview;
@@ -145,6 +136,20 @@ export default async function CoursePage({ params, searchParams }: Props) {
               )}
             </ol>
           </section>
+
+          {(course.description || course.audience) && (
+            <section id="about" className="mt-6 rounded-3xl border border-slate-200 bg-white p-6">
+              <h2 className="text-lg font-extrabold">معرفی دوره</h2>
+              {course.description && (
+                <div className="mt-4">
+                  <ArticleBody body={course.description} />
+                </div>
+              )}
+              {course.audience && (
+                <p className="mt-5 rounded-2xl bg-surface p-4 text-sm leading-7"><b>مخاطبان دوره:</b> {course.audience}</p>
+              )}
+            </section>
+          )}
         </div>
 
         <aside className="h-fit space-y-4 lg:sticky lg:top-24">
